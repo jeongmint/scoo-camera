@@ -218,6 +218,7 @@ extension OwnedFriend {
         case .sea: return "바다에서 온 친구 · \(since)"
         case .event: return "계절 친구 · \(since)"
         case .explored: return "\(place)탐험에서 만난 친구 · \(since)"
+        case .drift: return "\(place)떠밀려 온 유리병 친구 · \(since)"
         }
     }
 }

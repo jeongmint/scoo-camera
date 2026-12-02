@@ -12,8 +12,11 @@ struct OwnedFriend: Codable, Identifiable, Equatable {
         case sea
         /// Event friend (the snowman in the test build).
         case event
-        /// Met while exploring, before exploring only stamped visits.
+        /// Met while exploring: before exploring only stamped visits, and now the friend of a newly visited
+        /// 시군구 that comes in a bottle the next day (`DriftStore`).
         case explored
+        /// A bottle nobody sent washed up while the user took photos (`DriftStore`).
+        case drift
     }
 
     let id: UUID
