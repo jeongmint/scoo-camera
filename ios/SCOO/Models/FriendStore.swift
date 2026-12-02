@@ -97,6 +97,15 @@ final class FriendStore: ObservableObject {
         save()
     }
 
+    /// The others' share of a photo (`FriendGrowth.share`): everyone but the one that floated grows a little.
+    func share(_ exp: Int, except speciesID: String?) {
+        guard exp > 0, friends.contains(where: { $0.species != speciesID }) else { return }
+        for index in friends.indices where friends[index].species != speciesID {
+            friends[index].experience = friends[index].xp + exp
+        }
+        save()
+    }
+
     /// A photo taken while this character floated: its EXP goes to that friend alone.
     @discardableResult
     func gain(_ exp: Int, species speciesID: String) -> OwnedFriend? {

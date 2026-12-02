@@ -63,10 +63,10 @@ final class GrowthStageTests: XCTestCase {
         let store = BreedStore(directory: directory)
         store.freezeLegacy(moments: BreedRules.photosToGrowing)
         let frozen = try XCTUnwrap(store.breeds.first)
-        XCTAssertEqual(frozen.experience, 200)
+        XCTAssertEqual(frozen.experience, 100, "예전 기준 5장 = 만개까지의 절반")
         XCTAssertEqual(frozen.stage(moments: 999), .growing, "얼린 뒤엔 다른 사진으로는 자라지 않아요")
         store.gain(250, id: frozen.id, moments: 999)
-        XCTAssertEqual(store.breeds.first?.experience, 450)
+        XCTAssertEqual(store.breeds.first?.experience, 350)
         XCTAssertEqual(store.breeds.first?.together, 1)
         XCTAssertEqual(store.breeds.first?.stage(moments: 0), .bloom)
     }
@@ -84,10 +84,10 @@ final class GrowthStageTests: XCTestCase {
     }
 
     func testPhotosToBloomCountsDownAndStopsInBloom() {
-        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 0), 25, "400 EXP at about 16 a photo")
-        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 399), 1)
-        XCTAssertNil(FriendGrowth.photosToBloom(xp: 400))
-        XCTAssertEqual(FriendGrowth.bloomNote(xp: 384), "만개까지 약 1장")
+        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 0), 13, "200 EXP at about 16 a photo")
+        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 199), 1)
+        XCTAssertNil(FriendGrowth.photosToBloom(xp: 200))
+        XCTAssertEqual(FriendGrowth.bloomNote(xp: 184), "만개까지 약 1장")
         XCTAssertNil(FriendGrowth.bloomNote(xp: 1000))
     }
 }

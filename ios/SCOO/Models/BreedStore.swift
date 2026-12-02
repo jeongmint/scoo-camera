@@ -86,6 +86,17 @@ final class BreedStore: ObservableObject {
         return next[index]
     }
 
+    /// The others' share of a photo: every baby but the one that floated grows a little (no photo counted).
+    func share(_ exp: Int, except id: UUID?, moments: Int) {
+        load()
+        guard exp > 0, breeds.contains(where: { $0.id != id }) else { return }
+        var next = breeds
+        for index in next.indices where next[index].id != id {
+            next[index].experience = next[index].xp(moments: moments) + exp
+        }
+        do { try write(next) } catch { message = "아기 기록을 저장하지 못했어요." }
+    }
+
     /// Babies from before they grew by floating keep what they grew so far, and from now on grow only when they
     /// float. Run once the garden's photo count is known; does nothing when there is nothing to change.
     func freezeLegacy(moments: Int) {

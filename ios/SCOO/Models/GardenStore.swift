@@ -108,6 +108,12 @@ final class GardenStore: ObservableObject {
         case .baby(let baby): babies.gain(gain, id: baby.id, moments: moments)
         case nil: break
         }
+        // Everyone else who lives together grows a little too (`FriendGrowth.sharePercent`).
+        if grower != nil {
+            let share = FriendGrowth.share(of: gain)
+            FriendStore.shared.share(share, except: grower?.species?.id)
+            babies.share(share, except: grower?.baby?.id, moments: moments)
+        }
         WidgetBridge.publish(snapshot)
         return gain
     }
