@@ -124,8 +124,10 @@ final class FriendStore: ObservableObject {
     }
 
     @discardableResult
-    func add(_ species: Species, how: OwnedFriend.How, origin: String?, now: Date = Date()) -> OwnedFriend {
-        let friend = OwnedFriend(id: UUID(), species: species.id, how: how, since: now, origin: origin)
+    func add(_ species: Species, how: OwnedFriend.How, origin: String?, now: Date = Date(), id: UUID = UUID()) -> OwnedFriend {
+        // The same id twice (a bottle applied again after a lost connection) adds nothing.
+        if let existing = friends.first(where: { $0.id == id }) { return existing }
+        let friend = OwnedFriend(id: id, species: species.id, how: how, since: now, origin: origin)
         friends.append(friend)
         save()
         return friend
