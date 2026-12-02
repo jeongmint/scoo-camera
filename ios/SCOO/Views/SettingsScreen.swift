@@ -5,6 +5,7 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("dateStamp") private var dateStamp = true
     @AppStorage("showGrid") private var showGrid = false
+    @AppStorage("stepGrowth") private var stepGrowth = true
     @AppStorage("autoSave") private var autoSave = false
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @ObservedObject private var friends = FriendStore.shared
@@ -92,6 +93,9 @@ struct SettingsScreen: View {
 
     private var cameraPage: some View {
         page("카메라") {
+            Section {
+                Toggle("걸어서 자라기", isOn: $stepGrowth)
+            } footer: { Text("iPhone이 센 오늘 걸음 수만큼 떠 있는 친구가 자라요(1,000걸음마다 +5, 하루 최대 +30 EXP). 걸음 수는 이 iPhone 안에서만 읽고 어디에도 보내지 않아요. 하루 처음 이야기하면 +10, 친구 화면에서 처음 쓰다듬으면 +5도 받아요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("격자 보기", isOn: $showGrid)
             } footer: { Text("화면을 3×3으로 나누는 선을 보여 줘요. 사진에는 찍히지 않아요. 촬영 모드 메뉴에서도 켜고 끌 수 있어요.") }.listRowBackground(Glass.row)
