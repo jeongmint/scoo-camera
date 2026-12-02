@@ -302,7 +302,8 @@ struct GardenScreen: View {
             BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
         case nil:
-            MarimoView(size: 200, happy: happy)
+            Image("Daisy").resizable().scaledToFit().frame(width: 150)
+                .rotationEffect(.degrees(happy ? 8 : 0)).animation(.spring(duration: 0.35), value: happy)
         }
     }
 

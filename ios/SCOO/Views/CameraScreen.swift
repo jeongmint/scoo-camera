@@ -96,7 +96,7 @@ struct CameraScreen: View {
         switch floater {
         case .friend(let species): return friends.friend(for: species.id)?.name ?? species.name
         case .baby(let baby): return baby.name
-        case nil: return garden.snapshot.name
+        case nil: return "꽃"
         }
     }
     /// The floating one's picture for drawing into the photo (babies are rendered from their portrait).
@@ -330,19 +330,25 @@ struct CameraScreen: View {
             HStack(spacing: 8) {
                 Button { sheet = .garden } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(heroName)  ·  LV.\(heroGrowth.level)")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        // The level bar is always in sight, so growth shows from the first photo.
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.25))
-                            Capsule().fill(.white).frame(width: 64 * CGFloat(heroGrowth.progress) / 100)
+                        if floater == nil {
+                            // The daisy only holds the place until the first friend comes: no name, level or EXP.
+                            Text("첫 친구를 기다리는 중").font(.system(size: 10, weight: .medium))
+                        } else {
+                            Text("\(heroName)  ·  LV.\(heroGrowth.level)")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            // The level bar is always in sight, so growth shows from the first photo.
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.white.opacity(0.25))
+                                Capsule().fill(.white).frame(width: 64 * CGFloat(heroGrowth.progress) / 100)
+                            }
+                            .frame(width: 64, height: 2)
+                            .animation(.easeOut(duration: 0.6), value: heroGrowth.progress)
                         }
-                        .frame(width: 64, height: 2)
-                        .animation(.easeOut(duration: 0.6), value: heroGrowth.progress)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .cameraGlass(in: Capsule())
-                }.disabled(blocked).accessibilityLabel("\(heroName) 성장 기록 열기")
+                }.disabled(blocked || floater == nil)
+                    .accessibilityLabel(floater == nil ? "첫 친구를 기다리는 중" : "\(heroName) 성장 기록 열기")
                 missionChip
                 Spacer()
                 Menu {
@@ -498,8 +504,10 @@ struct CameraScreen: View {
                         BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
                     }
                 } else {
-                    MarimoView(size: moriSize, happy: processing || camera.isCapturing,
-                               expression: face == .normal ? nil : face, floats: !moving)
+                    // Only until the first friend arrives (bottles never take the last one): the bloom daisy.
+                    FloatingFriend(size: moriSize * 0.8, expression: face, floats: !moving) {
+                        Image("Daisy").resizable().scaledToFit()
+                    }
                 }
             }
             .shadow(color: .black.opacity(0.35), radius: 9, y: 7)
@@ -554,7 +562,7 @@ struct CameraScreen: View {
     private func takePhoto(aspect: CGFloat, spot: CompanionSpot) {
         guard canCapture else {
             if !camera.isRunning { notify("카메라를 켜면 모리를 눌러 촬영할 수 있어요.") }
-            else if !garden.ready { notify("모리가 아직 준비 중이에요. 잠시 후 다시 눌러 주세요.") }
+            else if !garden.ready { notify("카메라가 아직 준비 중이에요. 잠시 후 다시 눌러 주세요.") }
             else if processing || camera.isCapturing {
                 // a quick second tap: say why nothing happened instead of staying silent
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5)
@@ -791,12 +799,17 @@ struct CameraScreen: View {
             react(MoriExpression.reaction(isFood: result.isFood, bonus: result.bonus, leveledUp: newLevel > oldLevel,
                                           previous: lastReaction, roll: .random(in: 0..<1)))
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            showGrowth(from: oldXP, hasStages: floating != nil)
-            let firstTogether = firstShotPending && floating != nil
-            if firstTogether { firstShotPending = false }
-            notify(ShotMessage.text(name: heroName, together: floating != nil, firstTogether: firstTogether,
-                                    mission: missionHit ? mission.title : nil, isFood: result.isFood,
-                                    gain: gain, oldLevel: oldLevel, growth: heroGrowth))
+            if floating == nil {
+                // No friend yet (only the daisy): nobody grows, so no EXP or level messages.
+                notify("사진을 담았어요")
+            } else {
+                showGrowth(from: oldXP, hasStages: true)
+                let firstTogether = firstShotPending
+                if firstTogether { firstShotPending = false }
+                notify(ShotMessage.text(name: heroName, together: true, firstTogether: firstTogether,
+                                        mission: missionHit ? mission.title : nil, isFood: result.isFood,
+                                        gain: gain, oldLevel: oldLevel, growth: heroGrowth))
+            }
             if autoSave {
                 do { try await PhotoLibraryWriter.save(result.jpeg, date: takenAt, location: savePlace ? place : nil) }
                 catch { notify("앱에는 저장했어요. \(error.localizedDescription)") }
