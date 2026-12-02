@@ -153,7 +153,8 @@ struct GardenScreen: View {
     /// The one floating on the camera: the picked friend or baby, or the first friend.
     private var floater: Floater? { Floater.current(companionRaw, babies: babies.breeds) }
     private var floatingFriend: Species? { floater?.species }
-    private var ownFriend: OwnedFriend? { floatingFriend.flatMap { friends.friend(for: $0.id) } }
+    /// The floating friend itself (by id: another of the same kind is someone else).
+    private var ownFriend: OwnedFriend? { floater?.friend }
     private var heroXP: Int {
         switch floater {
         case .friend: return ownFriend?.xp ?? 0
@@ -164,7 +165,7 @@ struct GardenScreen: View {
     private var heroGrowth: Growth { GrowthRules.growth(for: heroXP) }
     private var heroName: String {
         switch floater {
-        case .friend(let species): return ownFriend?.name ?? species.name
+        case .friend(let friend): return friend.name
         case .baby(let baby): return baby.name
         case nil: return garden.snapshot.name
         }
@@ -302,9 +303,9 @@ struct GardenScreen: View {
     /// The floating friend at its stage, the baby, or (before any friend has come) the old marimo.
     @ViewBuilder private var portrait: some View {
         switch floater {
-        case .friend(let species):
-            SpeciesPortrait(species: species).scaleEffect(ownFriend?.stage.scale ?? 1)
-                .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
+        case .friend(let friend):
+            if let species = friend.character { SpeciesPortrait(species: species).scaleEffect(friend.stage.scale)
+                .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy) }
         case .baby(let baby):
             BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)

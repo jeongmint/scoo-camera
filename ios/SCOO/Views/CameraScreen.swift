@@ -82,8 +82,7 @@ struct CameraScreen: View {
     private var canCapture: Bool { !blocked && camera.isRunning && scenePhase == .active && sheet == nil }
     /// The friend this user was randomly handed on first launch, and the friends they can shoot with
     /// (that one plus any open event friend such as the snowman).
-    /// The characters this user has; any of them can float in Mori's place.
-    private var ownedCompanions: [Species] { friends.species }
+
     /// Who floats: the picked friend or baby, or the first friend. nil only before the first friend has come.
     private var floater: Floater? { Floater.current(companionRaw, babies: babies.breeds) }
     /// The floating friend, when it is a character (not a baby).
@@ -91,7 +90,7 @@ struct CameraScreen: View {
     /// The floating one's own EXP: the picked friend's or baby's, or (before any friend) the garden's. Everyone grows by themselves.
     private var heroXP: Int {
         switch floater {
-        case .friend(let species): return friends.friend(for: species.id)?.xp ?? 0
+        case .friend(let friend): return friend.xp
         case .baby(let baby): return baby.xp(moments: garden.snapshot.moments)
         case nil: return garden.snapshot.experience
         }
@@ -106,7 +105,7 @@ struct CameraScreen: View {
     /// The floating one's name: the name the user gave, or its own.
     private var heroName: String {
         switch floater {
-        case .friend(let species): return friends.friend(for: species.id)?.name ?? species.name
+        case .friend(let friend): return friend.name
         case .baby(let baby): return baby.name
         case nil: return "꽃"
         }
@@ -114,7 +113,7 @@ struct CameraScreen: View {
     /// The floating one's picture for drawing into the photo (babies are rendered from their portrait).
     private func sticker() -> UIImage? {
         switch floater {
-        case .friend(let species): return UIImage(named: species.assetName)
+        case .friend(let friend): return friend.character.flatMap { UIImage(named: $0.assetName) }
         case .baby(let baby):
             let renderer = ImageRenderer(content: BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
                 .frame(width: 600, height: 600))
@@ -439,8 +438,9 @@ struct CameraScreen: View {
                         } label: { Label("필터", systemImage: "camera.filters") }
                         .pickerStyle(.menu)
                         Picker(selection: Binding(get: { floater?.tag ?? "" }, set: { companionRaw = $0 })) {
-                            ForEach(ownedCompanions) { friend in
-                                Text(friends.friend(for: friend.id)?.nickname ?? friend.menuTitle).tag(friend.id)
+                            // Each friend by its own id: two of the same kind are two choices.
+                            ForEach(friends.friends) { friend in
+                                Text(friend.name).tag(Floater.tag(friend))
                             }
                             ForEach(babies.breeds) { baby in Text("아기 \(baby.name)").tag(Floater.tag(baby)) }
                         } label: { Label("떠 있는 친구", systemImage: "sparkles") }
@@ -710,20 +710,20 @@ struct CameraScreen: View {
     /// 기본 모리 is gone: whatever EXP it had grown joins the first friend, once.
     private func mergeMori() {
         guard garden.ready, !UserDefaults.standard.bool(forKey: "moriMerged"), let first = friends.starter else { return }
-        friends.absorb(garden.snapshot.experience, species: first.species)
+        friends.absorb(garden.snapshot.experience, id: first.id)
         UserDefaults.standard.set(true, forKey: "moriMerged")
-        if companionRaw.isEmpty { companionRaw = first.species }
+        if companionRaw.isEmpty { companionRaw = Floater.tag(first) }
         WidgetBridge.refresh()
     }
 
     private func start(with friend: Species, region: Region?) {
         districtRaw = region?.id ?? ""
         assignedRaw = friend.id
-        // The new friend sits on the shutter right away, so the very first photo is taken together.
-        companionRaw = friend.id
         companionInPhoto = true
         firstShotPending = true
         friends.setStarter(friend, origin: region?.title)
+        // The new friend sits on the shutter right away, so the very first photo is taken together.
+        companionRaw = friends.starter.map(Floater.tag) ?? friend.id
         friends.addSeasonFriends()
     }
 
@@ -823,7 +823,7 @@ struct CameraScreen: View {
         let before = GrowthRules.growth(for: oldXP), after = heroGrowth
         let together: Int?
         switch floater {
-        case .friend(let species): together = friends.friend(for: species.id)?.photos
+        case .friend(let friend): together = friend.photos
         case .baby(let baby): together = baby.together
         case nil: together = nil
         }

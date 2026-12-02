@@ -23,8 +23,7 @@ struct InboxScreen: View {
 
     /// The character floating in my camera, shown to friends next to my letters.
     private var myHero: String {
-        guard let picked = Species.find(companionRaw), FriendStore.shared.owns(picked.id) else { return "mori" }
-        return picked.id
+        Floater.current(companionRaw, babies: BreedStore.shared.breeds)?.species?.id ?? "mori"
     }
 
     var body: some View {

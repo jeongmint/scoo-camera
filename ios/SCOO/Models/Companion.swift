@@ -31,15 +31,19 @@ struct CompanionSpot: Equatable {
     }
 }
 
-/// Who floats on the camera: a friend or a bred baby. nil only before the first friend has come.
-/// Stored in UserDefaults "companion" as the species id, or "baby:" + the baby's id.
+/// Who floats on the camera: one particular friend (two of the same kind are told apart) or a bred baby.
+/// nil only before the first friend has come.
+/// Stored in UserDefaults "companion" as "friend:" + the friend's id, or "baby:" + the baby's id. Older installs
+/// stored a species id; that still resolves to the first friend of that kind.
 enum Floater: Equatable {
-    case friend(Species)
+    case friend(OwnedFriend)
     case baby(Breed)
 
     static let babyPrefix = "baby:"
+    static let friendPrefix = "friend:"
 
     static func tag(_ baby: Breed) -> String { babyPrefix + baby.id.uuidString }
+    static func tag(_ friend: OwnedFriend) -> String { friendPrefix + friend.id.uuidString }
 
     /// The baby a stored tag points at, if it is a baby tag.
     static func babyID(_ raw: String) -> UUID? {
@@ -47,11 +51,19 @@ enum Floater: Equatable {
         return UUID(uuidString: String(raw.dropFirst(babyPrefix.count)))
     }
 
-    /// Resolves a stored tag against what this user has now; nil when it left (`current` then falls back to the first friend).
-    static func resolve(_ raw: String, owns: (String) -> Bool, babies: [Breed]) -> Floater? {
+    /// The friend a stored tag points at, if it is a friend tag.
+    static func friendID(_ raw: String) -> UUID? {
+        guard raw.hasPrefix(friendPrefix) else { return nil }
+        return UUID(uuidString: String(raw.dropFirst(friendPrefix.count)))
+    }
+
+    /// Resolves a stored tag against who this user has now; nil when that one left (`current` then falls back).
+    static func resolve(_ raw: String, friends: [OwnedFriend], babies: [Breed]) -> Floater? {
         if let id = babyID(raw) { return babies.first { $0.id == id }.map(Floater.baby) }
-        guard let species = Species.find(raw), owns(species.id) else { return nil }
-        return .friend(species)
+        if let id = friendID(raw) { return friends.first { $0.id == id }.map(Floater.friend) }
+        guard !raw.isEmpty else { return nil }
+        // An older species id: the first friend of that kind.
+        return friends.first { $0.species == raw }.map(Floater.friend)
     }
 
     /// Who floats now: the picked friend or baby; if that one left (in a bottle), the first friend, else the oldest
@@ -59,27 +71,32 @@ enum Floater: Equatable {
     @MainActor
     static func current(_ raw: String, babies: [Breed]) -> Floater? {
         let store = FriendStore.shared
-        return resolve(raw, owns: { store.owns($0) }, babies: babies)
-            ?? store.fallbackFloater.map(Floater.friend)
+        return resolve(raw, friends: store.friends, babies: babies)
+            ?? store.fallbackFriend.map(Floater.friend)
             ?? babies.first.map(Floater.baby)
     }
 
     var tag: String {
         switch self {
-        case .friend(let species): return species.id
+        case .friend(let friend): return Floater.tag(friend)
         case .baby(let baby): return Floater.tag(baby)
         }
     }
 
     var name: String {
         switch self {
-        case .friend(let species): return species.name
+        case .friend(let friend): return friend.name
         case .baby(let baby): return baby.name
         }
     }
 
+    /// The floating friend's kind (picture, voice, daisy spot).
     var species: Species? {
-        if case .friend(let species) = self { return species }
+        if case .friend(let friend) = self { return friend.character }
+        return nil
+    }
+    var friend: OwnedFriend? {
+        if case .friend(let friend) = self { return friend }
         return nil
     }
     var baby: Breed? {
