@@ -196,6 +196,7 @@ struct CameraScreen: View {
             camera.setLook(look); camera.start()
             await meetFriend()
             mergeMori()
+            welcomeSeasonFriends()
         }
         // Bottles: fresh when the camera shows (again), and the badge turns on by itself when the next one is due.
         .task(id: sheet == nil) {
@@ -208,12 +209,13 @@ struct CameraScreen: View {
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
             bottleClock = Date()
         }
-        .task(id: scenePhase == .active && garden.ready) {
+        // Steps: when the app comes back, and right when the third photo is saved (no need to leave the app first).
+        .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { bottleClock = Date() }
+            if phase == .active { bottleClock = Date(); welcomeSeasonFriends() }
             if phase == .active && sheet == nil && !importing { camera.start() }
             else { camera.stop(); focusTask?.cancel(); talk.stop(); radar.stop() }
             if phase == .active && sheet == nil && friendRadarOn { radar.start() }
@@ -260,6 +262,17 @@ struct CameraScreen: View {
         .onDisappear { camera.stop(); toastTask?.cancel(); focusTask?.cancel(); expressionTask?.cancel(); talk.stop(); radar.stop() }
         .onChange(of: talk.problem) { _, problem in if let problem { notify(problem); talk.problem = nil } }
         .onChange(of: companionRaw) { _, _ in talk.update(talkPet) }
+        // The first talk of the day is rewarded once something was actually heard (not on a refused microphone).
+        .onChange(of: talk.turnsHeard) { _, turns in
+            guard turns > 0 else { return }
+            let exp = DailyActivity.shared.claimTalk()
+            guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
+            let name = talkPet.name
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                notify("오늘 처음 이야기했어요 · \(name) +\(exp) EXP")
+            }
+        }
         .onChange(of: lookRaw) { _, _ in camera.setLook(look) }
         .animation(.easeInOut(duration: 0.35), value: talk.isOn)
         .onChange(of: assignedRaw) { _, _ in WidgetBridge.refresh() }
@@ -678,7 +691,8 @@ struct CameraScreen: View {
     /// First launch: one of the 5 characters of the 시군구 the user is in, at random.
     /// Without a usable position (permission, signal, outside Korea) a random place's 5 are used.
     private func meetFriend() async {
-        guard !friends.hasStarter else { return }
+        // Once per install: sending the first friend away later does not start the first meeting again.
+        guard !friends.hasMetStarter else { return }
         var generator = SystemRandomNumberGenerator()
         switch await locator.currentRegion() {
         case .success(let region):
@@ -710,9 +724,14 @@ struct CameraScreen: View {
         companionInPhoto = true
         firstShotPending = true
         friends.setStarter(friend, origin: region?.title)
-        for event in Species.openEvents() where !friends.owns(event) {
-            if let species = Species.find(event) { friends.add(species, how: .event, origin: nil) }
-        }
+        friends.addSeasonFriends()
+    }
+
+    /// A new season's friend comes to everyone who already has a first friend, once (봄이면 보미, …).
+    private func welcomeSeasonFriends() {
+        guard friends.hasMetStarter, newFriend == nil else { return }
+        let came = friends.addSeasonFriends()
+        if let first = came.first { notify("계절 친구 \(LetterWords.withSubject(first.name)) 찾아왔어요! 친구 상자에서 만나 봐요.") }
     }
 
     // MARK: Walking (걸어서 자라기)
@@ -720,12 +739,9 @@ struct CameraScreen: View {
     /// Steps walked today together → EXP for the floating friend (1,000 steps +5, up to +30 a day). Asked only
     /// after a few photos, so the first launch is not a wall of permission prompts.
     private func creditSteps() async {
-        guard floater != nil, garden.snapshot.moments >= 3 else { return }
-        guard let steps = await DailyActivity.shared.stepsToday() else { return }
-        let exp = DailyActivity.shared.claimSteps(steps)
-        guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
+        guard floater != nil, let credit = await DailyActivity.shared.creditSteps(garden: garden, floating: companionRaw) else { return }
         try? await Task.sleep(for: .seconds(1.5))
-        notify("오늘 \(steps.formatted())걸음 같이 걸었어요 · \(heroName) +\(exp) EXP")
+        notify("오늘 \(credit.steps.formatted())걸음 같이 걸었어요 · \(heroName) +\(credit.exp) EXP")
     }
 
     // MARK: Talk (음성 대화)
@@ -741,14 +757,6 @@ struct CameraScreen: View {
         let pet = talkPet
         notify("\(pet.name)랑 이야기 중 · 말풍선을 다시 누르면 끝나요")
         Task { await talk.start(pet) }
-        // The first talk of the day: a little EXP (오늘 처음 이야기).
-        let exp = DailyActivity.shared.claimTalk()
-        if exp > 0, garden.reward(exp, floating: companionRaw) != nil {
-            Task {
-                try? await Task.sleep(for: .seconds(3))
-                notify("오늘 처음 이야기했어요 · \(pet.name) +\(exp) EXP")
-            }
-        }
     }
 
     /// The bubble sits above the friend, kept on screen; when the friend floats near the top it goes below.
