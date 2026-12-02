@@ -51,7 +51,7 @@ struct Breed: Identifiable, Codable, Equatable {
     /// Own EXP; an old record (nil) counts what it grew from every photo until now.
     func xp(moments: Int) -> Int { experience ?? Self.legacyXP(photos: photosSinceBirth(moments: moments)) }
     func growth(moments: Int) -> Growth { GrowthRules.growth(for: xp(moments: moments)) }
-    /// Like friends: 성장 at level 3, 만개 at level 5.
+    /// Like friends: 성장 at `FriendGrowth.growingLevel`, 만개 at `bloomLevel`.
     func stage(moments: Int) -> GrowthStage { FriendGrowth.stage(level: growth(moments: moments).level) }
 
     func photosSinceBirth(moments: Int) -> Int { max(0, moments - bornAtMoment) }
@@ -69,10 +69,16 @@ struct Breed: Identifiable, Codable, Equatable {
 }
 
 /// 성장 3단계: a baby grows with the photos taken after it hatched, and blooms (gets its daisy) at the end.
-/// Regular friends grow by their own level: 성장 at level 3, 만개 at level 5. Only friends in bloom can breed.
+/// Regular friends grow by their own level (`FriendGrowth`). Only friends in bloom can breed.
 enum FriendGrowth {
-    static let growingLevel = 3
-    static let bloomLevel = 5
+    /// 성장기 at level 2 (100 EXP), 만개 at level 3 (200 EXP, about 13 photos together): lowered from 3 and 5 so the
+    /// first breeding comes within days, not weeks.
+    static let growingLevel = 2
+    static let bloomLevel = 3
+    /// Friends and babies that are not floating get this share of each photo's EXP (they live together).
+    static let sharePercent = 25
+
+    static func share(of exp: Int) -> Int { max(0, exp) * sharePercent / 100 }
 
     static func stage(level: Int) -> GrowthStage {
         if level >= bloomLevel { return .bloom }

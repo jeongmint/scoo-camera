@@ -12,12 +12,12 @@ final class FriendGrowthTests: XCTestCase {
 
     func testStagesFollowTheFriendsOwnLevel() {
         XCTAssertEqual(FriendGrowth.stage(level: 1), .baby)
-        XCTAssertEqual(FriendGrowth.stage(level: 2), .baby)
-        XCTAssertEqual(FriendGrowth.stage(level: 3), .growing)
+        XCTAssertEqual(FriendGrowth.stage(level: 2), .growing)
+        XCTAssertEqual(FriendGrowth.stage(level: 3), .bloom)
         XCTAssertEqual(FriendGrowth.stage(level: 5), .bloom)
-        XCTAssertEqual(FriendGrowth.toNextStage(xp: 0), 200, "레벨 3은 200 EXP")
-        XCTAssertEqual(FriendGrowth.toNextStage(xp: 250), 150, "레벨 5는 400 EXP")
-        XCTAssertNil(FriendGrowth.toNextStage(xp: 400))
+        XCTAssertEqual(FriendGrowth.toNextStage(xp: 0), 100, "성장기(레벨 2)는 100 EXP")
+        XCTAssertEqual(FriendGrowth.toNextStage(xp: 150), 50, "만개(레벨 3)는 200 EXP")
+        XCTAssertNil(FriendGrowth.toNextStage(xp: 200))
     }
 
     func testOnlyTheFloatingFriendGrows() {
@@ -31,6 +31,18 @@ final class FriendGrowthTests: XCTestCase {
         XCTAssertEqual(friends.friend(for: "mello")?.growth.level, 2)
         XCTAssertEqual(friends.friend(for: "doto")?.xp, 0, "다른 친구는 그대로")
         XCTAssertNil(friends.gain(50, species: "luna"), "없는 친구는 자라지 않아요")
+    }
+
+    func testTheOthersGetAShare() {
+        let friends = store()
+        friends.add(Species.find("mello")!, how: .starter, origin: nil)
+        friends.add(Species.find("doto")!, how: .event, origin: nil)
+        friends.gain(20, species: "mello")
+        friends.share(FriendGrowth.share(of: 20), except: "mello")
+        XCTAssertEqual(FriendGrowth.share(of: 20), 5)
+        XCTAssertEqual(friends.friend(for: "mello")?.xp, 20, "떠 있던 친구는 제 몫만")
+        XCTAssertEqual(friends.friend(for: "doto")?.xp, 5, "같이 사는 친구는 25%")
+        XCTAssertEqual(friends.friend(for: "doto")?.photos ?? 0, 0, "함께 찍은 사진으로는 안 쳐요")
     }
 
     func testOnlyBloomedFriendsCanBreed() {
