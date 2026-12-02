@@ -15,6 +15,8 @@ struct CameraScreen: View {
     @AppStorage("moriMoveHintSeen") private var moveHintSeen = false
     /// Gestures the user has tried, so the camera stops suggesting them (see `CameraTip`).
     @AppStorage("filmedOnce") private var filmedOnce = false
+    /// 3×3 guide lines over the preview (never in the photo).
+    @AppStorage("showGrid") private var showGrid = false
     @AppStorage("talkedOnce") private var talkedOnce = false
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @AppStorage("district") private var districtRaw = ""
@@ -268,6 +270,7 @@ struct CameraScreen: View {
             CameraPreview(renderer: camera.preview)
                 .frame(width: size.width, height: size.height)
                 .allowsHitTesting(false)
+            if showGrid && camera.isRunning { CameraGrid().allowsHitTesting(false) }
             if !camera.isRunning {
                 VStack(spacing: 17) {
                     Text("Eternal").font(.system(size: 38, weight: .regular, design: .serif)).italic()
@@ -357,6 +360,9 @@ struct CameraScreen: View {
                             }
                             ForEach(babies.breeds) { baby in Text("아기 \(baby.name) · \(baby.title)").tag(Floater.tag(baby)) }
                         }
+                    }
+                    Section {
+                        Toggle("격자 보기", isOn: $showGrid)
                     }
                     Section {
                         Toggle("주변 친구 보기", isOn: $friendRadarOn)

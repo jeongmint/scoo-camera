@@ -4,6 +4,7 @@ import UIKit
 struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("dateStamp") private var dateStamp = true
+    @AppStorage("showGrid") private var showGrid = false
     @AppStorage("autoSave") private var autoSave = false
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @ObservedObject private var friends = FriendStore.shared
@@ -91,6 +92,9 @@ struct SettingsScreen: View {
 
     private var cameraPage: some View {
         page("카메라") {
+            Section {
+                Toggle("격자 보기", isOn: $showGrid)
+            } footer: { Text("화면을 3×3으로 나누는 선을 보여 줘요. 사진에는 찍히지 않아요. 촬영 모드 메뉴에서도 켜고 끌 수 있어요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("날짜 인쇄", isOn: $dateStamp)
             } footer: { Text("사진 오른쪽 아래에 찍은 날짜를 새겨요.") }.listRowBackground(Glass.row)
