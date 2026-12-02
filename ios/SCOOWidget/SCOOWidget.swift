@@ -177,7 +177,7 @@ struct SCOOWidgetView: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     Link(destination: WidgetLink.camera) {
-                        Label("사진 찍으러 가기", systemImage: "camera.fill")
+                        Label("사진 찍기", systemImage: "camera.fill")
                             .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             .padding(.horizontal, 8).padding(.vertical, 6)
                             .background(Ink.moss, in: Capsule()).foregroundStyle(.white)
