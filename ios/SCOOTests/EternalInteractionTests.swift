@@ -32,9 +32,11 @@ final class EternalInteractionTests: XCTestCase {
         XCTAssertGreaterThan(mellowShadow.b, mellowShadow.r)
         let mellowLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.mellow)
         XCTAssertGreaterThan(mellowLight.r, mellowLight.b)
-        // Plush: cool, clean whites.
+        // Plush: warm shadows and warm whites.
+        let plushShadow = CCDPalette.map(shadow, CCDPalette.plush)
+        XCTAssertGreaterThan(plushShadow.r, plushShadow.b)
         let plushLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.plush)
-        XCTAssertGreaterThan(plushLight.b, plushLight.r)
+        XCTAssertGreaterThan(plushLight.r, plushLight.b)
         let airy = CCDPalette.map(.init(r: 0.5, g: 0.5, b: 0.5), CCDPalette.airy)
         XCTAssertGreaterThan(airy.g, airy.r)
         // Toasty is the most colorful, Mellow the softest.
