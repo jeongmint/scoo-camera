@@ -3,15 +3,15 @@ import XCTest
 
 final class EternalInteractionTests: XCTestCase {
     func testLooksAreOfferedInOrderAndCycle() {
-        XCTAssertEqual(FilmLook.allCases, [.eternal, .vibey, .airy, .toasty, .mellow])
+        XCTAssertEqual(FilmLook.allCases, [.eternal, .vibey, .airy, .toasty, .mellow, .plush])
         XCTAssertEqual(FilmLook.eternal.rawValue, "Eternal")
         XCTAssertEqual(FilmLook.eternal.next, .vibey)
-        XCTAssertEqual(FilmLook.mellow.next, .eternal)
+        XCTAssertEqual(FilmLook.plush.next, .eternal)
         for look in FilmLook.allCases { XCTAssertFalse(look.note.isEmpty) }
     }
 
     func testCCDRecipesKeepToneOrderAndTheirCasts() {
-        for recipe in [CCDPalette.vibey, CCDPalette.airy, CCDPalette.toasty, CCDPalette.mellow] {
+        for recipe in [CCDPalette.vibey, CCDPalette.airy, CCDPalette.toasty, CCDPalette.mellow, CCDPalette.plush] {
             XCTAssertEqual(recipe.curve.count, CCDPalette.curveX.count)
             var previous = -1.0
             for i in 0...200 {
@@ -32,6 +32,9 @@ final class EternalInteractionTests: XCTestCase {
         XCTAssertGreaterThan(mellowShadow.b, mellowShadow.r)
         let mellowLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.mellow)
         XCTAssertGreaterThan(mellowLight.r, mellowLight.b)
+        // Plush: cool, clean whites.
+        let plushLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.plush)
+        XCTAssertGreaterThan(plushLight.b, plushLight.r)
         let airy = CCDPalette.map(.init(r: 0.5, g: 0.5, b: 0.5), CCDPalette.airy)
         XCTAssertGreaterThan(airy.g, airy.r)
         // Toasty is the most colorful, Mellow the softest.

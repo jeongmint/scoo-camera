@@ -143,7 +143,7 @@ struct SettingsScreen: View {
                     Text("유리병은 모르는 사람끼리 이름 없이 오가요. 입양한 아기가 처음 가족에게 편지를 쓸 때, 내가 찍은 사진의 주제 단어(하늘·고양이·꽃 같은 정해진 단어)만 들어가요.")
                 }.listRowBackground(Glass.row).font(.footnote)
                 Section("필터") {
-                    Text("옛날 콤팩트 디카(CCD) 느낌의 필터 다섯 가지예요. 카메라 왼쪽 위 이름을 누르거나 촬영 모드 메뉴에서 바꿔요.").font(.footnote)
+                    Text("옛날 콤팩트 디카(CCD) 느낌의 필터 여섯 가지예요. 카메라 왼쪽 위 이름을 누르거나 촬영 모드 메뉴에서 바꿔요.").font(.footnote)
                     ForEach(FilmLook.allCases) { look in
                         HStack { Text(look.rawValue).italic(); Spacer(); Text(look.note).foregroundStyle(.secondary) }.font(.footnote)
                     }
