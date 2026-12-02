@@ -33,6 +33,9 @@ struct CameraScreen: View {
     @State private var flash = false
     @State private var processing = false
     @State private var shutterFlash = false
+    /// The growth bar under the friend for a moment after a photo.
+    @State private var growthPop: GrowthPop?
+    @State private var growthPopTask: Task<Void, Never>?
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
@@ -305,10 +308,19 @@ struct CameraScreen: View {
             }.padding(.horizontal, 22)
             HStack(spacing: 8) {
                 Button { sheet = .garden } label: {
-                    Text("\(heroName)  ·  LV.\(heroGrowth.level)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .padding(.horizontal, 10).padding(.vertical, 8)
-                        .background(.black.opacity(0.25), in: Capsule())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(heroName)  ·  LV.\(heroGrowth.level)")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        // The level bar is always in sight, so growth shows from the first photo.
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.25))
+                            Capsule().fill(.white).frame(width: 64 * CGFloat(heroGrowth.progress) / 100)
+                        }
+                        .frame(width: 64, height: 2)
+                        .animation(.easeOut(duration: 0.6), value: heroGrowth.progress)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(.black.opacity(0.25), in: Capsule())
                 }.disabled(blocked).accessibilityLabel("\(heroName) 성장 기록 열기")
                 missionChip
                 Spacer()
@@ -467,6 +479,12 @@ struct CameraScreen: View {
             }
             .shadow(color: .black.opacity(0.35), radius: 9, y: 7)
             if processing || camera.isCapturing { ProgressView().tint(.white).scaleEffect(0.75) }
+            if let pop = growthPop, !moving {
+                GrowthPopView(pop: pop).id(pop.id)
+                    .offset(y: moriSize / 2 + 34)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
             if camera.isRecording, let started = camera.recordingStarted {
                 Circle().stroke(.red.opacity(0.9), lineWidth: 3).frame(width: moriSize + 10, height: moriSize + 10)
                     .allowsHitTesting(false)
@@ -643,6 +661,28 @@ struct CameraScreen: View {
 
     // MARK: Expressions — 평소 미소 → 찰칵(눈감기) → 사진에 맞는 반응 → 평소 미소
 
+    /// The bar filling up under the friend, with the next change and any photo-count milestone, for a moment.
+    private func showGrowth(from oldXP: Int, hasStages: Bool) {
+        let before = GrowthRules.growth(for: oldXP), after = heroGrowth
+        let together: Int?
+        switch floater {
+        case .friend(let species): together = friends.friend(for: species.id)?.photos
+        case .baby(let baby): together = baby.together
+        case nil: together = nil
+        }
+        let pop = GrowthPop(from: after.level > before.level ? 0 : Double(before.progress) / 100,
+                            to: Double(after.progress) / 100,
+                            note: GrowthNote.next(xp: heroXP, hasStages: hasStages),
+                            milestone: GrowthNote.milestone(together: together))
+        growthPopTask?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { growthPop = pop }
+        growthPopTask = Task {
+            try? await Task.sleep(for: .seconds(2.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.3)) { growthPop = nil }
+        }
+    }
+
     /// A short white flash over the preview, like a shutter.
     private func flashShutter() {
         withAnimation(.easeOut(duration: 0.08)) { shutterFlash = true }
@@ -693,6 +733,7 @@ struct CameraScreen: View {
             // The floating friend grows (even when it is not drawn into the photo).
             let floating = self.floater
             let oldLevel = heroGrowth.level
+            let oldXP = heroXP
             let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, aspectRatio: aspect, sticker: sticker, spot: spot)
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
@@ -707,6 +748,7 @@ struct CameraScreen: View {
             react(MoriExpression.reaction(isFood: result.isFood, bonus: result.bonus, leveledUp: newLevel > oldLevel,
                                           previous: lastReaction, roll: .random(in: 0..<1)))
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showGrowth(from: oldXP, hasStages: floating != nil)
             let firstTogether = firstShotPending && floating != nil
             if firstTogether { firstShotPending = false }
             notify(ShotMessage.text(name: heroName, together: floating != nil, firstTogether: firstTogether,
