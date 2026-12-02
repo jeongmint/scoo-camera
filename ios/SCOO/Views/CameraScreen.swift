@@ -360,36 +360,33 @@ struct CameraScreen: View {
                     .disabled(blocked).accessibilityLabel("앨범과 사진 불러오기")
                 Spacer()
                 Menu {
-                    ForEach(CaptureMode.allCases) { value in Button(value.title) { mode = value } }
-                    Section("필터") {
-                        Picker("필터", selection: Binding(get: { look }, set: { switchLook(to: $0) })) {
-                            ForEach(FilmLook.allCases) { value in Text("\(value.rawValue) · \(value.note)").tag(value) }
-                        }
+                    // Short rows only: the long choices live in submenus that show the current value.
+                    Picker("촬영 모드", selection: $mode) {
+                        ForEach(CaptureMode.allCases) { value in Text(value.title).tag(value) }
                     }
-                    Section("떠 있는 친구") {
-                        Picker("떠 있는 친구", selection: $companionRaw) {
+                    .pickerStyle(.inline)
+                    Section {
+                        Picker(selection: Binding(get: { look }, set: { switchLook(to: $0) })) {
+                            ForEach(FilmLook.allCases) { value in Text(value.rawValue).tag(value) }
+                        } label: { Label("필터", systemImage: "camera.filters") }
+                        .pickerStyle(.menu)
+                        Picker(selection: $companionRaw) {
                             Text("기본 모리").tag("")
                             ForEach(ownedCompanions) { friend in
-                                let given = friends.friend(for: friend.id)?.nickname
-                                Text(given.map { "\($0) · \(friend.menuTitle)" } ?? friend.menuTitle).tag(friend.id)
+                                Text(friends.friend(for: friend.id)?.nickname ?? friend.menuTitle).tag(friend.id)
                             }
-                            ForEach(babies.breeds) { baby in Text("아기 \(baby.name) · \(baby.title)").tag(Floater.tag(baby)) }
+                            ForEach(babies.breeds) { baby in Text("아기 \(baby.name)").tag(Floater.tag(baby)) }
+                        } label: { Label("떠 있는 친구", systemImage: "sparkles") }
+                        .pickerStyle(.menu)
+                        if floater != nil {
+                            Toggle(isOn: $companionInPhoto) { Label("사진에 같이 찍기", systemImage: "person.crop.square") }
                         }
                     }
                     Section {
-                        Toggle("격자 보기", isOn: $showGrid)
-                    }
-                    Section {
-                        Toggle("주변 친구 보기", isOn: $friendRadarOn)
+                        Toggle(isOn: $showGrid) { Label("격자", systemImage: "square.grid.3x3") }
+                        Toggle(isOn: $friendRadarOn) { Label("주변 친구 보기", systemImage: "location") }
                     } footer: {
-                        Text("친구에게만 내 대략 위치가 보여요.")
-                    }
-                    if floater != nil {
-                        Section {
-                            Toggle("사진에 같이 찍기", isOn: $companionInPhoto)
-                        } footer: {
-                            Text(companionInPhoto ? "떠 있는 자리 그대로 사진에 함께 담겨요." : "화면에만 떠 있고 사진에는 안 찍혀요.")
-                        }
+                        Text("주변 친구 보기를 켜면 친구에게만 내 대략 위치가 보여요.")
                     }
                 } label: {
                     HStack(spacing: 5) {
