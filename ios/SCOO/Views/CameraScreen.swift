@@ -25,6 +25,9 @@ struct CameraScreen: View {
     @ObservedObject private var friends = FriendStore.shared
     /// Bred babies, which can float too (and then grow by themselves).
     @ObservedObject private var babies = BreedStore.shared
+    /// Glass bottles, for the button at the top: how many have come in (or come back) and can be opened.
+    @StateObject private var bottleStore = BottleStore.preferred()
+    @State private var bottleClock = Date()
     /// Whether the floating friend is also drawn into the photo, or only floats on screen.
     @AppStorage("companionInPhoto") private var companionInPhoto = true
     /// Leave each photo's spot on the map guestbook.
@@ -91,6 +94,9 @@ struct CameraScreen: View {
         }
     }
     private var heroGrowth: Growth { GrowthRules.growth(for: heroXP) }
+    private var bottleReadiness: (ready: Int, upcoming: [Date]) {
+        BottleReminders.readiness(bottleStore.bottles, now: bottleClock, fast: UserDefaults.standard.bool(forKey: "bottleFastMode"))
+    }
     /// The floating one's name: the name the user gave, or its own.
     private var heroName: String {
         switch floater {
@@ -185,7 +191,19 @@ struct CameraScreen: View {
             await meetFriend()
             mergeMori()
         }
+        // Bottles: fresh when the camera shows (again), and the badge turns on by itself when the next one is due.
+        .task(id: sheet == nil) {
+            guard sheet == nil else { return }
+            await bottleStore.load()
+            bottleClock = Date()
+        }
+        .task(id: bottleReadiness.upcoming.first) {
+            guard let next = bottleReadiness.upcoming.first else { return }
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+            bottleClock = Date()
+        }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { bottleClock = Date() }
             if phase == .active && sheet == nil && !importing { camera.start() }
             else { camera.stop(); focusTask?.cancel(); talk.stop(); radar.stop() }
             if phase == .active && sheet == nil && friendRadarOn { radar.start() }
@@ -258,12 +276,13 @@ struct CameraScreen: View {
             case .settings: SettingsScreen().glassPresentation().preferredColorScheme(.dark)
             case .map: PlaceMapScreen().environmentObject(garden)
             case .bottles:
-                // Opened from the widget's 유리병 button.
+                // Opened from the bottle button at the top, or the widget's 유리병 button.
                 NavigationStack {
                     BottleScreen()
                         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { sheet = nil } } }
                 }
                 .environmentObject(garden)
+                .glassPresentation().preferredColorScheme(.dark)
             }
         }
         .photosPicker(isPresented: $importing, selection: $selectedItem, matching: .images)
@@ -307,24 +326,25 @@ struct CameraScreen: View {
                 .accessibilityLabel("\(look.rawValue) 필터, \(look.note)")
                 .accessibilityHint("눌러서 다음 필터로 바꿔요")
                 Spacer()
+                bottleButton
                 Button { toggleTalk() } label: {
                     Image(systemName: talk.isOn ? "waveform.circle.fill" : "bubble.left.and.text.bubble.right")
                         .symbolEffect(.variableColor.iterative, isActive: talk.phase == .listening)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                 }.disabled(!garden.ready)
                     .accessibilityLabel(talk.isOn ? "대화 끝내기" : "\(talkPet.name)랑 이야기하기")
                 Button { flash.toggle() } label: {
-                    Image(systemName: flash ? "bolt.fill" : "bolt.slash").frame(width: 44, height: 44)
+                    Image(systemName: flash ? "bolt.fill" : "bolt.slash").frame(width: 40, height: 44)
                 }.disabled(blocked || !camera.hasFlash).opacity(camera.hasFlash ? 1 : 0.35)
                     .accessibilityLabel(flash ? "플래시 끄기" : "플래시 켜기")
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
                     showGrid.toggle()
                 } label: {
-                    Image(systemName: showGrid ? "grid.circle.fill" : "grid").frame(width: 44, height: 44)
+                    Image(systemName: showGrid ? "grid.circle.fill" : "grid").frame(width: 40, height: 44)
                 }
                     .accessibilityLabel(showGrid ? "격자 끄기" : "격자 켜기")
-                Button { sheet = .settings } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
+                Button { sheet = .settings } label: { Image(systemName: "slider.horizontal.3").frame(width: 40, height: 44) }
                     .disabled(blocked).accessibilityLabel("설정")
             }.padding(.horizontal, 22)
             HStack(spacing: 8) {
@@ -432,6 +452,27 @@ struct CameraScreen: View {
         let filmed = filmedOnce || garden.snapshot.photos.contains(where: \.isVideo)
         return CameraTip.next(photos: garden.snapshot.moments, moved: moveHintSeen, filmed: filmed, talked: talkedOnce)?
             .text(name: heroName)
+    }
+
+    /// Glass bottles at the top: a badge with how many arrived and can be opened; tap to open the bottles.
+    private var bottleButton: some View {
+        let ready = bottleReadiness.ready
+        return Button { sheet = .bottles } label: {
+            Image(systemName: ready > 0 ? "waterbottle.fill" : "waterbottle")
+                .frame(width: 40, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if ready > 0 {
+                        Text("\(ready)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Color(red: 0.95, green: 0.45, blue: 0.2), in: Capsule())
+                            .offset(x: -2, y: 6)
+                    }
+                }
+                .symbolEffect(.bounce, value: ready)
+        }
+        .disabled(blocked)
+        .accessibilityLabel(ready > 0 ? "유리병 \(ready)개 도착, 열어 보기" : "유리병")
     }
 
     private var missionChip: some View {
