@@ -879,6 +879,9 @@ struct CameraScreen: View {
         UISelectionFeedbackGenerator().selectionChanged()
         if drift.visited(region, home: districtRaw.isEmpty ? nil : districtRaw, friends: friends) != nil {
             notify("\(region.title) 첫 방문 도장! 내일 이 동네 친구가 유리병을 타고 와요.")
+            // A good moment to ask: the user now waits for something to arrive. Then schedule its notification.
+            await LocalNotifier.askIfNeeded()
+            await LocalNotifier.rescheduleDrift(drift.bottles)
         } else {
             notify("\(region.title) 첫 방문 도장! 도감에 찍혔어요. (\(Exploration.load().visited.count)/\(Regions.all.count))")
         }

@@ -204,6 +204,7 @@ struct SettingsScreen: View {
     private func updateAlerts(_ on: Bool) async {
         guard on else { await LocalNotifier.cancelAll(); return }
         await LocalNotifier.askIfNeeded()
+        await LocalNotifier.rescheduleDrift(DriftStore.shared.bottles)
         let bottles = BottleStore.preferred()
         if !bottles.isOnline || accountID != nil { await bottles.load() }
     }

@@ -35,9 +35,33 @@ enum LocalNotifier {
         }
     }
 
+    static let driftPrefix = "drift-"
+
+    /// Bottles nobody sent (`DriftStore`) that are still on the way: one notification each when it washes up.
+    /// Kept apart from the sent bottles' plan so one does not wipe the other.
+    static func rescheduleDrift(_ bottles: [DriftBottle], now: Date = Date()) async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(driftPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: pending)
+        guard enabled else { return }
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .authorized || status == .provisional else { return }
+        for bottle in bottles where bottle.arrivesAt > now {
+            let content = UNMutableNotificationContent()
+            content.title = "유리병이 떠밀려 왔어요"
+            content.body = bottle.kind == .visit
+                ? "\(bottle.origin ?? "처음 가 본 동네")에서 온 유리병이에요. 그 동네 친구가 들어 있어요."
+                : "아직 못 만난 친구가 들어 있어요. 열어 볼까요?"
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, bottle.arrivesAt.timeIntervalSince(now)), repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: driftPrefix + bottle.id.uuidString, content: content, trigger: trigger))
+        }
+    }
+
     static func cancelAll() async {
         let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(BottleReminders.prefix) }
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+            .filter { $0.hasPrefix(BottleReminders.prefix) || $0.hasPrefix(driftPrefix) }
         center.removePendingNotificationRequests(withIdentifiers: pending)
     }
 }

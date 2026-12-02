@@ -123,5 +123,10 @@ final class DriftStore: ObservableObject {
 
     private func save() {
         if let data = try? JSONEncoder().encode(bottles) { defaults.set(data, forKey: Self.key) }
+        // The widget's 유리병 badge and the "washed up" notifications follow these bottles too.
+        guard defaults === UserDefaults.standard else { return }
+        WidgetBridge.updateDrift()
+        let current = bottles
+        Task { await LocalNotifier.rescheduleDrift(current) }
     }
 }
