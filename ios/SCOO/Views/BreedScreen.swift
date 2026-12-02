@@ -390,13 +390,14 @@ struct BreedDetail: View {
                     }
                     .frame(maxWidth: 260)
                     Button {
-                        companionRaw = floating ? "" : Floater.tag(breed)
+                        companionRaw = Floater.tag(breed)
                         dismiss()
                     } label: {
-                        Text(floating ? "기본 모리로 돌아가기" : "카메라에 띄우기")
+                        Text(floating ? "지금 카메라에 떠 있어요" : "카메라에 띄우기")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: 260).padding(.vertical, 12)
-                            .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                            .background(Palette.moss.opacity(floating ? 0.45 : 1), in: Capsule()).foregroundStyle(.white)
                     }
+                    .disabled(floating)
                     HStack(spacing: 22) {
                         parent(breed.mother, name: breed.nameA, role: "부모 A · 몸과 표정")
                         parent(breed.father, name: breed.nameB, role: "부모 B · 색과 특징")

@@ -128,6 +128,8 @@ struct MarimoView: View {
 struct GardenScreen: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var friends = FriendStore.shared
+    @ObservedObject private var babies = BreedStore.shared
     @State private var happy = false
     @State private var renaming = false
     @State private var name = ""
@@ -138,7 +140,6 @@ struct GardenScreen: View {
     @State private var walkMessage: String?
     @StateObject private var locator = DistrictLocator()
     @AppStorage("keepsakePhotoID") private var keepsakeID = ""
-    @AppStorage("assignedCompanion") private var assignedRaw = ""
     @AppStorage("companion") private var companionRaw = ""
 
     private struct RenderedFilm: Identifiable {
@@ -148,44 +149,82 @@ struct GardenScreen: View {
 
     private var personality: Personality { Personality.of(garden.snapshot.photos) }
     private var todayPhotos: [PhotoRecord] { garden.snapshot.photos.filter { Calendar.current.isDateInToday($0.date) } }
-    /// The friend floating in the camera, if one was picked (otherwise Mori).
-    private var floatingFriend: Species? {
-        guard let picked = Species.find(companionRaw), FriendStore.shared.owns(picked.id) else { return nil }
-        return picked
-    }
-    /// The floating one's name: a friend, a bred baby, or nil for Mori.
-    private var floatingName: String? {
-        guard let id = Floater.babyID(companionRaw) else {
-            return floatingFriend.map { FriendStore.shared.friend(for: $0.id)?.name ?? $0.name }
+    private var moments: Int { garden.snapshot.moments }
+    /// The one floating on the camera: the picked friend or baby, or the first friend.
+    private var floater: Floater? { Floater.current(companionRaw, babies: babies.breeds) }
+    private var floatingFriend: Species? { floater?.species }
+    private var ownFriend: OwnedFriend? { floatingFriend.flatMap { friends.friend(for: $0.id) } }
+    private var heroXP: Int {
+        switch floater {
+        case .friend: return ownFriend?.xp ?? 0
+        case .baby(let baby): return baby.xp(moments: moments)
+        case nil: return garden.snapshot.experience
         }
-        return BreedStore.shared.breeds.first { $0.id == id }?.name
     }
+    private var heroGrowth: Growth { GrowthRules.growth(for: heroXP) }
+    private var heroName: String {
+        switch floater {
+        case .friend(let species): return ownFriend?.name ?? species.name
+        case .baby(let baby): return baby.name
+        case nil: return garden.snapshot.name
+        }
+    }
+    /// Photos taken while this one floated (it grew from those).
+    private var heroPhotos: Int {
+        switch floater {
+        case .friend: return ownFriend?.photos ?? 0
+        case .baby(let baby): return baby.together ?? 0
+        case nil: return moments
+        }
+    }
+    /// Where it came from: "성북구 · 첫 친구 · 날짜", or the baby's parents.
+    private var heroOrigin: String? {
+        switch floater {
+        case .friend: return ownFriend?.originText
+        case .baby(let baby): return "\(baby.title)의 아기"
+        case nil: return nil
+        }
+    }
+    /// Days since it came (DAY 1 on the first day).
+    private var heroDay: Int {
+        guard let since = ownFriend?.since ?? floater?.baby?.born else { return garden.day }
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since),
+                                                   to: Calendar.current.startOfDay(for: Date())).day ?? 0
+        return days + 1
+    }
+    private let card = Color.white.opacity(0.08)
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 27) {
-                    Text("YOUR LITTLE FLOATING FRIEND").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(2).foregroundStyle(Palette.sage)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("LV. \(String(format: "%02d", garden.growth.level))").font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.sage)
-                        Button { name = garden.snapshot.name; renaming = true } label: {
-                            HStack { Text(garden.snapshot.name).font(.system(size: 31, weight: .semibold)); Image(systemName: "pencil").font(.caption) }
+                VStack(spacing: 24) {
+                    VStack(spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("LV. \(String(format: "%02d", heroGrowth.level))").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                            Button { name = heroName; renaming = true } label: {
+                                HStack { Text(heroName).font(.system(size: 31, weight: .semibold)); Image(systemName: "pencil").font(.caption) }
+                            }
+                            .accessibilityLabel("\(heroName) 이름 바꾸기")
+                            Spacer()
+                            Text("DAY \(heroDay)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Text("DAY \(garden.day)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                        if let heroOrigin {
+                            Text(heroOrigin).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    Text(line).font(.footnote).padding(.horizontal, 17).padding(.vertical, 11).background(.white.opacity(0.6), in: Capsule())
+                    Text(line).font(.footnote).padding(.horizontal, 17).padding(.vertical, 11).background(card, in: Capsule())
                     Button {
                         happy.toggle(); line = happy ? "보송보송, 네 순간이 나를 키워!" : "다음 사진도 기다릴게."
                         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                    } label: { MarimoView(size: min(240, 185 + CGFloat(sqrt(Double(max(0, garden.snapshot.experience)))) * 0.6), happy: happy).frame(height: 260) }.buttonStyle(.plain).accessibilityLabel("마리모 쓰다듬기")
+                    } label: { portrait.frame(height: 240) }
+                        .buttonStyle(.plain).accessibilityLabel("\(heroName) 쓰다듬기")
                     VStack(spacing: 10) {
-                        HStack { Text("조금씩, 무럭무럭"); Spacer(); Text("\(garden.growth.progress) / 100 EXP").monospacedDigit() }.font(.caption2)
-                        ProgressView(value: Double(garden.growth.progress), total: 100).tint(Palette.sage)
-                    }.foregroundStyle(Palette.moss)
+                        HStack { Text("조금씩, 무럭무럭"); Spacer(); Text("\(heroGrowth.progress) / 100 EXP").monospacedDigit() }.font(.caption2)
+                        ProgressView(value: Double(heroGrowth.progress), total: 100).tint(Palette.sage)
+                    }
                     HStack {
-                        stat("먹은 순간", "\(garden.snapshot.moments) 컷")
-                        Spacer(); stat("지금의 크기", String(format: "%.1f cm", garden.growth.size))
+                        stat("함께 찍은 사진", "\(heroPhotos)장")
+                        Spacer(); stat("지금의 크기", String(format: "%.1f cm", heroGrowth.size))
                         Spacer(); stat("성격", personality.title)
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -194,20 +233,20 @@ struct GardenScreen: View {
                         Text("자주 찍는 사진에 따라 성격이 조금씩 달라져요.").font(.caption2).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20).background(.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(20).background(card, in: RoundedRectangle(cornerRadius: 16))
                     if let keepsake = Keepsake.photo(in: garden.snapshot.photos, chosen: keepsakeID) {
                         HStack(spacing: 14) {
                             PhotoThumbnail(url: garden.fileURL(for: keepsake))
                                 .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("\(garden.snapshot.name)의 애착 사진").font(.subheadline.weight(.medium))
+                                Text("\(heroName)의 애착 사진").font(.subheadline.weight(.medium))
                                 Text(keepsake.date.formatted(date: .long, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                                 Text(keepsake.id.uuidString == keepsakeID ? "네가 골라 준 사진이에요." : "제일 반짝이던 순간을 골라 간직하고 있어요. 앨범에서 바꿀 수 있어요.")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(16).background(.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                        .padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
                     }
                     Button { makeFilm() } label: {
                         menuRow(todayPhotos.isEmpty ? "오늘 찍은 사진이 생기면 필름을 만들어요" : "오늘의 작은 필름 만들기 (\(min(4, todayPhotos.count))장)",
@@ -228,32 +267,59 @@ struct GardenScreen: View {
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 10) {
                         Label("순간을 먹고, 조금씩 자라요", systemImage: "leaf") .font(.subheadline.weight(.medium))
-                        Text("일상 사진은 +12, 음식 사진은 +20 EXP. 빛과 선명도에 따라 최대 +10을 더 받아요. 100 EXP마다 한 레벨씩 자라요.").font(.caption).lineSpacing(5).foregroundStyle(.secondary)
+                        Text("카메라에 떠 있는 친구가 함께 찍은 사진의 EXP를 받아요. 일상 사진은 +12, 음식 사진은 +20 EXP, 빛과 선명도에 따라 최대 +10을 더 받아요. 100 EXP마다 한 레벨씩 자라요.").font(.caption).lineSpacing(5).foregroundStyle(.secondary)
                         Text("자동 모드는 기기 안에서 음식 여부를 추정해요. 사진 보너스는 밝기·명암·픽셀 변화량을 이용한 간단한 계산이에요.").font(.caption2).lineSpacing(4).foregroundStyle(.secondary)
-                    }.padding(20).background(Palette.sage.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                    }.padding(20).background(card, in: RoundedRectangle(cornerRadius: 16))
                 }.padding(26)
-            }.background(Palette.cream).foregroundStyle(Palette.ink)
-                .navigationTitle("작은 친구").navigationBarTitleDisplayMode(.inline)
+            }
+                .glassSheet()
+                .navigationTitle(heroName).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
                 .sheet(item: $film) { film in FilmStripSheet(image: film.image) }
-                .onAppear { walking = WalkMode.isActive }
+                .onAppear { walking = WalkMode.isActive; babies.freezeLegacy(moments: moments) }
                 .alert("산책 모드", isPresented: Binding(get: { walkMessage != nil }, set: { if !$0 { walkMessage = nil } })) {
                     Button("확인") { walkMessage = nil }
                 } message: { Text(walkMessage ?? "") }
-                .alert("마리모 이름", isPresented: $renaming) {
+                .alert("이름 짓기", isPresented: $renaming) {
                     TextField("이름 (최대 \(NameFilter.maxLength)자)", text: $name)
-                    Button("저장") {
-                        if let problem = NameFilter.problem(name) { nameProblem = problem.message }
-                        else { Task { await garden.rename(name) } }
-                    }
+                    Button("저장") { saveName() }
                     Button("취소", role: .cancel) { }
                 }
                 .alert("이름을 바꾸지 못했어요", isPresented: Binding(get: { nameProblem != nil }, set: { if !$0 { nameProblem = nil } })) {
                     Button("다시 짓기") { nameProblem = nil; renaming = true }
                     Button("닫기", role: .cancel) { nameProblem = nil }
                 } message: { Text(nameProblem ?? "") }
-        }.tint(Palette.moss)
+        }
     }
+
+    /// The floating friend at its stage, the baby, or (before any friend has come) the old marimo.
+    @ViewBuilder private var portrait: some View {
+        switch floater {
+        case .friend(let species):
+            SpeciesPortrait(species: species).scaleEffect(ownFriend?.stage.scale ?? 1)
+                .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
+        case .baby(let baby):
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
+                .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
+        case nil:
+            MarimoView(size: 200, happy: happy)
+        }
+    }
+
+    private func saveName() {
+        if let problem = NameFilter.problem(name) { nameProblem = problem.message; return }
+        do {
+            switch floater {
+            case .friend: if let ownFriend { try friends.rename(ownFriend.id, to: name) }
+            case .baby(let baby): try babies.rename(baby.id, to: name)
+            case nil: Task { await garden.rename(name) }
+            }
+            WidgetBridge.refresh()
+        } catch {
+            nameProblem = error.localizedDescription
+        }
+    }
+
     private func toggleWalk() {
         if walking {
             WalkMode.end()
@@ -261,7 +327,7 @@ struct GardenScreen: View {
             return
         }
         do {
-            try WalkMode.start(heroName: floatingName ?? garden.snapshot.name, district: nil)
+            try WalkMode.start(heroName: heroName, district: nil)
             walking = true
             WidgetBridge.refresh()
             // Fill in the district once it is known.
@@ -281,7 +347,7 @@ struct GardenScreen: View {
         guard !images.isEmpty else { return }
         let friend = floatingFriend
         let strip = FilmStrip(photos: images, date: Date(),
-                              caption: FilmStrip.caption(friend: floatingName ?? garden.snapshot.name, photos: Array(records.prefix(4))),
+                              caption: FilmStrip.caption(friend: heroName, photos: Array(records.prefix(4))),
                               friendAsset: friend?.assetName)
         let renderer = ImageRenderer(content: strip)
         renderer.scale = 2
@@ -295,7 +361,7 @@ struct GardenScreen: View {
             Image(systemName: "chevron.right").font(.caption)
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
-        .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+        .background(card, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func stat(_ title: String, _ value: String) -> some View {

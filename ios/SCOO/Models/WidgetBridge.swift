@@ -64,10 +64,12 @@ enum WidgetBridge {
         // The character picked in 같이 찍기 floats in Mori's place in the app, so it leads the widget too.
         // (FriendStore clears the pick when that character leaves.)
         let raw = UserDefaults.standard.string(forKey: "companion") ?? ""
-        let picked = Species.find(raw)
         // A floating bred baby leads the widget too.
         let floatingBaby: Breed? = Floater.babyID(raw).flatMap { id in BreedStore.shared.breeds.first { $0.id == id } }
-        // Everyone grows by themselves; 기본 모리 keeps the garden's EXP.
+        // Nothing (or no one the user still has) picked: the first friend floats.
+        let picked = Species.find(raw).flatMap { FriendStore.shared.owns($0.id) ? $0 : nil }
+            ?? (floatingBaby == nil ? FriendStore.shared.fallbackFloater : nil)
+        // Everyone grows by themselves.
         let growth = GrowthRules.growth(for: floatingBaby?.xp(moments: garden.moments) ?? picked.flatMap { ownFriend($0)?.xp } ?? garden.experience)
         let sidekick = picked == friend ? nil : friend
         // The floating baby is already the big picture, so the baby line shows another one.

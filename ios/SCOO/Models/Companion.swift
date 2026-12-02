@@ -31,7 +31,7 @@ struct CompanionSpot: Equatable {
     }
 }
 
-/// Who floats on the camera in Mori's place: a friend or a bred baby (nil = 기본 모리).
+/// Who floats on the camera: a friend or a bred baby. nil only before the first friend has come.
 /// Stored in UserDefaults "companion" as the species id, or "baby:" + the baby's id.
 enum Floater: Equatable {
     case friend(Species)
@@ -47,11 +47,18 @@ enum Floater: Equatable {
         return UUID(uuidString: String(raw.dropFirst(babyPrefix.count)))
     }
 
-    /// Resolves a stored tag against what this user has now; nil (기본 모리) when it left.
+    /// Resolves a stored tag against what this user has now; nil when it left (`current` then falls back to the first friend).
     static func resolve(_ raw: String, owns: (String) -> Bool, babies: [Breed]) -> Floater? {
         if let id = babyID(raw) { return babies.first { $0.id == id }.map(Floater.baby) }
         guard let species = Species.find(raw), owns(species.id) else { return nil }
         return .friend(species)
+    }
+
+    /// Who floats now: the picked friend or baby, or else the first friend (`FriendStore.fallbackFloater`).
+    @MainActor
+    static func current(_ raw: String, babies: [Breed]) -> Floater? {
+        let store = FriendStore.shared
+        return resolve(raw, owns: { store.owns($0) }, babies: babies) ?? store.fallbackFloater.map(Floater.friend)
     }
 
     var tag: String {

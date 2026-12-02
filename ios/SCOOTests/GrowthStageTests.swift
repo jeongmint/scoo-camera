@@ -77,7 +77,7 @@ final class GrowthStageTests: XCTestCase {
         XCTAssertEqual(Floater.babyID(tag), baby.id)
         XCTAssertNil(Floater.babyID("mori"))
         XCTAssertEqual(Floater.resolve(tag, owns: { _ in false }, babies: [baby]), .baby(baby))
-        XCTAssertNil(Floater.resolve(tag, owns: { _ in true }, babies: []), "떠난 아기는 기본 모리로")
+        XCTAssertNil(Floater.resolve(tag, owns: { _ in true }, babies: []), "떠난 아기는 resolve에서 nil (그다음은 첫 친구가 떠요)")
         XCTAssertEqual(Floater.resolve("mello", owns: { $0 == "mello" }, babies: []), .friend(Species.find("mello")!))
         XCTAssertNil(Floater.resolve("luna", owns: { _ in false }, babies: []))
         XCTAssertEqual(Floater.resolve(tag, owns: { _ in false }, babies: [baby])?.tag, tag)
