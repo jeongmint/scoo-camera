@@ -50,6 +50,12 @@ enum LetterWords {
         return word + (final ? "이" : "가")
     }
 
+    /// "귤이랑" / "도도랑".
+    static func withAnd(_ word: String) -> String {
+        guard let final = hasFinal(word) else { return word + "(이)랑" }
+        return word + (final ? "이랑" : "랑")
+    }
+
     /// "부여군이야" / "마포야".
     static func withCopula(_ word: String) -> String {
         guard let final = hasFinal(word) else { return word + "(이)야" }

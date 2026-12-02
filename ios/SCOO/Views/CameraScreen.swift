@@ -13,6 +13,9 @@ struct CameraScreen: View {
     @AppStorage("moriX") private var savedMoriX = MoriPlacement.initial.x
     @AppStorage("moriY") private var savedMoriY = MoriPlacement.initial.y
     @AppStorage("moriMoveHintSeen") private var moveHintSeen = false
+    /// Gestures the user has tried, so the camera stops suggesting them (see `CameraTip`).
+    @AppStorage("filmedOnce") private var filmedOnce = false
+    @AppStorage("talkedOnce") private var talkedOnce = false
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @AppStorage("district") private var districtRaw = ""
     @StateObject private var locator = DistrictLocator()
@@ -317,11 +320,11 @@ struct CameraScreen: View {
                     .disabled(!camera.isRunning || blocked).accessibilityLabel("줌")
             }.padding(.horizontal, 22)
             Spacer(minLength: 0)
-            if !moveHintSeen {
-                Text(firstShotPending ? "\(LetterWords.withObjectParticle(heroName)) 눌러 같이 첫 사진을 찍어요"
-                                      : "모리를 눌러 찰칵 · 아래로 쓸면 동영상 · 꾹 눌러 이동 · 말풍선을 누르면 대화")
-                    .font(.system(size: 10, weight: .medium)).padding(.bottom, 17)
+            if let hint = cameraHint {
+                Text(hint)
+                    .font(.system(size: 11, weight: .medium)).padding(.bottom, 17)
                     .allowsHitTesting(false)
+                    .transition(.opacity)
             }
             HStack {
                 Menu {
@@ -380,23 +383,22 @@ struct CameraScreen: View {
     }
 
     /// A small chip with today's mission; it turns into a check once done.
+    /// One line of help at a time: how to shoot first, then the other gestures as the user keeps shooting.
+    private var cameraHint: String? {
+        if firstShotPending { return "\(LetterWords.withObjectParticle(heroName)) 눌러 같이 첫 사진을 찍어요" }
+        let filmed = filmedOnce || garden.snapshot.photos.contains(where: \.isVideo)
+        return CameraTip.next(photos: garden.snapshot.moments, moved: moveHintSeen, filmed: filmed, talked: talkedOnce)?
+            .text(name: heroName)
+    }
+
     private var missionChip: some View {
         let mission = DailyMission.of(Date())
         let done = missionDoneDay == DailyMission.dayKey(Date())
-        return Button {
+        return MissionChip(mission: mission, done: done) {
             notify(done ? "오늘의 미션 완료! 내일 또 새 미션이 와요."
                         : "오늘의 미션은 ‘\(mission.title)’! 찍으면 +\(DailyMission.bonus) EXP를 더 받아요.")
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: done ? "checkmark.circle.fill" : mission.systemImage)
-                Text(done ? "미션 완료" : mission.title)
-            }
-            .font(.system(size: 10, weight: .medium))
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(.black.opacity(0.25), in: Capsule())
         }
         .disabled(blocked)
-        .accessibilityLabel(done ? "오늘의 미션 완료" : "오늘의 미션, \(mission.title)")
     }
 
     private func placement(_ candidate: MoriPlacement, size: CGSize, insets: EdgeInsets) -> CGPoint {
@@ -568,6 +570,7 @@ struct CameraScreen: View {
             return
         }
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        talkedOnce = true
         talk.useServer = talkOnline
         let pet = talkPet
         notify("\(pet.name)랑 이야기 중 · 말풍선을 다시 누르면 끝나요")
@@ -616,6 +619,7 @@ struct CameraScreen: View {
                                     classificationNote: "동영상 \(max(1, Int(clip.seconds.rounded())))초")
         do {
             let gain = try await garden.add(moment, filter: look, mode: mode, location: place, video: clip.url, friend: floater?.tag)
+            filmedOnce = true
             babies.load()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             react(.smile)
@@ -683,7 +687,6 @@ struct CameraScreen: View {
                                             friend: floating?.tag)
             babies.load()
             let newLevel = heroGrowth.level
-            let stageUp = floating != nil && FriendGrowth.stage(level: newLevel) > FriendGrowth.stage(level: oldLevel)
             if missionHit { missionDoneDay = DailyMission.dayKey(Date()) }
             // Babies this user adopted write home about what they saw: only the subject word leaves the phone.
             let subjects = LetterWords.subjects(labels: result.labels, isFood: result.isFood)
@@ -693,19 +696,11 @@ struct CameraScreen: View {
             withAnimation(.easeOut(duration: 0.12)) { shutterFlash = true }
             Task { try? await Task.sleep(for: .milliseconds(160)); withAnimation { shutterFlash = false } }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            if firstShotPending, let floating {
-                firstShotPending = false
-                let growth = heroGrowth
-                notify("첫 사진 찰칵! \(LetterWords.withSubject(floating.name)) +\(gain) EXP 받았어요 · LV.\(growth.level) \(growth.progress)/100")
-            } else if missionHit {
-                notify("오늘의 미션 성공! \(mission.title) 찰칵 · +\(gain) EXP (미션 +\(DailyMission.bonus))")
-            } else {
-            notify(stageUp
-                   ? "\(LetterWords.withSubject(heroName)) \(FriendGrowth.stage(level: newLevel) == .bloom ? "활짝 만개했어! 이제 교배할 수 있어요 🌼" : "성장기에 들어섰어! 🌿")"
-                   : newLevel > oldLevel
-                   ? "\(heroName), LV.\(newLevel)! 또 자랐어 🌱"
-                   : "\(floating == nil ? "" : "\(heroName)랑 같이 찰칵! ")\(result.isFood ? "냠냠, 든든한 한 끼" : "이 순간 마음에 들어") · +\(gain) EXP")
-            }
+            let firstTogether = firstShotPending && floating != nil
+            if firstTogether { firstShotPending = false }
+            notify(ShotMessage.text(name: heroName, together: floating != nil, firstTogether: firstTogether,
+                                    mission: missionHit ? mission.title : nil, isFood: result.isFood,
+                                    gain: gain, oldLevel: oldLevel, growth: heroGrowth))
             if autoSave {
                 do { try await PhotoLibraryWriter.save(result.jpeg) }
                 catch { notify("앱에는 저장했어요. \(error.localizedDescription)") }
@@ -730,89 +725,5 @@ struct CameraScreen: View {
             guard !Task.isCancelled else { return }
             withAnimation { toast = nil }
         }
-    }
-}
-
-private struct CameraPreview: UIViewRepresentable {
-    let renderer: PreviewRenderer
-    func makeUIView(context: Context) -> MTKView { renderer.makeView() }
-    func updateUIView(_ view: MTKView, context: Context) { }
-}
-
-/// A picked friend floating in Mori's place. PNG friends have no drawn faces, so they react with their body:
-/// a small squish while the photo is taken and a hop when it reacts.
-private struct FloatingFriend<Picture: View>: View {
-    let size: CGFloat
-    let expression: MoriExpression
-    var floats = true
-    @ViewBuilder let picture: () -> Picture
-    @State private var floating = false
-
-    private var reacting: Bool { expression != .normal && expression != .shutter }
-
-    var body: some View {
-        picture()
-            .frame(width: size, height: size)
-            .scaleEffect(x: expression == .shutter ? 1.05 : 1, y: expression == .shutter ? 0.93 : 1, anchor: .bottom)
-            .scaleEffect(reacting ? 1.08 : 1)
-            .offset(y: reacting ? -size * 0.08 : 0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.55), value: expression)
-            .offset(y: floats ? (floating ? -4 : 3) : 0)
-            .rotationEffect(.degrees(floats ? (floating ? 2 : -2) : 0))
-            .animation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true), value: floating)
-            .onAppear { floating = true }
-    }
-}
-
-struct NewFriend: Identifiable {
-    enum Kind { case starter, sea, adopted }
-    let species: Species
-    let region: Region?
-    var kind: Kind = .starter
-    /// Why the friend came at random (no location), shown under the name.
-    var note: String? = nil
-    var id: String { species.id }
-}
-
-/// Shown when the first photo in a new district meets someone.
-private struct NewFriendSheet: View {
-    let meeting: NewFriend
-    @Environment(\.dismiss) private var dismiss
-
-    private var heading: String {
-        switch meeting.kind {
-        case .starter: return meeting.region.map { "\($0.title)에서 시작해요" } ?? "반가워요"
-        case .sea: return "바다에서 떠내려왔어요"
-        case .adopted: return "유리병을 타고 왔어요"
-        }
-    }
-    var body: some View {
-        VStack(spacing: 16) {
-            Text(heading).font(.subheadline).foregroundStyle(.secondary)
-            SpeciesPortrait(species: meeting.species).frame(width: 200, height: 200)
-            Text(meeting.kind == .starter ? "첫 친구, \(meeting.species.name)" : "새 친구, \(meeting.species.name)")
-                .font(.title3.weight(.semibold))
-            if let region = meeting.region, meeting.kind == .starter {
-                HStack(spacing: 6) {
-                    ForEach(region.candidateSpecies) { other in
-                        SpeciesPortrait(species: other).frame(width: 34, height: 34)
-                            .opacity(other.id == meeting.species.id ? 1 : 0.35)
-                    }
-                }
-                Text("\(region.title)의 다섯 친구 중 하나가 왔어요").font(.caption).foregroundStyle(.secondary)
-            }
-            if let note = meeting.note { Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-            Text(meeting.kind == .starter
-                 ? "\(LetterWords.withSubject(meeting.species.name)) 카메라 위에 떠 있어요. 눌러서 같이 첫 사진을 찍으면 \(LetterWords.withSubject(meeting.species.name)) 자라요."
-                 : "친구 도감에 들어갔고, 이제 교배할 때 부모로 고를 수 있어요.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button(meeting.kind == .starter ? "같이 첫 사진 찍기" : "반가워!") { dismiss() }
-                .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)
-                .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
-        }
-        .padding(28)
-        .foregroundStyle(Palette.ink)
-        .presentationDetents([.medium])
-        .presentationBackground(Palette.cream)
     }
 }
