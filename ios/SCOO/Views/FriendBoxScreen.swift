@@ -49,12 +49,11 @@ struct FriendBoxScreen: View {
             }
             .padding(22)
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle("친구 상자")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $picked) { friend in
-            FriendDetailSheet(friendID: friend.id).presentationDetents([.medium, .large])
+            FriendDetailSheet(friendID: friend.id).presentationDetents([.medium, .large]).glassPresentation().preferredColorScheme(.dark)
         }
         .sheet(item: $baby) { item in
             BreedDetail(breed: item, moments: moments)
@@ -86,8 +85,8 @@ struct FriendBoxScreen: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.moss.opacity(floating ? 0.7 : 0), lineWidth: 1.5))
+        .background(Glass.row, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.sage.opacity(floating ? 0.9 : 0), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(friend.name), 레벨 \(friend.growth.level), \(friend.stage.title)\(floating ? ", 지금 떠 있어요" : "")")
     }
@@ -112,8 +111,8 @@ struct FriendBoxScreen: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.moss.opacity(floating ? 0.7 : 0), lineWidth: 1.5))
+        .background(Glass.row, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.sage.opacity(floating ? 0.9 : 0), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("아기 \(item.name), \(item.title), 레벨 \(growth.level), \(stage.title)\(floating ? ", 지금 떠 있어요" : "")")
     }
@@ -151,7 +150,7 @@ private struct FriendDetailSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("LV.\(growth.level)").font(.system(.headline, design: .monospaced))
-                            Text(friend.stage == .bloom ? "🌼 만개" : friend.stage.title).font(.subheadline).foregroundStyle(Palette.moss)
+                            Text(friend.stage == .bloom ? "🌼 만개" : friend.stage.title).font(.subheadline).foregroundStyle(Palette.sage)
                             Spacer()
                             Text("\(growth.progress) / 100 EXP").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
@@ -160,12 +159,12 @@ private struct FriendDetailSheet: View {
                         if let left = FriendGrowth.toNextStage(xp: friend.xp) {
                             Text("\(friend.stage == .baby ? "성장기" : "만개")까지 \(left) EXP").font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Text("만개했어요. 교배 부모가 될 수 있어요.").font(.caption).foregroundStyle(Palette.moss)
+                            Text("만개했어요. 교배 부모가 될 수 있어요.").font(.caption).foregroundStyle(Palette.sage)
                         }
                         Text("함께 찍은 사진 \(friend.photos ?? 0)장 · 모은 EXP \(friend.xp)").font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(14)
-                    .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                    .background(Glass.row, in: RoundedRectangle(cornerRadius: 16))
                     togetherPhotos(friend)
                     Button {
                         companionRaw = friend.species
@@ -180,8 +179,7 @@ private struct FriendDetailSheet: View {
                 }
                 .padding(22)
             }
-            .background(Palette.cream)
-            .foregroundStyle(Palette.ink)
+            .glassSheet()
         }
     }
 

@@ -35,8 +35,7 @@ struct CollectionScreen: View {
             }
             .padding(22)
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle("친구 도감")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { exploration = Exploration.load() }
@@ -49,15 +48,17 @@ struct CollectionScreen: View {
         return VStack(spacing: 4) {
             SpeciesPortrait(species: species)
                 .frame(height: 70)
+                // Not met yet: a pale silhouette that still reads on the dark glass.
                 .colorMultiply(owned ? .white : .black)
-                .opacity(owned ? 1 : 0.18)
+                .brightness(owned ? 0 : 1)
+                .opacity(owned ? 1 : 0.22)
             Text(owned ? species.name : "???").font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
             Text(caption(owned: owned, mine: mine, homes: homes, species: species))
                 .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(.white.opacity(owned ? 0.7 : 0.4), in: RoundedRectangle(cornerRadius: 14))
+        .background(.white.opacity(owned ? 0.1 : 0.04), in: RoundedRectangle(cornerRadius: 14))
         .overlay(alignment: .topTrailing) {
             if !homes.isEmpty && homes.count <= Self.rareAt {
                 Text("희귀").font(.system(size: 8, weight: .bold))
