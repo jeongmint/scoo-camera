@@ -5,9 +5,10 @@ import Combine
 protocol BottleBackend {
     var isOnline: Bool { get }
     func load() async throws -> [Bottle]
-    /// Sends a baby; returns the updated list.
-    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> [Bottle]
-    /// Marks an arrived bottle opened; returns the updated list.
+    /// Sends a baby; returns the new bottle's id and the updated list. Throws only when the bottle did not (surely)
+    /// leave; a failed reload after that returns `current`.
+    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> (UUID, [Bottle])
+    /// Marks an arrived bottle opened; returns the updated list (`current` with it marked, when only the reload failed).
     func open(_ bottle: Bottle, now: Date, current: [Bottle]) async throws -> [Bottle]
     /// Words the new families shared for babies this account sent away; nil on the simulated sea.
     func moments() async throws -> [BottleMoment]?
@@ -49,14 +50,18 @@ final class BottleStore: ObservableObject {
     /// Words for adopted babies' letters (server); nil = the simulated sea makes them up.
     @Published private(set) var moments: [BottleMoment]?
     let backend: BottleBackend
+    /// What this iPhone already applied (`BottleLedger`), so a lost connection never loses or doubles a friend.
+    private var ledger: BottleLedger
 
-    init(backend: BottleBackend) {
+    init(backend: BottleBackend, ledgerURL: URL = PhotoRepository.directory.appendingPathComponent("bottle-ledger.json")) {
         self.backend = backend
+        ledger = BottleLedger(url: ledgerURL)
     }
 
     convenience init(directory: URL = PhotoRepository.directory, ocean: BottleOcean = LocalOcean(),
                      luck: @escaping (UUID) -> Bool = LocalBottleBackend.someoneCame) {
-        self.init(backend: LocalBottleBackend(directory: directory, ocean: ocean, luck: luck))
+        self.init(backend: LocalBottleBackend(directory: directory, ocean: ocean, luck: luck),
+                  ledgerURL: directory.appendingPathComponent("bottle-ledger.json"))
     }
 
     /// Real people through the server. The simulated sea is only for builds without server keys (and tests).
@@ -67,13 +72,106 @@ final class BottleStore: ObservableObject {
 
     var isOnline: Bool { backend.isOnline }
 
-    func load() async {
+    /// Loads the bottles, then applies anything the server finished that this iPhone has not (`reconcile`).
+    func load(friends: FriendStore = .shared, breeds: BreedStore = .shared, now: Date = Date()) async {
         do {
             bottles = try await backend.load()
             // Letters still work without the words, so a failure here only drops them.
             moments = backend.isOnline ? ((try? await backend.moments()) ?? []) : nil
+            let recovered = reconcile(friends: friends, breeds: breeds, now: now)
+            if !recovered.isEmpty {
+                message = "연결이 끊겼던 유리병을 마저 받아 왔어요: " + recovered.joined(separator: ", ")
+            }
         }
         catch { message = backend.isOnline ? "유리병을 불러오지 못했어요. \(error.localizedDescription)" : "유리병 기록을 읽지 못했어요. 기존 파일은 그대로 두었어요." }
+    }
+
+    /// Makes this iPhone match what the server already did, each bottle exactly once:
+    /// - an incoming bottle opened on the server but never added here → its friend or baby comes now;
+    /// - a sea reward settled on the server but never given here → the sea's new friend comes now;
+    /// - a send that reached the server but whose friend or baby is still here → it leaves now.
+    /// The first time (an install from before the ledger), what is already there is taken as applied.
+    /// Returns the names of what came back.
+    @discardableResult
+    func reconcile(friends: FriendStore, breeds: BreedStore, now: Date = Date()) -> [String] {
+        if !ledger.started {
+            ledger.applied.formUnion(bottles.filter { ($0.direction == .incoming && $0.opened) || $0.seaReward == true }.map(\.id))
+            ledger.started = true
+            ledger.save()
+            return []
+        }
+        var recovered: [String] = []
+        for bottle in bottles where bottle.direction == .incoming && bottle.opened && !ledger.applied.contains(bottle.id) {
+            recovered.append(apply(bottle, breeds: breeds, friends: friends, moments: 0, now: now).name)
+        }
+        for bottle in bottles where bottle.direction == .outgoing && bottle.seaReward == true && !ledger.applied.contains(bottle.id) {
+            recovered.append(giveSeaFriend(for: bottle, home: nil, friends: friends, now: now).name)
+        }
+        for pending in ledger.pending {
+            let taken = ledger.applied
+            if let sent = bottles.first(where: { $0.direction == .outgoing && !taken.contains($0.id)
+                && $0.parentA == pending.parentA && $0.parentB == pending.parentB
+                && $0.sentAt >= pending.at.addingTimeInterval(-120) }) {
+                finishSend(pending, bottle: sent.id, friends: friends, breeds: breeds)
+            } else if now.timeIntervalSince(pending.at) > 600 {
+                // It never reached the server: it stays home.
+                ledger.pending.removeAll { $0.localID == pending.localID }
+                ledger.save()
+            }
+        }
+        return recovered
+    }
+
+    /// The friend or baby inside an opened bottle joins, once per bottle (the friend keeps the bottle's id).
+    private func apply(_ bottle: Bottle, breeds: BreedStore, friends: FriendStore, moments: Int, now: Date) -> BottleGift {
+        defer { ledger.applied.insert(bottle.id); ledger.save() }
+        if let species = bottle.character {
+            if !ledger.applied.contains(bottle.id) {
+                friends.add(species, how: .adopted, origin: bottle.origin, now: now, id: bottle.id)
+            }
+            return .character(species)
+        }
+        let baby = Breed(id: bottle.id, parentA: bottle.parentA, parentB: bottle.parentB, born: now, bornAtMoment: moments,
+                         origin: bottle.origin, adopted: true)
+        if !ledger.applied.contains(bottle.id) { try? breeds.adopt(baby) }
+        return .baby(baby)
+    }
+
+    /// The sea's new friend for a bottle nobody came for, once per bottle (the friend keeps the bottle's id).
+    private func giveSeaFriend(for bottle: Bottle, home: Region?, friends: FriendStore, now: Date) -> Species {
+        var generator = SystemRandomNumberGenerator()
+        let place = Regions.resolve(bottle.origin) ?? home
+        let species = friends.seaFriend(near: place, using: &generator)
+        friends.add(species, how: .sea, origin: place?.title, now: now, id: bottle.id)
+        ledger.applied.insert(bottle.id)
+        ledger.save()
+        return species
+    }
+
+    /// The bottle reached the server: the one who left goes from this iPhone, once.
+    private func finishSend(_ pending: BottleLedger.Pending, bottle: UUID, friends: FriendStore, breeds: BreedStore) {
+        if pending.isBaby { try? breeds.remove(pending.localID) } else { friends.remove(pending.localID) }
+        ledger.pending.removeAll { $0.localID == pending.localID }
+        ledger.applied.insert(bottle)
+        ledger.save()
+    }
+
+    /// Sends one (friend or baby) through the ledger: noted before the server call, applied right after it, and
+    /// settled on the next load if the app stopped in between.
+    private func depart(_ traveller: Breed, localID: UUID, isBaby: Bool, origin: String, wantsNews: Bool, fast: Bool, now: Date,
+                        friends: FriendStore, breeds: BreedStore) async throws {
+        let pending = BottleLedger.Pending(localID: localID, isBaby: isBaby, parentA: traveller.parentA, parentB: traveller.parentB, at: now)
+        ledger.pending.append(pending)
+        ledger.save()
+        do {
+            let (id, list) = try await backend.send(traveller, origin: origin, wantsNews: wantsNews, fast: fast, now: now, current: bottles)
+            bottles = list
+            finishSend(pending, bottle: id, friends: friends, breeds: breeds)
+        } catch {
+            // The answer may have been lost after the server took it: check now (and on every later load).
+            await load(friends: friends, breeds: breeds, now: now)
+            if ledger.pending.contains(where: { $0.localID == localID }) { throw error }
+        }
     }
 
     /// The server applies its own daily limit; offline the rule is checked here.
@@ -97,9 +195,9 @@ final class BottleStore: ObservableObject {
         defer { busy = false }
         let traveller = Breed(id: friend.id, parentA: friend.species, parentB: friend.species, born: friend.since, bornAtMoment: 0,
                               origin: friend.origin)
-        bottles = try await backend.send(traveller, origin: district.flatMap { Regions.resolve($0)?.title } ?? friend.origin ?? "어딘가",
-                                         wantsNews: wantsNews, fast: fast, now: now, current: bottles)
-        friends.remove(friend.id)
+        try await depart(traveller, localID: friend.id, isBaby: false,
+                         origin: district.flatMap { Regions.resolve($0)?.title } ?? friend.origin ?? "어딘가",
+                         wantsNews: wantsNews, fast: fast, now: now, friends: friends, breeds: .shared)
         askForNotifications()
     }
 
@@ -122,12 +220,8 @@ final class BottleStore: ObservableObject {
             && bottle.sentAt.addingTimeInterval(BottleRules.travelTime(fast: fast)) <= now {
             guard let result = try? await backend.settle(bottle, fast: fast, now: now, current: bottles) else { continue }
             bottles = result.1
-            guard result.0 else { continue }
-            var generator = SystemRandomNumberGenerator()
-            let place = Regions.resolve(bottle.origin) ?? home
-            let species = friends.seaFriend(near: place, using: &generator)
-            friends.add(species, how: .sea, origin: place?.title, now: now)
-            came.append(species)
+            guard result.0, !ledger.applied.contains(bottle.id) else { continue }
+            came.append(giveSeaFriend(for: bottle, home: home, friends: friends, now: now))
         }
         return came
     }
@@ -144,8 +238,8 @@ final class BottleStore: ObservableObject {
         // A baby of bred parents travels as the species it came from, so the other family sees known names.
         let travelling = Breed(id: baby.id, parentA: baby.shapeA ?? baby.parentA, parentB: baby.colorB ?? baby.parentB,
                                born: baby.born, bornAtMoment: baby.bornAtMoment, origin: baby.origin, adopted: baby.adopted)
-        bottles = try await backend.send(travelling, origin: origin, wantsNews: wantsNews, fast: fast, now: now, current: bottles)
-        try breeds.remove(baby.id)
+        try await depart(travelling, localID: baby.id, isBaby: true, origin: origin, wantsNews: wantsNews, fast: fast, now: now,
+                         friends: .shared, breeds: breeds)
         askForNotifications()
     }
 
@@ -160,14 +254,49 @@ final class BottleStore: ObservableObject {
         busy = true
         defer { busy = false }
         bottles = try await backend.open(stored, now: now, current: bottles)
-        if let species = stored.character {
-            friends.add(species, how: .adopted, origin: stored.origin, now: now)
-            return .character(species)
+        // Opened on the server: it joins here right away, before anything else can fail.
+        return apply(stored, breeds: breeds, friends: friends, moments: moments, now: now)
+    }
+}
+
+// MARK: - Ledger
+
+/// What this iPhone already did with each bottle, kept in a small file next to the photos:
+/// `applied` — bottles whose friend or baby was added here (opened or sea reward) or that left from here;
+/// `pending` — sends noted before the server call, finished when the bottle shows up on the server.
+struct BottleLedger {
+    struct Pending: Codable, Equatable {
+        let localID: UUID
+        let isBaby: Bool
+        let parentA: String
+        let parentB: String
+        let at: Date
+    }
+    private struct Saved: Codable {
+        var applied: [UUID]
+        var pending: [Pending]
+        var started: Bool?
+    }
+
+    let url: URL
+    var applied: Set<UUID> = []
+    var pending: [Pending] = []
+    /// False until the first successful load after this ledger came: that load takes what is already opened or
+    /// rewarded as applied (installs from before the ledger got those already).
+    var started = false
+
+    init(url: URL) {
+        self.url = url
+        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            applied = Set(saved.applied)
+            pending = saved.pending
+            started = saved.started ?? false
         }
-        let baby = Breed(id: stored.id, parentA: stored.parentA, parentB: stored.parentB, born: now, bornAtMoment: moments,
-                         origin: stored.origin, adopted: true)
-        try breeds.adopt(baby)
-        return .baby(baby)
+    }
+
+    func save() {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(Saved(applied: Array(applied), pending: pending, started: started)).write(to: url, options: .atomic)
     }
 }
 
@@ -192,7 +321,7 @@ struct LocalBottleBackend: BottleBackend {
         return try JSONDecoder().decode([Bottle].self, from: Data(contentsOf: url))
     }
 
-    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> [Bottle] {
+    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> (UUID, [Bottle]) {
         var outgoing = Bottle(id: UUID(), direction: .outgoing, parentA: baby.parentA, parentB: baby.parentB, origin: origin,
                               sentAt: now, arrivesAt: now.addingTimeInterval(BottleRules.travelTime(fast: fast)), wantsNews: wantsNews)
         // About half the time someone on the simulated sea swaps; otherwise the bottle waits and the sea
@@ -205,7 +334,7 @@ struct LocalBottleBackend: BottleBackend {
         }
         next.insert(outgoing, at: 0)
         try write(next)
-        return next
+        return (outgoing.id, next)
     }
 
     /// The same bottle always has the same luck.
@@ -222,6 +351,7 @@ struct LocalBottleBackend: BottleBackend {
         }
         // someone on the sea adopts it after all (so its letters can come), and it counts as settled
         next[index].settled = true
+        next[index].seaReward = true
         next[index].arrivesAt = now
         try write(next)
         return (true, next)
@@ -261,6 +391,8 @@ struct SupabaseBottleBackend: BottleBackend {
         let opened: Bool
         /// Added with the adoption rework; older servers leave it out.
         let settled: Bool?
+        /// Added with the bottle ledger (20261202000000); older servers leave it out.
+        let sea_reward: Bool?
     }
 
     func moments() async throws -> [BottleMoment]? {
@@ -275,25 +407,35 @@ struct SupabaseBottleBackend: BottleBackend {
             // A bottle still waiting at sea for a partner has no arrival time yet.
             Bottle(id: row.id, direction: row.direction == "incoming" ? .incoming : .outgoing,
                    parentA: row.parent_a, parentB: row.parent_b, origin: row.origin, sentAt: row.sent_at,
-                   arrivesAt: row.arrives_at ?? .distantFuture, wantsNews: row.wants_news, opened: row.opened, settled: row.settled)
+                   arrivesAt: row.arrives_at ?? .distantFuture, wantsNews: row.wants_news, opened: row.opened, settled: row.settled,
+                   seaReward: row.sea_reward)
         }
     }
 
     func settle(_ bottle: Bottle, fast: Bool, now: Date, current: [Bottle]) async throws -> (Bool, [Bottle]) {
         let settled = try await client.rpc("settle_bottle", ["p_id": bottle.id.uuidString, "p_fast": fast], as: Bool.self)
-        return (settled, try await load())
+        // Settled on the server: the reward is due even if the reload fails (the ledger gives it once).
+        var fallback = current
+        if settled, let index = fallback.firstIndex(where: { $0.id == bottle.id }) {
+            fallback[index].settled = true
+            fallback[index].seaReward = true
+        }
+        return (settled, (try? await load()) ?? fallback)
     }
 
-    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> [Bottle] {
-        _ = try await client.rpc("send_bottle", ["p_parent_a": baby.parentA, "p_parent_b": baby.parentB, "p_origin": origin,
-                                                 "p_wants_news": wantsNews, "p_fast": fast], as: UUID.self)
-        return try await load()
+    func send(_ baby: Breed, origin: String, wantsNews: Bool, fast: Bool, now: Date, current: [Bottle]) async throws -> (UUID, [Bottle]) {
+        let id = try await client.rpc("send_bottle", ["p_parent_a": baby.parentA, "p_parent_b": baby.parentB, "p_origin": origin,
+                                                      "p_wants_news": wantsNews, "p_fast": fast], as: UUID.self)
+        // It left: a failed reload must not keep the one who left at home.
+        return (id, (try? await load()) ?? current)
     }
 
     func open(_ bottle: Bottle, now: Date, current: [Bottle]) async throws -> [Bottle] {
         let opened = try await client.rpc("open_bottle", ["p_id": bottle.id.uuidString], as: Bool.self)
         guard opened else { throw SCOOError.message("아직 열 수 없는 유리병이에요.") }
-        return try await load()
+        var fallback = current
+        if let index = fallback.firstIndex(where: { $0.id == bottle.id }) { fallback[index].opened = true }
+        return (try? await load()) ?? fallback
     }
 }
 

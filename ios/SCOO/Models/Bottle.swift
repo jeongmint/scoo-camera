@@ -21,6 +21,9 @@ struct Bottle: Identifiable, Codable, Equatable {
     /// Outgoing: its sender already got their one thing back (a swapped bottle, or a new friend from the sea).
     /// Older records decode with nil.
     var settled: Bool? = nil
+    /// Outgoing: settled because nobody came, so the sea owes the sender a new character (server `sea_reward`).
+    /// Older records and servers leave it out.
+    var seaReward: Bool? = nil
 
     /// A character travelling by itself (not a bred baby): both parents are the same species.
     var isCharacter: Bool { parentA == parentB }

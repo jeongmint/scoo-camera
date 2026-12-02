@@ -1,4 +1,4 @@
--- Run after local_supabase_stubs.sql, the accounts migrations, 20261118000100_delete_account and 20261118000400_bottle_settle.
+-- Run after local_supabase_stubs.sql, the accounts migrations, 20261118000100_delete_account, 20261118000400_bottle_settle and 20261202000000_bottle_sea_reward.
 \set ON_ERROR_STOP off
 insert into auth.users (id) values ('aaaaaaaa-0000-4000-8000-000000000001'), ('bbbbbbbb-0000-4000-8000-000000000002'), ('cccccccc-0000-4000-8000-000000000003');
 -- A sends a character; nobody else is at sea
@@ -22,3 +22,8 @@ select direction, parent_a, settled from my_bottles order by direction;
 -- A was not given anything more
 set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
 select count(*) filter (where direction = 'incoming') as a_incoming from my_bottles;
+-- 20261202000000_bottle_sea_reward: only a real sea settle marks sea_reward (A: t; B, settled by adopting: f)
+set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select direction, settled, sea_reward from my_bottles order by direction;
+set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select direction, settled, sea_reward from my_bottles order by direction;
