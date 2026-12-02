@@ -19,6 +19,8 @@ final class PetTalkSession: NSObject, ObservableObject {
     @Published private(set) var mood: MoriExpression = .normal
     /// Why talk mode could not start or stopped (permission, no recogniser).
     @Published var problem: String?
+    /// Turns where something was actually heard (the first talk of the day is rewarded on the first one).
+    @Published private(set) var turnsHeard = 0
 
     var isOn: Bool { phase != .off }
 
@@ -223,6 +225,7 @@ final class PetTalkSession: NSObject, ObservableObject {
         phase = .thinking
         level = 0
         turn += 1
+        turnsHeard += 1
         let current = turn
         Task {
             let answer = await reply(to: said)

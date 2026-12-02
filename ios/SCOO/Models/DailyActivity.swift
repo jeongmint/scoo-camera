@@ -71,6 +71,14 @@ final class DailyActivity {
         return exp
     }
 
+    /// Today's steps → EXP for the floating one (and the others' share), if anything new. Returns (steps, EXP).
+    func creditSteps(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (steps: Int, exp: Int)? {
+        guard garden.snapshot.moments >= 3, let steps = await stepsToday(now: now) else { return nil }
+        let exp = claimSteps(steps, now: now)
+        guard exp > 0, garden.reward(exp, floating: raw) != nil else { return nil }
+        return (steps, exp)
+    }
+
     /// Settings → '걸어서 자라기'. On by default; nothing is read before the user took a few photos.
     var walkingOn: Bool { defaults.object(forKey: "stepGrowth") as? Bool ?? true }
 

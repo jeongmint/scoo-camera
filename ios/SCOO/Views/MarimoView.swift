@@ -332,6 +332,12 @@ struct GardenScreen: View {
         if walking {
             WalkMode.end()
             walking = false
+            // The walk's steps count right away.
+            Task {
+                if let credit = await DailyActivity.shared.creditSteps(garden: garden, floating: companionRaw) {
+                    line = "같이 \(credit.steps.formatted())걸음 걸었어! +\(credit.exp) EXP"
+                }
+            }
             return
         }
         do {

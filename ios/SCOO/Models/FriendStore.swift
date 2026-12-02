@@ -67,6 +67,23 @@ final class FriendStore: ObservableObject {
 
     var starter: OwnedFriend? { friends.first { $0.how == .starter } }
     var hasStarter: Bool { starter != nil }
+    /// Whether this install ever got its first friend, kept apart from who is here now: sending the first friend
+    /// away in a bottle must not start the first meeting again. Older installs count a starter or an assigned one.
+    var hasMetStarter: Bool {
+        if defaults.bool(forKey: Self.starterMetKey) { return true }
+        let met = hasStarter || !(defaults.string(forKey: "assignedCompanion") ?? "").isEmpty
+        if met { defaults.set(true, forKey: Self.starterMetKey) }
+        return met
+    }
+    private static let starterMetKey = "starterMet"
+
+    /// This season's event friends the user does not have yet join (once each). Returns who came.
+    @discardableResult
+    func addSeasonFriends(at date: Date = Date()) -> [Species] {
+        let missing = Species.openEvents(at: date).filter { !owns($0) }.compactMap(Species.find)
+        for species in missing { add(species, how: .event, origin: nil, now: date) }
+        return missing
+    }
     /// Who floats when nothing (or no one the user still has) is picked: the first friend, else the oldest one.
     /// There is no separate 기본 모리 any more; everyone starts with a friend of their own place.
     var fallbackFloater: Species? { (starter ?? friends.first)?.character }
@@ -120,6 +137,7 @@ final class FriendStore: ObservableObject {
     func setStarter(_ species: Species, origin: String?, now: Date = Date()) {
         friends.removeAll { $0.how == .starter }
         friends.insert(OwnedFriend(id: UUID(), species: species.id, how: .starter, since: now, origin: origin), at: 0)
+        defaults.set(true, forKey: Self.starterMetKey)
         save()
     }
 
