@@ -11,7 +11,7 @@ final class CameraService: NSObject, ObservableObject {
     @Published private(set) var permissionDenied = false
     @Published private(set) var errorMessage: String?
     /// A slight default crop keeps faces away from the stretched edges of the wide lens.
-    static let defaultZoom: CGFloat = 1.2
+    static let defaultZoom: CGFloat = 1.0
     @Published private(set) var zoom: CGFloat = CameraService.defaultZoom
     @Published private(set) var hasFlash = false
     @Published private(set) var isRecording = false
