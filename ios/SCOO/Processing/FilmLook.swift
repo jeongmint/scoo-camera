@@ -10,6 +10,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
     case airy = "Airy"
     case toasty = "Toasty"
     case mellow = "Mellow"
+    case plush = "Plush"
     var id: String { rawValue }
 
     /// What it is, in a few words, shown when the look changes.
@@ -20,6 +21,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .airy: return "맑고 산뜻한 낮의 디카"
         case .toasty: return "따뜻하고 진한, 그림 같은 색"
         case .mellow: return "포근하고 부드러운 빛"
+        case .plush: return "보드라운 빨강, 맑고 차가운 흰빛"
         }
     }
 
@@ -36,6 +38,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .airy: return CCDPalette.airyCube
         case .toasty: return CCDPalette.toastyCube
         case .mellow: return CCDPalette.mellowCube
+        case .plush: return CCDPalette.plushCube
         }
     }
 
@@ -47,6 +50,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .airy: return 0.07
         case .toasty: return 0.03
         case .mellow: return 0.065
+        case .plush: return 0.05
         }
     }
 
@@ -57,6 +61,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .vibey: return 1.4
         case .airy, .toasty: return 0.7
         case .mellow: return 0.85
+        case .plush: return 0.9
         }
     }
 

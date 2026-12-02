@@ -47,6 +47,13 @@ enum CCDPalette {
                                shadow: (-0.01, 0.002, 0.012), light: (0.012, -0.004, -0.006), overall: (0.006, -0.003, -0.006),
                                teal: -0.04)
 
+    /// Plush: a compact CCD with a soft flash look. Muted everyday colors but deep, soft reds, clean cool-cyan whites
+    /// over slightly warm shadows, and greens turned teal (measured on neutrals: light r -0.014, b +0.008; shadows
+    /// r +0.009, g -0.006; blue/red in greens 1.53, the coolest of the references).
+    static let plush = Recipe(curve: [0.01, 0.025, 0.08, 0.21, 0.5, 0.79, 0.92, 0.98], saturation: 0.92,
+                              shadow: (0.01, -0.006, -0.002), light: (-0.014, 0.004, 0.01), overall: (0, 0, 0.002),
+                              red: 0.05, teal: 0.07)
+
     static func curve(_ value: Double, _ y: [Double]) -> Double {
         let v = min(1, max(0, value))
         for i in 1..<curveX.count where v <= curveX[i] {
@@ -100,4 +107,5 @@ enum CCDPalette {
     static let airyCube = cubeData(airy)
     static let toastyCube = cubeData(toasty)
     static let mellowCube = cubeData(mellow)
+    static let plushCube = cubeData(plush)
 }
