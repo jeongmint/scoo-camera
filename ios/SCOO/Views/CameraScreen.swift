@@ -512,10 +512,17 @@ struct CameraScreen: View {
         guard canCapture else {
             if !camera.isRunning { notify("카메라를 켜면 모리를 눌러 촬영할 수 있어요.") }
             else if !garden.ready { notify("모리가 아직 준비 중이에요. 잠시 후 다시 눌러 주세요.") }
+            else if processing || camera.isCapturing {
+                // a quick second tap: say why nothing happened instead of staying silent
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5)
+                notify("방금 사진을 저장하는 중이에요")
+            }
             return
         }
         processing = true
         closeEyes()
+        // The shutter answers the moment the friend is tapped, not after the photo is processed.
+        flashShutter()
         let capturedMode = mode, stamp = dateStamp, together = companionInPhoto ? sticker() : nil
         // Look up where we are while the shutter works, so the photo does not wait for GPS.
         let placeLookup: Task<PhotoLocation?, Never>? = savePlace ? Task { await locator.quickLocation() } : nil
@@ -636,6 +643,12 @@ struct CameraScreen: View {
 
     // MARK: Expressions — 평소 미소 → 찰칵(눈감기) → 사진에 맞는 반응 → 평소 미소
 
+    /// A short white flash over the preview, like a shutter.
+    private func flashShutter() {
+        withAnimation(.easeOut(duration: 0.08)) { shutterFlash = true }
+        Task { try? await Task.sleep(for: .milliseconds(140)); withAnimation(.easeIn(duration: 0.2)) { shutterFlash = false } }
+    }
+
     private func closeEyes() {
         expressionTask?.cancel()
         expression = .shutter
@@ -693,8 +706,6 @@ struct CameraScreen: View {
             if !subjects.isEmpty { Task { await LetterWords.share(subjects) } }
             react(MoriExpression.reaction(isFood: result.isFood, bonus: result.bonus, leveledUp: newLevel > oldLevel,
                                           previous: lastReaction, roll: .random(in: 0..<1)))
-            withAnimation(.easeOut(duration: 0.12)) { shutterFlash = true }
-            Task { try? await Task.sleep(for: .milliseconds(160)); withAnimation { shutterFlash = false } }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             let firstTogether = firstShotPending && floating != nil
             if firstTogether { firstShotPending = false }
