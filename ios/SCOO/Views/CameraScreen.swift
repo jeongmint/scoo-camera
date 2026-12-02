@@ -146,7 +146,7 @@ struct CameraScreen: View {
                 if let toast {
                     Text(toast).font(.system(size: 12, weight: .medium)).multilineTextAlignment(.center)
                         .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.black.opacity(0.65), in: Capsule()).foregroundStyle(.white)
+                        .cameraGlass(in: Capsule(), fallback: 0.65).foregroundStyle(.white)
                         .frame(maxWidth: min(340, size.width - 40))
                         .position(x: size.width / 2, y: geometry.safeAreaInsets.top + 118)
                         .allowsHitTesting(false).transition(.opacity)
@@ -250,7 +250,7 @@ struct CameraScreen: View {
             switch value {
             case .album: AlbumScreen().environmentObject(garden)
             case .garden: GardenScreen().environmentObject(garden)
-            case .settings: SettingsScreen().presentationBackground(.ultraThinMaterial).preferredColorScheme(.dark)
+            case .settings: SettingsScreen().glassPresentation().preferredColorScheme(.dark)
             case .map: PlaceMapScreen().environmentObject(garden)
             case .bottles:
                 // Opened from the widget's 유리병 button.
@@ -323,7 +323,7 @@ struct CameraScreen: View {
                         .animation(.easeOut(duration: 0.6), value: heroGrowth.progress)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(.black.opacity(0.25), in: Capsule())
+                    .cameraGlass(in: Capsule())
                 }.disabled(blocked).accessibilityLabel("\(heroName) 성장 기록 열기")
                 missionChip
                 Spacer()
@@ -385,7 +385,7 @@ struct CameraScreen: View {
                         Image(systemName: "chevron.down").font(.system(size: 8))
                     }
                         .font(.system(size: 11, weight: .medium)).padding(.horizontal, 15).frame(height: 38)
-                        .background(.black.opacity(0.25), in: Capsule())
+                        .cameraGlass(in: Capsule())
                 }.disabled(blocked)
                     .accessibilityLabel("촬영 모드, \(mode.title), \(floater == nil ? "기본 모리" : "\(heroName), " + (companionInPhoto ? "사진에 같이 찍기" : "화면에만"))")
                 Spacer()
