@@ -1,0 +1,52 @@
+# 개발 메모
+
+빌드, 구성, 스크립트, 운영에 필요한 것들이에요. 짧은 소개는 [README](../README.md)에 있어요.
+
+## 빌드 설정
+
+- **무료 개발자 계정**으로 빌드돼요. Apple 로그인과 원격 푸시는 유료 계정(Apple Developer Program)이 필요해서 꺼 두었어요. 가입한 뒤 `python3 scripts/generate_xcodeproj.py --paid-team`으로 프로젝트를 다시 만들면 켜져요.
+- **위젯**은 App Groups `group.com.jeongmint.scoo`를 써요. Bundle ID를 바꿨다면 `ios/SCOO/Resources/SCOO.entitlements`, `ios/SCOOWidget/SCOOWidget.entitlements`, `ios/SCOOShared/WidgetShared.swift`의 `appGroup` 세 곳을 같이 바꿔요.
+- 서버 공개 키(publishable)는 생성기에 들어 있어요. **secret / service_role 키와 OpenAI 키는 앱이나 저장소에 넣지 않아요.** OpenAI 키는 Supabase 함수 비밀값(`OPENAI_API_KEY`)에만 있어요.
+
+카메라가 없는 시뮬레이터에서는 앨범에서 사진 불러오기로 해 볼 수 있어요. 시뮬레이터는 기본 위치가 미국이라, 위쪽 메뉴에서 위치를 서울(위도 37.56, 경도 126.97) 등으로 바꿔 주세요. 기기 안 AI 대답은 Xcode 26 · iOS 26 · Apple Intelligence가 되는 iPhone에서만 켜져요.
+
+## 구성
+
+```text
+ios/
+  SCOO.xcodeproj/        생성기로 만든 프로젝트 (python3 scripts/generate_xcodeproj.py)
+  SCOO/
+    App/                 시작점, 폰 알림
+    Camera/              촬영, 대화 모드(음성 인식·목소리·기기 안 AI)
+    Processing/          Eternal LUT, Vision, 사진 저장
+    Models/              성장, 친구, 시군구, 유리병, 편지, 교배
+    Server/              Supabase 연결, 로그인, 친구·편지, 운영자 모드
+    Views/               카메라, 앨범, 지도, 유리병, 편지함, 도감, 설정
+  SCOOWidget/            홈·잠금 화면 위젯, 산책 모드
+  SCOOTests/             성장, LUT, 시군구, 교배, 유리병, 편지, 알림, 운영자 모드 등
+supabase/
+  migrations/            표, 보안 규칙, 함수 (순서대로 적용)
+  functions/             breed-image, pet-chat, kakao-login, push
+  tests/                 로컬 PostgreSQL 시나리오
+```
+
+명령행 빌드:
+
+```sh
+xcodebuild -project ios/SCOO.xcodeproj -scheme SCOO \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO build
+```
+
+이름에 못 쓰는 말은 `shared/blocked_words.txt` 한 곳에만 적어요. 고친 뒤 `python3 scripts/sync_blocked_words.py --migration`을 돌리면 앱 목록(`NameFilter.swift`)을 맞추고 서버에 적용할 새 마이그레이션을 만들어 줘요. 아무 옵션 없이 돌리면 앱과 서버 목록이 같은지만 확인해요.
+
+프로젝트 파일은 생성기로 만들어요. Xcode에서 바꾼 프로젝트 설정은 다시 만들기 전에 생성기에도 넣어 주세요.
+
+캐릭터 그림을 새로 넣을 때는 크기를 맞춰 주세요. `python3 scripts/check_character_sizes.py`가 작게 보이는 그림을 찾고, `--fit 아이디 원본.png`로 다른 친구들과 같은 크기(칸의 96%)로 맞춰요.
+
+## 운영
+
+- **운영자 모드**: 서버가 운영자로 표시한 계정에만 설정에 보여요(첫 친구 다시 받기, 모든 친구 열기, 1분 배송, 신고 처리). 운영자 지정은 SQL Editor에서 `update public.profiles set is_tester = true where id = '<계정 번호>';`로 해요.
+- **신고 처리**: 운영자 모드 → 신고 처리에서 '문제 없음', '편지 지우기', '지우고 7일 정지' 중에 골라요.
+- **남용 막기**: 대화 AI와 교배 그림은 계정별·전체 하루 한도가 있어요(익명 계정은 더 적게). 친구 코드는 하루 30번까지 넣을 수 있어요. 익명 가입 속도는 Supabase 대시보드 Authentication → Rate Limits에서 정해요.
+- **프로젝트 멈춤 막기**: 무료 Supabase 프로젝트는 일주일 동안 요청이 적으면 멈춰요. GitHub Actions(`.github/workflows/keep-alive.yml`)가 매일 한 번 깨워요.
