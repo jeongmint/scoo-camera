@@ -25,6 +25,23 @@ enum WidgetBridge {
         }
     }
 
+    private struct BottleState: Codable { var ready: Int; var upcoming: [Date] }
+    private static let bottleKey = "widgetBottleState"
+
+    /// Call when the bottles change: the widget shows how many can be opened, and when more will.
+    static func updateBottles(_ bottles: [Bottle], now: Date = Date()) {
+        let fast = UserDefaults.standard.bool(forKey: "bottleFastMode")
+        let state = BottleReminders.readiness(bottles, now: now, fast: fast)
+        if let data = try? JSONEncoder().encode(BottleState(ready: state.ready, upcoming: state.upcoming)) {
+            UserDefaults.standard.set(data, forKey: bottleKey)
+        }
+        refresh()
+    }
+
+    private static func bottleState() -> BottleState? {
+        UserDefaults.standard.data(forKey: bottleKey).flatMap { try? JSONDecoder().decode(BottleState.self, from: $0) }
+    }
+
     /// The picked friend (its own EXP and name), read straight from storage (FriendStore calls `refresh` while it
     /// starts up).
     private static func ownFriend(_ species: Species) -> OwnedFriend? {
@@ -53,25 +70,33 @@ enum WidgetBridge {
         // Everyone grows by themselves; 기본 모리 keeps the garden's EXP.
         let growth = GrowthRules.growth(for: floatingBaby?.xp(moments: garden.moments) ?? picked.flatMap { ownFriend($0)?.xp } ?? garden.experience)
         let sidekick = picked == friend ? nil : friend
-        let baby = latestBaby()
-        let snapshot = WidgetSnapshot(
+        // The floating baby is already the big picture, so the baby line shows another one.
+        let baby = BreedStore.shared.breeds.first { $0.id != floatingBaby?.id }
+        let bottles = bottleState()
+        var snapshot = WidgetSnapshot(
             name: floatingBaby?.name ?? picked.map { ownFriend($0)?.name ?? $0.name } ?? garden.name, level: growth.level, progress: growth.progress, moments: garden.moments,
             todayCount: garden.photos.filter { calendar.isDateInToday($0.date) }.count,
             today: calendar.startOfDay(for: Date()),
             friendName: sidekick?.name,
-            baby: baby.map { WidgetSnapshot.Baby(title: $0.title, photosLeft: $0.photosLeft(moments: garden.moments),
-                                                  adult: $0.isAdult(moments: garden.moments)) },
+            baby: baby.map { item in
+                let xp = item.xp(moments: garden.moments)
+                return WidgetSnapshot.Baby(title: item.title, photosLeft: item.photosLeft(moments: garden.moments),
+                                           adult: item.isAdult(moments: garden.moments), name: item.name,
+                                           level: item.growth(moments: garden.moments).level,
+                                           stage: item.stage(moments: garden.moments).title,
+                                           toNextStage: FriendGrowth.toNextStage(xp: xp))
+            },
             updated: Date())
         writeImage(hero(picked: picked, baby: floatingBaby, moments: garden.moments), as: "hero")
         // Live Activities only take tiny images.
         writeImage(hero(picked: picked, baby: floatingBaby, moments: garden.moments), as: "hero-small", side: 64)
         if let sidekick { writeImage(Image(sidekick.assetName).resizable().scaledToFit(), as: "friend") }
-        if let baby { writeImage(BreedPortrait(breed: baby, adult: baby.isAdult(moments: garden.moments)), as: "baby") }
+        if let baby { writeImage(BreedPortrait(breed: baby, stage: baby.stage(moments: garden.moments)), as: "baby") }
+        snapshot.bottlesReady = bottles?.ready
+        snapshot.bottleTimes = bottles?.upcoming
         snapshot.save()
         WidgetCenter.shared.reloadAllTimelines()
     }
-
-    private static func latestBaby() -> Breed? { BreedStore.shared.breeds.first }
 
     /// Widgets must stay small in memory, so images are rendered at a fixed small size.
     private static func writeImage<Content: View>(_ content: Content, as name: String, side: CGFloat = imageSide) {

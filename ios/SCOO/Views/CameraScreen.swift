@@ -58,7 +58,7 @@ struct CameraScreen: View {
     @StateObject private var radar = FriendRadar()
 
     private enum CameraSheet: String, Identifiable {
-        case album, garden, settings, map
+        case album, garden, settings, map, bottles
         var id: String { rawValue }
     }
     private let look = FilmLook.eternal
@@ -224,6 +224,15 @@ struct CameraScreen: View {
         .onChange(of: assignedRaw) { _, _ in WidgetBridge.refresh() }
         .onChange(of: companionRaw) { _, _ in WidgetBridge.refresh() }
         .onAppear { refreshBabies() }
+        // The widget's buttons: scoo://camera opens the camera, scoo://bottles the glass bottles.
+        .onOpenURL { url in
+            guard url.scheme == "scoo" else { return }
+            switch url.host {
+            case "bottles": sheet = .bottles
+            case "camera": sheet = nil
+            default: break
+            }
+        }
         .onChange(of: garden.ready) { _, _ in refreshBabies() }
         .onChange(of: sheet == nil) { _, closed in if closed { refreshBabies() } }
         .sheet(item: $newFriend) { meeting in NewFriendSheet(meeting: meeting) }
@@ -235,6 +244,13 @@ struct CameraScreen: View {
             case .garden: GardenScreen().environmentObject(garden)
             case .settings: SettingsScreen().presentationBackground(.ultraThinMaterial).preferredColorScheme(.dark)
             case .map: PlaceMapScreen().environmentObject(garden)
+            case .bottles:
+                // Opened from the widget's 유리병 button.
+                NavigationStack {
+                    BottleScreen()
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { sheet = nil } } }
+                }
+                .environmentObject(garden)
             }
         }
         .photosPicker(isPresented: $importing, selection: $selectedItem, matching: .images)

@@ -66,4 +66,35 @@ final class BottleRemindersTests: XCTestCase {
         let plan = BottleReminders.plan([sent], now: now, fast: false, real: true)
         XCTAssertEqual(plan.map(\.date), [BottleRules.letterDate(sent, index: 0, fast: false)])
     }
+
+    func testWidgetCountsBottlesReadyNowAndLater() {
+        let arrived = bottle(.incoming, arrives: -60)
+        let opened = bottle(.incoming, arrives: -60, opened: true)
+        let coming = bottle(.incoming, arrives: 600)
+        let answered = Bottle(id: UUID(), direction: .outgoing, parentA: "mori", parentB: "mori", origin: "서울 마포구",
+                              sentAt: now.addingTimeInterval(-2 * 86_400), arrivesAt: .distantFuture, wantsNews: false)
+        var settled = answered
+        settled.settled = true
+        let state = BottleReminders.readiness([arrived, opened, coming, answered, settled], now: now, fast: false)
+        XCTAssertEqual(state.ready, 2, "도착한 병 하나, 바다의 답이 온 병 하나")
+        XCTAssertEqual(state.upcoming, [coming.arrivesAt])
+    }
+
+    func testWidgetTurnsToArrivedOnTimeWithoutTheApp() {
+        var snapshot = WidgetSnapshot.placeholder
+        snapshot.bottlesReady = 1
+        snapshot.bottleTimes = [now.addingTimeInterval(600)]
+        XCTAssertEqual(snapshot.bottles(at: now), 1)
+        XCTAssertEqual(snapshot.bottles(at: now.addingTimeInterval(601)), 2)
+        XCTAssertEqual(WidgetSnapshot.placeholder.bottles(at: now), 0)
+    }
+
+    func testWidgetBabyLineFollowsTheGrowthRules() {
+        var baby = WidgetSnapshot.Baby(title: "토리 × 시아", photosLeft: 3, adult: false)
+        XCTAssertEqual(baby.line, "아기 · 사진 3장 더", "예전 위젯 기록")
+        baby.level = 2; baby.stage = "아기"; baby.toNextStage = 55
+        XCTAssertEqual(baby.line, "LV.2 아기 · 성장기까지 55 EXP")
+        baby.adult = true
+        XCTAssertEqual(baby.line, "만개했어요")
+    }
 }

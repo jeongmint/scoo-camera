@@ -29,6 +29,12 @@ struct SCOOProvider: TimelineProvider {
         if first.petted, let pettedAt = WidgetShared.defaults?.object(forKey: WidgetShared.pettedKey) as? Date {
             entries.append(SCOOEntry(date: pettedAt.addingTimeInterval(WidgetShared.happySeconds), snapshot: first.snapshot, petted: false))
         }
+        // Bottles arriving while the app is closed: show them at their time.
+        let soon = now.addingTimeInterval(86_400)
+        for time in (first.snapshot.bottleTimes ?? []) where time > now && time < soon {
+            entries.append(entry(at: time))
+        }
+        entries.sort { $0.date < $1.date }
         // The app reloads the widget after every photo; on our own we only need to reset "today" after midnight.
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
         completion(Timeline(entries: entries, policy: .after(tomorrow.addingTimeInterval(60))))
@@ -60,6 +66,8 @@ private enum Ink {
     static let cream = Color(red: 0.95, green: 0.95, blue: 0.91)
     static let ink = Color(red: 0.16, green: 0.24, blue: 0.18)
     static let sage = Color(red: 0.52, green: 0.62, blue: 0.43)
+    static let moss = Color(red: 0.27, green: 0.40, blue: 0.28)
+    static let sea = Color(red: 0.36, green: 0.52, blue: 0.60)
 }
 
 /// A PNG the app rendered into the app group, or a leaf while there is none yet.
@@ -86,12 +94,28 @@ struct SCOOWidgetView: View {
         return "오늘 \(today)장 먹었어"
     }
 
+    /// Bottles that can be opened at this entry's time.
+    private var bottles: Int { snapshot.bottles(at: entry.date) }
+
     var body: some View {
         switch family {
         case .systemMedium: medium
-        case .accessoryCircular: circular
-        case .accessoryRectangular: rectangular
-        default: small
+        case .accessoryCircular: circular.widgetURL(WidgetLink.camera)
+        case .accessoryRectangular: rectangular.widgetURL(bottles > 0 ? WidgetLink.bottles : WidgetLink.camera)
+        default: small.widgetURL(bottles > 0 ? WidgetLink.bottles : WidgetLink.camera)
+        }
+    }
+
+    /// A small mark when bottles can be opened.
+    @ViewBuilder
+    private var bottleBadge: some View {
+        if bottles > 0 {
+            Label("\(bottles)", systemImage: "waterbottle.fill")
+                .font(.system(size: 9, weight: .bold))
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Ink.sea, in: Capsule())
+                .foregroundStyle(.white)
+                .accessibilityLabel("열 수 있는 유리병 \(bottles)개")
         }
     }
 
@@ -99,6 +123,7 @@ struct SCOOWidgetView: View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(snapshot.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 0)
+            if family == .systemSmall { bottleBadge }
             Text("LV.\(snapshot.level)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Ink.sage)
         }
     }
@@ -144,13 +169,28 @@ struct SCOOWidgetView: View {
                     HStack(spacing: 8) {
                         SharedImage(name: "baby").frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(baby.adult ? "성체가 됐어요" : "아기 · 사진 \(baby.photosLeft)장 더").font(.system(size: 9)).foregroundStyle(.secondary)
-                            Text(baby.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(baby.line).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(baby.name ?? baby.title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
                 }
                 Spacer(minLength: 0)
-                Text("먹은 순간 \(snapshot.moments)컷").font(.system(size: 10)).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Link(destination: WidgetLink.camera) {
+                        Label("사진 찍으러 가기", systemImage: "camera.fill")
+                            .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .background(Ink.moss, in: Capsule()).foregroundStyle(.white)
+                    }
+                    Link(destination: WidgetLink.bottles) {
+                        Label(bottles > 0 ? "도착 \(bottles)" : "유리병", systemImage: bottles > 0 ? "waterbottle.fill" : "waterbottle")
+                            .font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .background(bottles > 0 ? Ink.sea : Ink.sage.opacity(0.25), in: Capsule())
+                            .foregroundStyle(bottles > 0 ? .white : Ink.ink)
+                    }
+                    .accessibilityLabel(bottles > 0 ? "유리병 \(bottles)개 도착, 열러 가기" : "유리병 보러 가기")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(Ink.ink)
@@ -171,8 +211,10 @@ struct SCOOWidgetView: View {
         VStack(alignment: .leading, spacing: 1) {
             Text("\(snapshot.name) · LV.\(snapshot.level)").font(.headline).widgetAccentable()
             Text(line).font(.caption)
-            if let baby = snapshot.baby, !baby.adult {
-                Text("아기 · 사진 \(baby.photosLeft)장 더").font(.caption2)
+            if bottles > 0 {
+                Label("유리병 \(bottles)개 도착!", systemImage: "waterbottle.fill").font(.caption2.weight(.semibold))
+            } else if let baby = snapshot.baby, !baby.adult {
+                Text("\(baby.name ?? "아기") · \(baby.line)").font(.caption2).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,7 +232,7 @@ struct SCOOWidget: Widget {
                 .containerBackground(for: .widget) { Ink.cream }
         }
         .configurationDisplayName("스쿠 친구")
-        .description("모리의 레벨과 오늘 먹은 순간, 함께하는 친구와 아기를 보여줘요. 모리를 누르면 쓰다듬어요.")
+        .description("카메라에 떠 있는 친구의 레벨과 오늘 찍은 순간, 도착한 유리병을 보여줘요. 친구를 누르면 쓰다듬고, 다른 곳을 누르면 카메라가 열려요.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
