@@ -14,7 +14,7 @@ struct MissionChip: View {
             }
             .font(.system(size: 10, weight: .medium))
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(.black.opacity(0.25), in: Capsule())
+            .cameraGlass(in: Capsule())
         }
         .accessibilityLabel(done ? "오늘의 미션 완료" : "오늘의 미션, \(mission.title)")
     }

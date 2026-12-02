@@ -28,7 +28,7 @@ struct GrowthPopView: View {
             Text(pop.note).font(.system(size: 10, weight: .medium)).monospacedDigit()
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+        .cameraGlass(in: RoundedRectangle(cornerRadius: 12), fallback: 0.45)
         .foregroundStyle(.white)
         .onAppear { withAnimation(.easeOut(duration: 0.9).delay(0.15)) { filled = true } }
         .accessibilityElement(children: .combine)
