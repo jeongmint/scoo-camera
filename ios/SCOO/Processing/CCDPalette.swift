@@ -33,11 +33,11 @@ enum CCDPalette {
     static let airy = Recipe(curve: [0.03, 0.045, 0.11, 0.25, 0.56, 0.84, 0.95, 0.99], saturation: 0.98,
                              shadow: (0, 0.009, -0.004), light: (-0.01, 0.006, 0.004), overall: (-0.003, 0.006, -0.002),
                              teal: 0.05)
-    /// Velvet: a painterly compact CCD in vivid mode. Deep blacks and bright, nearly clipped whites, rich reds and wood
+    /// Toasty: a painterly compact CCD in vivid mode. Deep blacks and bright, nearly clipped whites, rich reds and wood
     /// browns (red chroma 0.65 in the reference photos), warm shadows and a faint green in the light (measured on
     /// neutrals: shadows r +0.010, b -0.009; light g +0.007). The painted texture comes from `FilmLook` (smoothing, then
     /// sharpening), not from the colors.
-    static let velvet = Recipe(curve: [0, 0.012, 0.06, 0.19, 0.5, 0.83, 0.97, 1.0], saturation: 1.22,
+    static let toasty = Recipe(curve: [0, 0.012, 0.06, 0.19, 0.5, 0.83, 0.97, 1.0], saturation: 1.22,
                                 shadow: (0.012, -0.001, -0.01), light: (-0.004, 0.006, -0.002), overall: (0.003, 0.002, -0.006),
                                 red: 0.06)
     /// Mellow: a soft, low-contrast compact CCD. Lifted blacks and gentle whites, quiet colors, warm mids and light
@@ -98,6 +98,6 @@ enum CCDPalette {
 
     static let vibeyCube = cubeData(vibey)
     static let airyCube = cubeData(airy)
-    static let velvetCube = cubeData(velvet)
+    static let toastyCube = cubeData(toasty)
     static let mellowCube = cubeData(mellow)
 }
