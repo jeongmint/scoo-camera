@@ -41,8 +41,7 @@ struct BottleScreen: View {
             }
             .refreshable { await bottles.load() }
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle("유리병 입양")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { breeds.load() }
@@ -86,7 +85,7 @@ struct BottleScreen: View {
                             .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
                     }
                     .padding(14)
-                    .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
         }
@@ -120,7 +119,7 @@ struct BottleScreen: View {
                         }
                     }
                     .padding(12)
-                    .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
         }
@@ -170,7 +169,7 @@ struct BottleScreen: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                Toggle("가끔 소식 전해줘", isOn: $wantsNews).font(.subheadline).tint(Palette.moss)
+                Toggle("가끔 소식 전해줘", isOn: $wantsNews).font(.subheadline).tint(Palette.sage)
                 Button { sendPicked(now) } label: {
                     Label("유리병에 담아 띄우기", systemImage: "water.waves").font(.headline)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -195,7 +194,7 @@ struct BottleScreen: View {
                 Text(note).font(.system(size: 8)).foregroundStyle(.secondary)
             }
             .padding(8)
-            .background(chosen ? Palette.sage.opacity(0.25) : .white.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+            .background(chosen ? Palette.sage.opacity(0.25) : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
     }
@@ -281,7 +280,7 @@ struct BottleScreen: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
         }
@@ -336,7 +335,8 @@ private struct DriftingBottle: View {
                 Text("내일 이맘때 답이 와요").font(.caption).foregroundStyle(.secondary)
             }
             .padding(30)
-            .background(Palette.cream, in: RoundedRectangle(cornerRadius: 24))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+            .environment(\.colorScheme, .dark)
         }
         .onAppear { withAnimation(.easeIn(duration: 1.5)) { away = true } }
     }
@@ -369,9 +369,9 @@ private struct AdoptedSheet: View {
                 .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
         }
         .padding(28)
-        .foregroundStyle(Palette.ink)
         .presentationDetents([.medium, .large])
-        .presentationBackground(Palette.cream)
+        .glassPresentation()
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -114,7 +114,7 @@ struct NearbyAddScreen: View {
                 }
                 if let note { Section { Text(note).font(.footnote) } }
             }
-            .scrollContentBackground(.hidden).background(Palette.cream)
+            .glassSheet()
             .navigationTitle("근처에서 친구 추가").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
             .task {
@@ -127,6 +127,6 @@ struct NearbyAddScreen: View {
             }
             .onDisappear { finder.stop() }
         }
-        .tint(Palette.moss)
+        .tint(Palette.sage)
     }
 }

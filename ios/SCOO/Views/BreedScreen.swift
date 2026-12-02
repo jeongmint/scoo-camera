@@ -47,8 +47,7 @@ struct BreedScreen: View {
             }
             .padding(22)
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle("교배")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.freezeLegacy(moments: moments) }
@@ -75,7 +74,7 @@ struct BreedScreen: View {
                 UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 Image(systemName: "arrow.left.arrow.right").frame(width: 36, height: 36)
-                    .background(.white.opacity(0.7), in: Circle())
+                    .background(.white.opacity(0.08), in: Circle())
             }
             .padding(.top, 40)
             .accessibilityLabel("부모 A와 B 바꾸기")
@@ -89,8 +88,8 @@ struct BreedScreen: View {
         return Button { picking = slot } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 22).fill(.white.opacity(0.75))
-                    RoundedRectangle(cornerRadius: 22).stroke(active ? Palette.moss : Palette.sage.opacity(0.3), lineWidth: active ? 2 : 1)
+                    RoundedRectangle(cornerRadius: 22).fill(.white.opacity(0.08))
+                    RoundedRectangle(cornerRadius: 22).stroke(active ? Palette.sage : Palette.sage.opacity(0.3), lineWidth: active ? 2 : 1)
                     if let chosen {
                         portrait(chosen).padding(12)
                     } else {
@@ -114,7 +113,7 @@ struct BreedScreen: View {
         if available.count < 2 {
             Text("교배하려면 활짝 만개한(레벨 \(FriendGrowth.bloomLevel)) 친구가 둘 이상 있어야 해요. 지금 만개한 친구: \(owned.isEmpty ? "아직 없음" : owned.map(\.name).joined(separator: ", ")). \(growingNote.isEmpty ? "" : "자라는 중: \(growingNote). ")친구를 카메라에 띄워 두고 함께 찍으면 그 친구가 자라요.")
                 .font(.footnote).foregroundStyle(.secondary)
-                .padding(16).background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+                .padding(16).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text(picking == .a ? "부모 A를 골라요" : "부모 B를 골라요").font(.subheadline.weight(.medium))
@@ -128,7 +127,7 @@ struct BreedScreen: View {
                             }
                             .padding(6)
                             .frame(maxWidth: .infinity)
-                            .background(chosen ? Palette.sage.opacity(0.22) : .white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+                            .background(chosen ? Palette.sage.opacity(0.3) : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                             .overlay(alignment: .topTrailing) {
                                 if candidate.isBreed {
                                     Text("\(candidate.generation)세대").font(.system(size: 8, weight: .semibold))
@@ -219,7 +218,7 @@ struct BreedScreen: View {
                             }
                             .padding(8)
                             .frame(maxWidth: .infinity)
-                            .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
                     }
@@ -243,7 +242,7 @@ private struct HatchView: View {
 
     var body: some View {
         ZStack {
-            Palette.cream.ignoresSafeArea()
+            Color.clear.ignoresSafeArea()
             VStack(spacing: 22) {
                 if cracked {
                     BreedPortrait(breed: breed).frame(width: 240, height: 240)
@@ -266,8 +265,9 @@ private struct HatchView: View {
                 }
             }
             .padding(30)
-            .foregroundStyle(Palette.ink)
         }
+        .presentationBackground(.ultraThinMaterial)
+        .preferredColorScheme(.dark)
         .task {
             wobble = true
             // Draw the baby on the server while the egg wobbles (pairs drawn before come back at once).
@@ -369,7 +369,7 @@ struct BreedDetail: View {
                         ForEach([GrowthStage.baby, .growing, .bloom], id: \.rawValue) { step in
                             Text(step.title).font(.caption.weight(step == stage ? .bold : .regular))
                                 .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(step <= stage ? Palette.sage.opacity(0.35) : .white.opacity(0.6), in: Capsule())
+                                .background(step <= stage ? Palette.sage.opacity(0.35) : .white.opacity(0.08), in: Capsule())
                         }
                     }
                     if adult {
@@ -419,12 +419,13 @@ struct BreedDetail: View {
                 }
                 .padding(24)
             }
-            .background(Palette.cream)
-            .foregroundStyle(Palette.ink)
+            .glassSheet()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
         }
         .presentationDetents([.large])
-        .tint(Palette.moss)
+        .glassPresentation()
+        .preferredColorScheme(.dark)
+        .tint(Palette.sage)
     }
 
     /// `name` is set when the parent was itself a bred baby; the picture then shows the species it came from.
