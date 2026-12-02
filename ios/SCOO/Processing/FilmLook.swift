@@ -21,7 +21,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .airy: return "맑고 산뜻한 낮의 디카"
         case .toasty: return "따뜻하고 진한, 그림 같은 색"
         case .mellow: return "포근하고 부드러운 빛"
-        case .plush: return "보드라운 빨강과 따뜻한 빛"
+        case .plush: return "노르스름한 옛 디카의 낮"
         }
     }
 

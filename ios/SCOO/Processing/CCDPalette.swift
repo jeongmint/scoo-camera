@@ -47,13 +47,13 @@ enum CCDPalette {
                                shadow: (-0.01, 0.002, 0.012), light: (0.012, -0.004, -0.006), overall: (0.006, -0.003, -0.006),
                                teal: -0.04)
 
-    /// Plush: a compact CCD with a soft flash look. Muted everyday colors but deep, soft reds, warm shadows and
-    /// clean, slightly warm whites, greens leaning a little teal. Measured from the reference photos (shadows r +0.009,
-    /// g -0.006; light r -0.014, b +0.008; greens blue/red 1.53), then warmed on request: the cool-cyan whites and
-    /// most of the teal were dropped.
-    static let plush = Recipe(curve: [0.01, 0.025, 0.08, 0.21, 0.5, 0.79, 0.92, 0.98], saturation: 0.92,
-                              shadow: (0.012, -0.003, -0.007), light: (-0.002, 0.004, 0), overall: (0.008, 0.002, -0.008),
-                              red: 0.05, teal: 0.03)
+    /// Plush: a late-2000s compact camera's warm daylight. Soft, deep reds, a creamy yellow-green cast on grays and
+    /// whites, yellow-leaning greens, gently rolled-off highlights. Started from the Ricoh references (soft reds,
+    /// flash look), then warmed toward a 2008 reference photo (measured on neutrals: g +0.021, b -0.028; greens
+    /// blue/red 0.63); about 70% of that cast is applied so skin doesn't turn green.
+    static let plush = Recipe(curve: [0.012, 0.025, 0.075, 0.2, 0.48, 0.78, 0.91, 0.97], saturation: 1.0,
+                              shadow: (0.002, 0.006, -0.008), light: (0.008, 0.004, -0.014), overall: (0.006, 0.010, -0.016),
+                              red: 0.05, teal: -0.04)
 
     static func curve(_ value: Double, _ y: [Double]) -> Double {
         let v = min(1, max(0, value))
