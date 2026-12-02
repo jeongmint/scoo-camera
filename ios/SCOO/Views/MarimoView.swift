@@ -221,6 +221,10 @@ struct GardenScreen: View {
                     VStack(spacing: 10) {
                         HStack { Text("조금씩, 무럭무럭"); Spacer(); Text("\(heroGrowth.progress) / 100 EXP").monospacedDigit() }.font(.caption2)
                         ProgressView(value: Double(heroGrowth.progress), total: 100).tint(Palette.sage)
+                        if floater != nil {
+                            Text(FriendGrowth.bloomNote(xp: heroXP) ?? "🌼 만개했어요 · 교배 부모가 될 수 있어요")
+                                .font(.caption).foregroundStyle(Palette.sage).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     HStack {
                         stat("함께 찍은 사진", "\(heroPhotos)장")

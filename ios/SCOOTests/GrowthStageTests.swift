@@ -82,4 +82,12 @@ final class GrowthStageTests: XCTestCase {
         XCTAssertNil(Floater.resolve("luna", owns: { _ in false }, babies: []))
         XCTAssertEqual(Floater.resolve(tag, owns: { _ in false }, babies: [baby])?.tag, tag)
     }
+
+    func testPhotosToBloomCountsDownAndStopsInBloom() {
+        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 0), 25, "400 EXP at about 16 a photo")
+        XCTAssertEqual(FriendGrowth.photosToBloom(xp: 399), 1)
+        XCTAssertNil(FriendGrowth.photosToBloom(xp: 400))
+        XCTAssertEqual(FriendGrowth.bloomNote(xp: 384), "만개까지 약 1장")
+        XCTAssertNil(FriendGrowth.bloomNote(xp: 1000))
+    }
 }
