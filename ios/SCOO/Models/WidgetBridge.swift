@@ -28,13 +28,32 @@ enum WidgetBridge {
     private struct BottleState: Codable { var ready: Int; var upcoming: [Date] }
     private static let bottleKey = "widgetBottleState"
 
+    /// The sent/received bottles' part, kept so a change in the drifting ones can be added to it (and back).
+    private static let sentKey = "widgetSentBottleState"
+
     /// Call when the bottles change: the widget shows how many can be opened, and when more will.
     static func updateBottles(_ bottles: [Bottle], now: Date = Date()) {
         let fast = UserDefaults.standard.bool(forKey: "bottleFastMode")
         let state = BottleReminders.readiness(bottles, now: now, fast: fast)
         if let data = try? JSONEncoder().encode(BottleState(ready: state.ready, upcoming: state.upcoming)) {
-            UserDefaults.standard.set(data, forKey: bottleKey)
+            UserDefaults.standard.set(data, forKey: sentKey)
         }
+        publishBottles(now: now)
+    }
+
+    /// Call when the bottles nobody sent (`DriftStore`) change.
+    static func updateDrift(now: Date = Date()) { publishBottles(now: now) }
+
+    /// Sent bottles plus drifting ones: what the widget counts (it adds the upcoming ones as their time comes).
+    private static func publishBottles(now: Date) {
+        let sent = UserDefaults.standard.data(forKey: sentKey).flatMap { try? JSONDecoder().decode(BottleState.self, from: $0) }
+            ?? BottleState(ready: 0, upcoming: [])
+        // Arrival times already passed since the sent part was written count as ready now.
+        let sentReady = sent.ready + sent.upcoming.filter { $0 <= now }.count
+        let drift = DriftStore.shared
+        let combined = BottleState(ready: sentReady + drift.ready(at: now).count,
+                                   upcoming: Array((sent.upcoming.filter { $0 > now } + drift.upcoming(at: now).map(\.arrivesAt)).sorted().prefix(20)))
+        if let data = try? JSONEncoder().encode(combined) { UserDefaults.standard.set(data, forKey: bottleKey) }
         refresh()
     }
 
