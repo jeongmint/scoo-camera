@@ -28,6 +28,8 @@ struct CameraScreen: View {
     /// Glass bottles, for the button at the top: how many have come in (or come back) and can be opened.
     @StateObject private var bottleStore = BottleStore.preferred()
     @ObservedObject private var drift = DriftStore.shared
+    /// How many were in bloom when the breeding page was last opened from the chip (it hides until another blooms).
+    @AppStorage("breedSeenBloomed") private var breedSeen = 0
     @State private var bottleClock = Date()
     /// Whether the floating friend is also drawn into the photo, or only floats on screen.
     @AppStorage("companionInPhoto") private var companionInPhoto = true
@@ -70,7 +72,7 @@ struct CameraScreen: View {
     @StateObject private var radar = FriendRadar()
 
     private enum CameraSheet: String, Identifiable {
-        case album, garden, settings, map, bottles
+        case album, garden, settings, map, bottles, breed
         var id: String { rawValue }
     }
     /// The film look, remembered between launches (tap its name on the camera for the next one).
@@ -279,6 +281,13 @@ struct CameraScreen: View {
             case .garden: GardenScreen().environmentObject(garden).glassPresentation().preferredColorScheme(.dark)
             case .settings: SettingsScreen().glassPresentation().preferredColorScheme(.dark)
             case .map: PlaceMapScreen().environmentObject(garden)
+            case .breed:
+                NavigationStack {
+                    BreedScreen()
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { sheet = nil } } }
+                }
+                .environmentObject(garden)
+                .glassPresentation().preferredColorScheme(.dark)
             case .bottles:
                 // Opened from the bottle button at the top, or the widget's 유리병 button.
                 NavigationStack {
@@ -367,6 +376,9 @@ struct CameraScreen: View {
                             }
                             .frame(width: 64, height: 2)
                             .animation(.easeOut(duration: 0.6), value: heroGrowth.progress)
+                            if let note = FriendGrowth.bloomNote(xp: heroXP) {
+                                Text(note).font(.system(size: 9)).opacity(0.8)
+                            }
                         }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
@@ -374,6 +386,7 @@ struct CameraScreen: View {
                 }.disabled(blocked || floater == nil)
                     .accessibilityLabel(floater == nil ? "첫 친구를 기다리는 중" : "\(heroName) 성장 기록 열기")
                 missionChip
+                if breedReady { breedChip }
                 Spacer()
                 Menu {
                     ForEach([1.0, 1.2, 1.5, 2.0, 3.0], id: \.self) { value in
@@ -477,6 +490,30 @@ struct CameraScreen: View {
         }
         .disabled(blocked)
         .accessibilityLabel(ready > 0 ? "유리병 \(ready)개 도착, 열어 보기" : "유리병")
+    }
+
+    /// Parents that can breed now: friends in bloom plus babies in bloom.
+    private var bloomedParents: Int {
+        BreedRules.parents(species: friends.bloomed, breeds: babies.breeds, moments: garden.snapshot.moments).count
+    }
+    /// Two (or more, since the last look) in bloom: the 교배 chip shows until the breeding page is opened.
+    private var breedReady: Bool { bloomedParents >= 2 && bloomedParents > breedSeen }
+
+    private var breedChip: some View {
+        Button {
+            breedSeen = bloomedParents
+            sheet = .breed
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "heart.circle.fill")
+                Text("교배할 수 있어요")
+            }
+            .font(.system(size: 10, weight: .medium))
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .cameraGlass(in: Capsule())
+        }
+        .disabled(blocked)
+        .accessibilityLabel("만개한 친구가 둘 이상이에요. 교배하러 가기")
     }
 
     private var missionChip: some View {
@@ -854,11 +891,20 @@ struct CameraScreen: View {
                 notify(ShotMessage.text(name: heroName, together: true, firstTogether: firstTogether,
                                         mission: missionHit ? mission.title : nil, isFood: result.isFood,
                                         gain: gain, oldLevel: oldLevel, growth: heroGrowth))
+                // Just came into bloom: say so, and whether breeding is open now (the 교배 chip shows then).
+                if FriendGrowth.stage(level: GrowthRules.growth(for: oldXP).level) != .bloom, heroGrowth.level >= FriendGrowth.bloomLevel {
+                    let name = heroName, canBreed = breedReady
+                    Task {
+                        try? await Task.sleep(for: .seconds(3.5))
+                        notify(canBreed ? "🌼 \(name) 만개! 이제 교배할 수 있어요. 위쪽 ‘교배할 수 있어요’를 눌러 봐요."
+                                        : "🌼 \(name) 만개! 만개한 친구가 하나 더 있으면 교배할 수 있어요.")
+                    }
+                }
                 // Now and then the sea brings a bottle with a friend not met yet (the first after a few photos).
                 if drift.photoTaken(friends: friends) != nil {
                     bottleClock = Date()
                     Task {
-                        try? await Task.sleep(for: .seconds(3.5))
+                        try? await Task.sleep(for: .seconds(7))
                         notify(friends.friends.count <= 2 ? "유리병 하나가 떠밀려 왔어요! 위쪽 유리병을 눌러 열어 봐요."
                                                          : "유리병 하나가 떠밀려 왔어요!")
                     }

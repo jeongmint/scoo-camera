@@ -80,6 +80,19 @@ enum FriendGrowth {
         return .baby
     }
 
+    /// EXP a typical photo together gives (일상 12 + a few of the light bonus), for "만개까지 약 n장".
+    static let typicalPhotoEXP = 16
+
+    /// About how many photos together until bloom; nil once in bloom.
+    static func photosToBloom(xp: Int) -> Int? {
+        let left = (bloomLevel - 1) * 100 - xp
+        guard left > 0 else { return nil }
+        return (left + typicalPhotoEXP - 1) / typicalPhotoEXP
+    }
+
+    /// "만개까지 약 12장", or nil once in bloom.
+    static func bloomNote(xp: Int) -> String? { photosToBloom(xp: xp).map { "만개까지 약 \($0)장" } }
+
     /// EXP still needed for the next stage, nil once in bloom.
     static func toNextStage(xp: Int) -> Int? {
         let level = GrowthRules.growth(for: xp).level

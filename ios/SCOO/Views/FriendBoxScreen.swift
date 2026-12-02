@@ -158,6 +158,9 @@ private struct FriendDetailSheet: View {
                         Text("다음 레벨까지 \(100 - growth.progress) EXP").font(.caption).foregroundStyle(.secondary)
                         if let left = FriendGrowth.toNextStage(xp: friend.xp) {
                             Text("\(friend.stage == .baby ? "성장기" : "만개")까지 \(left) EXP").font(.caption).foregroundStyle(.secondary)
+                            if let note = FriendGrowth.bloomNote(xp: friend.xp) {
+                                Text("\(note) · 카메라에 띄워 두고 같이 찍으면 자라요").font(.caption).foregroundStyle(Palette.sage)
+                            }
                         } else {
                             Text("만개했어요. 교배 부모가 될 수 있어요.").font(.caption).foregroundStyle(Palette.sage)
                         }
