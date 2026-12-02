@@ -9,6 +9,7 @@ struct BottleScreen: View {
     @ObservedObject private var breeds = BreedStore.shared
     @StateObject private var bottles = BottleStore.preferred()
     @ObservedObject private var friends = FriendStore.shared
+    @ObservedObject private var drift = DriftStore.shared
     @StateObject private var locator = DistrictLocator()
     /// Where the user is now: a bottle sent from here brings this place's friends if nobody swaps.
     @State private var here: Region?
@@ -26,11 +27,12 @@ struct BottleScreen: View {
             let now = context.date
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("하루에 한 번, 친구나 아기 하나를 유리병에 담아 띄워요. 다음 날 누군가의 유리병이 떠내려오거나, 아무도 없으면 바다에서 새 친구가 와요. 보낸 아이는 가끔 편지를 보내요.")
+                    Text("하루에 한 번, 친구나 아기 하나를 유리병에 담아 띄워요. 다음 날 누군가의 유리병이 떠내려오거나, 아무도 없으면 바다에서 새 친구가 와요. 보낸 아이는 가끔 편지를 보내요.\n보내지 않아도, 친구와 사진을 찍다 보면 가끔 유리병이 떠밀려 오고, 처음 가 본 동네에서 사진을 찍으면 다음 날 그 동네 친구가 와요.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Label(bottles.isOnline ? "진짜 사람들과 주고받는 중" : "이 기기 안에서 시험하는 중",
                           systemImage: bottles.isOnline ? "globe.asia.australia" : "iphone")
                         .font(.caption2).foregroundStyle(Palette.sage)
+                    washedUp(now)
                     fromSea(now)
                     arrived(now)
                     send(now)
@@ -98,6 +100,54 @@ struct BottleScreen: View {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 self.error = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Bottles nobody sent
+
+    /// 떠밀려 온 유리병 and 첫 방문 유리병 (`DriftStore`): opened here, and the ones still on the way.
+    @ViewBuilder
+    private func washedUp(_ now: Date) -> some View {
+        let ready = drift.ready(at: now)
+        let coming = drift.upcoming(at: now)
+        if !ready.isEmpty || !coming.isEmpty {
+            section("떠밀려 온 유리병") {
+                ForEach(ready) { bottle in
+                    HStack(spacing: 14) {
+                        BottleGlyph().frame(width: 34, height: 52)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(bottle.kind == .visit ? "\(bottle.origin ?? "새 동네")에서 온 유리병" : "바다가 데려온 유리병")
+                                .font(.subheadline.weight(.medium))
+                            Text(bottle.kind == .visit ? "처음 가 본 동네의 친구가 들어 있어요" : "아직 못 만난 친구가 들어 있어요")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("열어보기") {
+                            if let species = drift.open(bottle, friends: friends, now: now) {
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                gift = .character(species)
+                            }
+                        }
+                        .font(.caption.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                    }
+                    .padding(14)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                }
+                ForEach(coming) { bottle in
+                    HStack(spacing: 14) {
+                        BottleGlyph().frame(width: 26, height: 40).opacity(0.5)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(bottle.origin ?? "어딘가")에서 오는 중").font(.subheadline)
+                            Text("\(bottle.arrivesAt.formatted(date: .omitted, time: .shortened))쯤 도착해요 · 처음 사진을 찍은 동네의 친구")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+                }
             }
         }
     }

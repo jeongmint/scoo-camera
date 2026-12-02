@@ -81,6 +81,7 @@ struct CollectionScreen: View {
             case .sea: return "바다에서 온 친구"
             case .event: return "이벤트 친구"
             case .explored: return mine.origin.map { "\($0)에서 만남" } ?? "탐험에서 만남"
+            case .drift: return "떠밀려 온 유리병"
             }
         }
         if owned { return "유리병으로 떠난 친구" }

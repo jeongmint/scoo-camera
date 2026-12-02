@@ -27,6 +27,7 @@ struct CameraScreen: View {
     @ObservedObject private var babies = BreedStore.shared
     /// Glass bottles, for the button at the top: how many have come in (or come back) and can be opened.
     @StateObject private var bottleStore = BottleStore.preferred()
+    @ObservedObject private var drift = DriftStore.shared
     @State private var bottleClock = Date()
     /// Whether the floating friend is also drawn into the photo, or only floats on screen.
     @AppStorage("companionInPhoto") private var companionInPhoto = true
@@ -94,8 +95,11 @@ struct CameraScreen: View {
         }
     }
     private var heroGrowth: Growth { GrowthRules.growth(for: heroXP) }
+    /// Bottles that can be opened now (sent ones answered, others' arrived, ones the sea brought), and when more come.
     private var bottleReadiness: (ready: Int, upcoming: [Date]) {
-        BottleReminders.readiness(bottleStore.bottles, now: bottleClock, fast: UserDefaults.standard.bool(forKey: "bottleFastMode"))
+        let sent = BottleReminders.readiness(bottleStore.bottles, now: bottleClock, fast: UserDefaults.standard.bool(forKey: "bottleFastMode"))
+        return (sent.ready + drift.ready(at: bottleClock).count,
+                (sent.upcoming + drift.upcoming(at: bottleClock).map(\.arrivesAt)).sorted())
     }
     /// The floating one's name: the name the user gave, or its own.
     private var heroName: String {
@@ -850,6 +854,15 @@ struct CameraScreen: View {
                 notify(ShotMessage.text(name: heroName, together: true, firstTogether: firstTogether,
                                         mission: missionHit ? mission.title : nil, isFood: result.isFood,
                                         gain: gain, oldLevel: oldLevel, growth: heroGrowth))
+                // Now and then the sea brings a bottle with a friend not met yet (the first after a few photos).
+                if drift.photoTaken(friends: friends) != nil {
+                    bottleClock = Date()
+                    Task {
+                        try? await Task.sleep(for: .seconds(3.5))
+                        notify(friends.friends.count <= 2 ? "유리병 하나가 떠밀려 왔어요! 위쪽 유리병을 눌러 열어 봐요."
+                                                         : "유리병 하나가 떠밀려 왔어요!")
+                    }
+                }
             }
             if autoSave {
                 do { try await PhotoLibraryWriter.save(result.jpeg, date: takenAt, location: savePlace ? place : nil) }
@@ -864,7 +877,11 @@ struct CameraScreen: View {
     private func explore(_ place: PhotoLocation) async {
         guard let region = await locator.region(at: place), Exploration.record(region) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
-        notify("\(region.title) 첫 방문 도장! 도감에 찍혔어요. (\(Exploration.load().visited.count)/\(Regions.all.count))")
+        if drift.visited(region, home: districtRaw.isEmpty ? nil : districtRaw, friends: friends) != nil {
+            notify("\(region.title) 첫 방문 도장! 내일 이 동네 친구가 유리병을 타고 와요.")
+        } else {
+            notify("\(region.title) 첫 방문 도장! 도감에 찍혔어요. (\(Exploration.load().visited.count)/\(Regions.all.count))")
+        }
     }
 
     private func notify(_ message: String) {
