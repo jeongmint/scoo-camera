@@ -69,7 +69,9 @@ struct CameraScreen: View {
         case album, garden, settings, map, bottles
         var id: String { rawValue }
     }
-    private let look = FilmLook.eternal
+    /// The film look, remembered between launches (tap its name on the camera for the next one).
+    @AppStorage("filmLook") private var lookRaw = FilmLook.eternal.rawValue
+    private var look: FilmLook { FilmLook(rawValue: lookRaw) ?? .eternal }
     private var blocked: Bool { processing || camera.isCapturing || !garden.ready }
     private var canCapture: Bool { !blocked && camera.isRunning && scenePhase == .active && sheet == nil }
     /// The friend this user was randomly handed on first launch, and the friends they can shoot with
@@ -218,7 +220,8 @@ struct CameraScreen: View {
                     let spot = CompanionSpot(center: CGPoint(x: savedMoriX, y: savedMoriY), width: CompanionSpot.defaultWidth)
                     // Imported photos land on the map where they were taken, if they carry GPS.
                     let place = savePlace ? PhotoLocation.fromImageData(data) : nil
-                    await process(data, mode: capturedMode, stamp: stamp, aspect: nil, sticker: together, spot: spot, place: place)
+                    await process(data, mode: capturedMode, stamp: stamp, aspect: nil, sticker: together, spot: spot, place: place,
+                                  takenAt: PhotoMetadata.takenAt(data) ?? Date())
                 } catch { processing = false; calmDown(); notify(error.localizedDescription) }
                 selectedItem = nil
             }
@@ -228,6 +231,7 @@ struct CameraScreen: View {
         .onDisappear { camera.stop(); toastTask?.cancel(); focusTask?.cancel(); expressionTask?.cancel(); talk.stop(); radar.stop() }
         .onChange(of: talk.problem) { _, problem in if let problem { notify(problem); talk.problem = nil } }
         .onChange(of: companionRaw) { _, _ in talk.update(talkPet) }
+        .onChange(of: lookRaw) { _, _ in camera.setLook(look) }
         .animation(.easeInOut(duration: 0.35), value: talk.isOn)
         .onChange(of: assignedRaw) { _, _ in WidgetBridge.refresh() }
         .onChange(of: companionRaw) { _, _ in WidgetBridge.refresh() }
@@ -273,7 +277,7 @@ struct CameraScreen: View {
             if showGrid && camera.isRunning { CameraGrid().allowsHitTesting(false) }
             if !camera.isRunning {
                 VStack(spacing: 17) {
-                    Text("Eternal").font(.system(size: 38, weight: .regular, design: .serif)).italic()
+                    Text(look.rawValue).font(.system(size: 38, weight: .regular, design: .serif)).italic()
                     Text(camera.permissionDenied ? "카메라를 허용하고\n모리에게 오늘을 보여 주세요." : "오늘의 순간을 기다리는 중.")
                         .font(.system(size: 13)).multilineTextAlignment(.center)
                     Button(camera.permissionDenied ? "설정에서 카메라 허용" : "카메라 켜기") {
@@ -293,8 +297,14 @@ struct CameraScreen: View {
     private func chrome(insets: EdgeInsets) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .center) {
-                Text("Eternal").font(.system(size: 25, weight: .regular, design: .serif)).italic()
-                    .accessibilityLabel("Eternal 필터")
+                Button { switchLook(to: look.next) } label: {
+                    Text(look.rawValue).font(.system(size: 25, weight: .regular, design: .serif)).italic()
+                        .contentTransition(.opacity)
+                }
+                .buttonStyle(.plain)
+                .disabled(blocked)
+                .accessibilityLabel("\(look.rawValue) 필터, \(look.note)")
+                .accessibilityHint("눌러서 다음 필터로 바꿔요")
                 Spacer()
                 Button { toggleTalk() } label: {
                     Image(systemName: talk.isOn ? "waveform.circle.fill" : "bubble.left.and.text.bubble.right")
@@ -351,6 +361,11 @@ struct CameraScreen: View {
                 Spacer()
                 Menu {
                     ForEach(CaptureMode.allCases) { value in Button(value.title) { mode = value } }
+                    Section("필터") {
+                        Picker("필터", selection: Binding(get: { look }, set: { switchLook(to: $0) })) {
+                            ForEach(FilmLook.allCases) { value in Text("\(value.rawValue) · \(value.note)").tag(value) }
+                        }
+                    }
                     Section("떠 있는 친구") {
                         Picker("떠 있는 친구", selection: $companionRaw) {
                             Text("기본 모리").tag("")
@@ -689,6 +704,14 @@ struct CameraScreen: View {
         }
     }
 
+    /// Changes the film look; the preview follows (`onChange(of: lookRaw)`) and the next photos use it.
+    private func switchLook(to next: FilmLook) {
+        guard next != look else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        lookRaw = next.rawValue
+        notify("\(next.rawValue) · \(next.note)")
+    }
+
     /// A short white flash over the preview, like a shutter.
     private func flashShutter() {
         withAnimation(.easeOut(duration: 0.08)) { shutterFlash = true }
@@ -733,14 +756,15 @@ struct CameraScreen: View {
     }
 
     private func process(_ data: Data, mode: CaptureMode, stamp: Bool, aspect: CGFloat?, sticker: UIImage?, spot: CompanionSpot,
-                         place: PhotoLocation?) async {
+                         place: PhotoLocation?, takenAt: Date = Date()) async {
         defer { processing = false }
         do {
             // The floating friend grows (even when it is not drawn into the photo).
             let floating = self.floater
             let oldLevel = heroGrowth.level
             let oldXP = heroXP
-            let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, aspectRatio: aspect, sticker: sticker, spot: spot)
+            let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, aspectRatio: aspect, sticker: sticker, spot: spot,
+                                                    takenAt: takenAt)
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
             let gain = try await garden.add(result, filter: look, mode: mode, location: place, extra: missionHit ? DailyMission.bonus : 0,
@@ -761,7 +785,7 @@ struct CameraScreen: View {
                                     mission: missionHit ? mission.title : nil, isFood: result.isFood,
                                     gain: gain, oldLevel: oldLevel, growth: heroGrowth))
             if autoSave {
-                do { try await PhotoLibraryWriter.save(result.jpeg) }
+                do { try await PhotoLibraryWriter.save(result.jpeg, date: takenAt, location: savePlace ? place : nil) }
                 catch { notify("앱에는 저장했어요. \(error.localizedDescription)") }
             }
             if let place { await explore(place) }

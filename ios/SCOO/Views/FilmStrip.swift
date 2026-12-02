@@ -33,7 +33,7 @@ struct FilmStrip: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, 4)
-            Text("SCOO · Eternal").font(.system(size: 14, design: .serif)).italic().foregroundStyle(Palette.sage)
+            Text("SCOO · CCD").font(.system(size: 14, design: .serif)).italic().foregroundStyle(Palette.sage)
         }
         .padding(28)
         .frame(width: 576)

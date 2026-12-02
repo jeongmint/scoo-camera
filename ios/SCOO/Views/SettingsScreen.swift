@@ -60,7 +60,7 @@ struct SettingsScreen: View {
                         row("운영자 모드", icon: "testtube.2", color: Glass.stone.opacity(0.6)) { testTools }
                     }.listRowBackground(Glass.row)
                 }
-                Section { HStack { Text("SCOO").font(.headline); Spacer(); Text("0.2 · Eternal").font(.caption2).foregroundStyle(.secondary) } }.listRowBackground(Color.clear)
+                Section { HStack { Text("SCOO").font(.headline); Spacer(); Text("0.3 · CCD").font(.caption2).foregroundStyle(.secondary) } }.listRowBackground(Color.clear)
             }.glassSheet()
                 .navigationTitle("작은 설정").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("완료") { dismiss() } } }
@@ -142,8 +142,12 @@ struct SettingsScreen: View {
                     Text("유리병·편지 알림은 이 iPhone이 스스로 맞춰 두는 알림이라 서버를 거치지 않아요.")
                     Text("유리병은 모르는 사람끼리 이름 없이 오가요. 입양한 아기가 처음 가족에게 편지를 쓸 때, 내가 찍은 사진의 주제 단어(하늘·고양이·꽃 같은 정해진 단어)만 들어가요.")
                 }.listRowBackground(Glass.row).font(.footnote)
-                Section("Eternal") {
-                    Text("차가운 회색 그림자와 따뜻한 빛, 짙은 검정과 작은 디지털 입자. 필터는 Eternal 하나만 사용해요.").font(.footnote)
+                Section("필터") {
+                    Text("옛날 콤팩트 디카(CCD) 느낌의 필터 다섯 가지예요. 카메라 왼쪽 위 이름을 누르거나 촬영 모드 메뉴에서 바꿔요.").font(.footnote)
+                    ForEach(FilmLook.allCases) { look in
+                        HStack { Text(look.rawValue).italic(); Spacer(); Text(look.note).foregroundStyle(.secondary) }.font(.footnote)
+                    }
+                    Text("사진에는 찍은 날짜가 함께 저장돼요. 사진 앱에도 그날 날짜(장소를 켰다면 장소도)로 들어가요.").font(.footnote)
                 }.listRowBackground(Glass.row)
                 Section("작은 친구") {
                     Text("카메라 위의 모리를 짧게 누르면 촬영해요. 0.35초 동안 꾹 누른 뒤 끌면 위치를 옮길 수 있어요. 화면 왼쪽 위 이름을 누르면 성장 기록이 열려요.")

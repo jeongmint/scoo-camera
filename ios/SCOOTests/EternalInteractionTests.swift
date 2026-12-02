@@ -2,9 +2,53 @@ import XCTest
 @testable import SCOO
 
 final class EternalInteractionTests: XCTestCase {
-    func testOnlyEternalIsOffered() {
-        XCTAssertEqual(FilmLook.allCases, [.eternal])
+    func testLooksAreOfferedInOrderAndCycle() {
+        XCTAssertEqual(FilmLook.allCases, [.eternal, .vibey, .airy, .velvet, .mellow])
         XCTAssertEqual(FilmLook.eternal.rawValue, "Eternal")
+        XCTAssertEqual(FilmLook.eternal.next, .vibey)
+        XCTAssertEqual(FilmLook.mellow.next, .eternal)
+        for look in FilmLook.allCases { XCTAssertFalse(look.note.isEmpty) }
+    }
+
+    func testCCDRecipesKeepToneOrderAndTheirCasts() {
+        for recipe in [CCDPalette.vibey, CCDPalette.airy, CCDPalette.velvet, CCDPalette.mellow] {
+            XCTAssertEqual(recipe.curve.count, CCDPalette.curveX.count)
+            var previous = -1.0
+            for i in 0...200 {
+                let gray = Double(i) / 200
+                let value = CCDPalette.map(.init(r: gray, g: gray, b: gray), recipe)
+                let luma = value.r * 0.2126 + value.g * 0.7152 + value.b * 0.0722
+                XCTAssertGreaterThanOrEqual(luma, previous - 0.002)
+                previous = luma
+            }
+        }
+        let shadow = CCDPalette.RGB(r: 0.15, g: 0.15, b: 0.15)
+        // Vibey and Velvet: warm shadows. Airy: a faint green cast. Mellow: cool shadows under warm light.
+        let vibey = CCDPalette.map(shadow, CCDPalette.vibey)
+        XCTAssertGreaterThan(vibey.r, vibey.b)
+        let velvet = CCDPalette.map(shadow, CCDPalette.velvet)
+        XCTAssertGreaterThan(velvet.r, velvet.b)
+        let mellowShadow = CCDPalette.map(shadow, CCDPalette.mellow)
+        XCTAssertGreaterThan(mellowShadow.b, mellowShadow.r)
+        let mellowLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.mellow)
+        XCTAssertGreaterThan(mellowLight.r, mellowLight.b)
+        let airy = CCDPalette.map(.init(r: 0.5, g: 0.5, b: 0.5), CCDPalette.airy)
+        XCTAssertGreaterThan(airy.g, airy.r)
+        // Velvet is the most colorful, Mellow the softest.
+        let red = CCDPalette.RGB(r: 0.7, g: 0.3, b: 0.25)
+        let chroma = { (c: CCDPalette.RGB) in max(c.r, c.g, c.b) - min(c.r, c.g, c.b) }
+        XCTAssertGreaterThan(chroma(CCDPalette.map(red, CCDPalette.velvet)), chroma(CCDPalette.map(red, CCDPalette.airy)))
+        XCTAssertLessThan(chroma(CCDPalette.map(red, CCDPalette.mellow)), chroma(CCDPalette.map(red, CCDPalette.airy)))
+        let black = CCDPalette.map(.init(r: 0, g: 0, b: 0), CCDPalette.mellow)
+        XCTAssertGreaterThan(black.g, 0.02)
+        XCTAssertEqual(CCDPalette.velvetCube.count, EternalPalette.dimension * EternalPalette.dimension * EternalPalette.dimension * 4 * MemoryLayout<Float>.size)
+    }
+
+    func testDateStampReadsLikeAnOldCamera() {
+        var parts = DateComponents()
+        parts.year = 2026; parts.month = 8; parts.day = 2; parts.hour = 12
+        let date = Calendar.current.date(from: parts)!
+        XCTAssertEqual(DateStamp.text(date), "2026 . 08 . 02")
     }
 
     func testNeutralShadowsAreCoolAndBlackStaysBlack() {
