@@ -24,7 +24,7 @@ struct FilmStrip: View {
                     if let friendAsset {
                         Image(friendAsset).resizable().scaledToFit()
                     } else {
-                        MarimoView(size: 96, floats: false)
+                        Image("Daisy").resizable().scaledToFit().padding(10)
                     }
                 }
                 .frame(width: 96, height: 96)
