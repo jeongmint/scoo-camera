@@ -44,6 +44,8 @@ struct CameraScreen: View {
     @State private var pipeline = PhotoPipeline()
     /// A friend met on the first photo in a new district (동네 탐험).
     @State private var newFriend: NewFriend?
+    /// Set when the first friend arrives, until the first photo with it is taken (첫 친구와 첫 사진).
+    @AppStorage("firstShotPending") private var firstShotPending = false
     @State private var expression: MoriExpression = .normal
     @State private var expressionTask: Task<Void, Never>?
     @State private var lastReaction: MoriExpression?
@@ -300,7 +302,8 @@ struct CameraScreen: View {
             }.padding(.horizontal, 22)
             Spacer(minLength: 0)
             if !moveHintSeen {
-                Text("모리를 눌러 찰칵 · 아래로 쓸면 동영상 · 꾹 눌러 이동 · 말풍선을 누르면 대화")
+                Text(firstShotPending ? "\(LetterWords.withObjectParticle(heroName)) 눌러 같이 첫 사진을 찍어요"
+                                      : "모리를 눌러 찰칵 · 아래로 쓸면 동영상 · 꾹 눌러 이동 · 말풍선을 누르면 대화")
                     .font(.system(size: 10, weight: .medium)).padding(.bottom, 17)
                     .allowsHitTesting(false)
             }
@@ -523,13 +526,18 @@ struct CameraScreen: View {
         case .failure(let failure):
             let friend = Regions.randomStarter(using: &generator)
             start(with: friend, region: nil)
-            notify("첫 친구 도착! \(friend.name) · \(failure.reason) 이번엔 랜덤으로 왔어요.")
+            newFriend = NewFriend(species: friend, region: nil, kind: .starter,
+                                  note: "\(failure.reason) 이번엔 아무 동네에서나 한 친구가 왔어요.")
         }
     }
 
     private func start(with friend: Species, region: Region?) {
         districtRaw = region?.id ?? ""
         assignedRaw = friend.id
+        // The new friend sits on the shutter right away, so the very first photo is taken together.
+        companionRaw = friend.id
+        companionInPhoto = true
+        firstShotPending = true
         friends.setStarter(friend, origin: region?.title)
         for event in Species.openEvents() where !friends.owns(event) {
             if let species = Species.find(event) { friends.add(species, how: .event, origin: nil) }
@@ -669,7 +677,11 @@ struct CameraScreen: View {
             withAnimation(.easeOut(duration: 0.12)) { shutterFlash = true }
             Task { try? await Task.sleep(for: .milliseconds(160)); withAnimation { shutterFlash = false } }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            if missionHit {
+            if firstShotPending, let floating {
+                firstShotPending = false
+                let growth = heroGrowth
+                notify("첫 사진 찰칵! \(LetterWords.withSubject(floating.name)) +\(gain) EXP 받았어요 · LV.\(growth.level) \(growth.progress)/100")
+            } else if missionHit {
                 notify("오늘의 미션 성공! \(mission.title) 찰칵 · +\(gain) EXP (미션 +\(DailyMission.bonus))")
             } else {
             notify(stageUp
@@ -741,6 +753,8 @@ struct NewFriend: Identifiable {
     let species: Species
     let region: Region?
     var kind: Kind = .starter
+    /// Why the friend came at random (no location), shown under the name.
+    var note: String? = nil
     var id: String { species.id }
 }
 
@@ -771,11 +785,12 @@ private struct NewFriendSheet: View {
                 }
                 Text("\(region.title)의 다섯 친구 중 하나가 왔어요").font(.caption).foregroundStyle(.secondary)
             }
+            if let note = meeting.note { Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             Text(meeting.kind == .starter
-                 ? "더 많은 친구는 유리병 입양으로 만나요. 하루 한 번 친구를 띄우면 다음 날 누군가의 친구나 바다의 새 친구가 와요."
+                 ? "\(LetterWords.withSubject(meeting.species.name)) 카메라 위에 떠 있어요. 눌러서 같이 첫 사진을 찍으면 \(LetterWords.withSubject(meeting.species.name)) 자라요."
                  : "친구 도감에 들어갔고, 이제 교배할 때 부모로 고를 수 있어요.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("반가워!") { dismiss() }
+            Button(meeting.kind == .starter ? "같이 첫 사진 찍기" : "반가워!") { dismiss() }
                 .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)
                 .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
         }
