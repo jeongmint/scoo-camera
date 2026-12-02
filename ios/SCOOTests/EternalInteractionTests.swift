@@ -23,11 +23,15 @@ final class EternalInteractionTests: XCTestCase {
             }
         }
         let shadow = CCDPalette.RGB(r: 0.15, g: 0.15, b: 0.15)
-        // Vibey and Toasty: warm shadows. Airy: a faint green cast. Mellow: cool shadows under warm light.
+        // Vibey: warm shadows. Toasty: clean, slightly cool grays. Airy: a faint green cast. Mellow: cool shadows under warm light.
         let vibey = CCDPalette.map(shadow, CCDPalette.vibey)
         XCTAssertGreaterThan(vibey.r, vibey.b)
         let toasty = CCDPalette.map(shadow, CCDPalette.toasty)
-        XCTAssertGreaterThan(toasty.r, toasty.b)
+        XCTAssertGreaterThan(toasty.b, toasty.r)
+        // Toasty: the strongest sky blue.
+        let sky = CCDPalette.RGB(r: 0.45, g: 0.62, b: 0.85)
+        let toastySky = CCDPalette.map(sky, CCDPalette.toasty), airySky = CCDPalette.map(sky, CCDPalette.airy)
+        XCTAssertGreaterThan(toastySky.b - toastySky.r, airySky.b - airySky.r)
         let mellowShadow = CCDPalette.map(shadow, CCDPalette.mellow)
         XCTAssertGreaterThan(mellowShadow.b, mellowShadow.r)
         let mellowLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.mellow)

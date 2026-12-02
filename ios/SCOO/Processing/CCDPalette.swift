@@ -17,6 +17,8 @@ enum CCDPalette {
         var red: Double = 0
         /// Turns greens toward teal (positive) or toward yellow (negative), 0 = none.
         var teal: Double = 0
+        /// Extra push on blues and cyans (sky, glass, signs), 0 = none.
+        var sky: Double = 0
     }
 
     static let curveX = [0.0, 0.025, 0.09, 0.22, 0.50, 0.78, 0.93, 1.0]
@@ -33,13 +35,13 @@ enum CCDPalette {
     static let airy = Recipe(curve: [0.03, 0.045, 0.11, 0.25, 0.56, 0.84, 0.95, 0.99], saturation: 0.98,
                              shadow: (0, 0.009, -0.004), light: (-0.01, 0.006, 0.004), overall: (-0.003, 0.006, -0.002),
                              teal: 0.05)
-    /// Toasty: a painterly compact CCD in vivid mode. Deep blacks and bright, nearly clipped whites, rich reds and wood
-    /// browns (red chroma 0.65 in the reference photos), warm shadows and a faint green in the light (measured on
-    /// neutrals: shadows r +0.010, b -0.009; light g +0.007). The painted texture comes from `FilmLook` (smoothing, then
-    /// sharpening), not from the colors.
-    static let toasty = Recipe(curve: [0, 0.012, 0.06, 0.19, 0.5, 0.83, 0.97, 1.0], saturation: 1.22,
-                                shadow: (0.012, -0.001, -0.01), light: (-0.004, 0.006, -0.002), overall: (0.003, 0.002, -0.006),
-                                red: 0.06)
+    /// Toasty: a clear, fresh compact CCD in vivid mode. Deep blacks, bright clean whites, strong sky blues and
+    /// cyans, reds that still stand out, and clean slightly cool grays (no yellow cast). The painted texture comes
+    /// from `FilmLook` (smoothing, then sharpening), not from the colors. The first version followed the measured warm
+    /// shadows of the reference photos and read as too yellow.
+    static let toasty = Recipe(curve: [0, 0.012, 0.065, 0.2, 0.52, 0.84, 0.97, 1.0], saturation: 1.15,
+                                shadow: (-0.004, 0.002, 0.008), light: (-0.008, 0.002, 0.008), overall: (-0.004, 0.002, 0.006),
+                                red: 0.04, sky: 0.08)
     /// Mellow: a soft, low-contrast compact CCD. Lifted blacks and gentle whites, quiet colors, warm mids and light
     /// over cool shadows, and greens that lean yellow (measured: neutral mids r +0.019, b -0.014; blue/red in greens
     /// 0.74 against 1.07 for Airy).
@@ -80,6 +82,12 @@ enum CCDPalette {
             let greenness = EternalPalette.smoothstep(0.03, 0.2, input.g - max(input.r, input.b))
             b += greenness * recipe.teal
             r -= greenness * recipe.teal * 0.5
+        }
+        if recipe.sky > 0 {
+            let blueness = EternalPalette.smoothstep(0.03, 0.25, input.b - input.r)
+            b += blueness * recipe.sky
+            g += blueness * recipe.sky * 0.15
+            r -= blueness * recipe.sky * 0.6
         }
         r += recipe.shadow.0 * shadow + recipe.light.0 * light + recipe.overall.0
         g += recipe.shadow.1 * shadow + recipe.light.1 * light + recipe.overall.1
