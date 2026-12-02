@@ -54,11 +54,14 @@ enum Floater: Equatable {
         return .friend(species)
     }
 
-    /// Who floats now: the picked friend or baby, or else the first friend (`FriendStore.fallbackFloater`).
+    /// Who floats now: the picked friend or baby; if that one left (in a bottle), the first friend, else the oldest
+    /// friend, else a baby. Bottles never take the last one, so someone is always there once the first friend came.
     @MainActor
     static func current(_ raw: String, babies: [Breed]) -> Floater? {
         let store = FriendStore.shared
-        return resolve(raw, owns: { store.owns($0) }, babies: babies) ?? store.fallbackFloater.map(Floater.friend)
+        return resolve(raw, owns: { store.owns($0) }, babies: babies)
+            ?? store.fallbackFloater.map(Floater.friend)
+            ?? babies.first.map(Floater.baby)
     }
 
     var tag: String {
