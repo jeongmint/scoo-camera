@@ -157,6 +157,7 @@ struct FriendBoxScreen: View {
 /// One friend up close: level, EXP to the next level and to the next stage, where it came from.
 private struct FriendDetailSheet: View {
     let friendID: UUID
+    @EnvironmentObject private var garden: GardenStore
     @ObservedObject private var friends = FriendStore.shared
     @AppStorage("companion") private var companionRaw = ""
     @Environment(\.dismiss) private var dismiss
@@ -193,6 +194,7 @@ private struct FriendDetailSheet: View {
                     }
                     .padding(14)
                     .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                    togetherPhotos(friend)
                     Button {
                         companionRaw = floating ? "" : friend.species
                         dismiss()
@@ -207,6 +209,25 @@ private struct FriendDetailSheet: View {
             }
             .background(Palette.cream)
             .foregroundStyle(Palette.ink)
+        }
+    }
+
+    /// The latest photos taken while this friend floated: growth you can see, not only a number.
+    @ViewBuilder
+    private func togetherPhotos(_ friend: OwnedFriend) -> some View {
+        let photos = garden.snapshot.photos.filter { $0.friend == friend.species }.prefix(9)
+        if !photos.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("함께 찍은 사진").font(.subheadline.weight(.semibold))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+                    ForEach(Array(photos)) { photo in
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .overlay { PhotoThumbnail(url: garden.fileURL(for: photo)) }
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

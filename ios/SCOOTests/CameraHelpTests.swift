@@ -31,4 +31,15 @@ final class CameraHelpTests: XCTestCase {
                                         gain: 20, oldLevel: 2, growth: GrowthRules.growth(for: 205)),
                        "모리, LV.3! 또 자랐어 🌱", "기본 모리는 성장 단계가 없어요")
     }
+
+    func testNextChangeToLookForwardTo() {
+        XCTAssertEqual(GrowthNote.next(xp: 176, hasStages: true), "성장기까지 24 EXP")
+        XCTAssertEqual(GrowthNote.next(xp: 250, hasStages: true), "만개까지 150 EXP")
+        XCTAssertEqual(GrowthNote.next(xp: 450, hasStages: true), "다음 레벨까지 50 EXP", "만개 뒤엔 다음 레벨")
+        XCTAssertEqual(GrowthNote.next(xp: 176, hasStages: false), "다음 레벨까지 24 EXP", "기본 모리는 단계가 없어요")
+        XCTAssertEqual(GrowthNote.milestone(together: 1), "함께 찍은 첫 사진!")
+        XCTAssertEqual(GrowthNote.milestone(together: 3), "함께 찍은 사진 3장!")
+        XCTAssertNil(GrowthNote.milestone(together: 4))
+        XCTAssertNil(GrowthNote.milestone(together: nil))
+    }
 }
