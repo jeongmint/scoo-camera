@@ -47,8 +47,7 @@ struct InboxScreen: View {
             }
             .refreshable { await reload() }
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle("편지함")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -130,7 +129,7 @@ struct InboxScreen: View {
                             }
                         }
                         .padding(12)
-                        .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                 }
@@ -172,7 +171,7 @@ struct InboxScreen: View {
             .sheet(isPresented: $nearby, onDismiss: { Task { await social.refresh() } }) { NearbyAddScreen(social: social) }
         }
         .padding(16)
-        .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
     }
 
     // MARK: News from adopted babies
@@ -194,7 +193,7 @@ struct InboxScreen: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         }
     }
 
@@ -208,7 +207,7 @@ struct InboxScreen: View {
         } else {
             ForEach(ready) { bottle in
                 HStack(spacing: 12) {
-                    Image(systemName: "gift").font(.title3).foregroundStyle(Palette.moss)
+                    Image(systemName: "gift").font(.title3).foregroundStyle(Palette.sage)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(bottle.origin)에서 온 유리병").font(.subheadline.weight(.medium))
                         Text("유리병 입양에서 열어 볼 수 있어요").font(.caption).foregroundStyle(.secondary)
@@ -216,7 +215,7 @@ struct InboxScreen: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
             }
         }
         NavigationLink { BottleScreen() } label: {
@@ -245,7 +244,7 @@ private struct FriendFace: View {
                 Image("Companion-mori").resizable().scaledToFit()
             }
             if hasLetter {
-                Image(systemName: "envelope.fill").font(.system(size: 13)).foregroundStyle(Palette.moss)
+                Image(systemName: "envelope.fill").font(.system(size: 13)).foregroundStyle(Palette.sage)
                     .padding(3).background(.white, in: Circle())
             }
         }
@@ -291,8 +290,7 @@ struct ChatScreen: View {
             }
             composer
         }
-        .background(Palette.cream)
-        .foregroundStyle(Palette.ink)
+        .glassSheet()
         .navigationTitle(friend.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -376,7 +374,7 @@ struct ChatScreen: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.ultraThinMaterial)
-        .tint(Palette.moss)
+        .tint(Palette.sage)
     }
 
     private func load() async {
@@ -431,7 +429,7 @@ private struct Bubble: View {
                 if let text = letter.body {
                     Text(text).font(.subheadline)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(letter.mine ? Palette.sage.opacity(0.35) : .white, in: RoundedRectangle(cornerRadius: 16))
+                        .background(letter.mine ? Palette.sage.opacity(0.35) : .white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                 }
                 Text(letter.created_at.formatted(date: .omitted, time: .shortened)).font(.system(size: 9)).foregroundStyle(.secondary)
             }
@@ -458,7 +456,7 @@ private struct LetterPhotoView: View {
             }
         }
         .frame(width: 200, height: 200)
-        .background(.white.opacity(0.6))
+        .background(.white.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .task(id: path) {
             if let data = await social.photo(path), let loaded = UIImage(data: data) { image = loaded } else { failed = true }
@@ -487,7 +485,7 @@ struct BlockedScreen: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Palette.cream)
+        .glassSheet()
         .navigationTitle("차단한 사람").navigationBarTitleDisplayMode(.inline)
         .task { await social.loadBlocked() }
     }
