@@ -3,7 +3,7 @@ import XCTest
 
 final class EternalInteractionTests: XCTestCase {
     func testLooksAreOfferedInOrderAndCycle() {
-        XCTAssertEqual(FilmLook.allCases, [.eternal, .vibey, .airy, .velvet, .mellow])
+        XCTAssertEqual(FilmLook.allCases, [.eternal, .vibey, .airy, .toasty, .mellow])
         XCTAssertEqual(FilmLook.eternal.rawValue, "Eternal")
         XCTAssertEqual(FilmLook.eternal.next, .vibey)
         XCTAssertEqual(FilmLook.mellow.next, .eternal)
@@ -11,7 +11,7 @@ final class EternalInteractionTests: XCTestCase {
     }
 
     func testCCDRecipesKeepToneOrderAndTheirCasts() {
-        for recipe in [CCDPalette.vibey, CCDPalette.airy, CCDPalette.velvet, CCDPalette.mellow] {
+        for recipe in [CCDPalette.vibey, CCDPalette.airy, CCDPalette.toasty, CCDPalette.mellow] {
             XCTAssertEqual(recipe.curve.count, CCDPalette.curveX.count)
             var previous = -1.0
             for i in 0...200 {
@@ -23,25 +23,25 @@ final class EternalInteractionTests: XCTestCase {
             }
         }
         let shadow = CCDPalette.RGB(r: 0.15, g: 0.15, b: 0.15)
-        // Vibey and Velvet: warm shadows. Airy: a faint green cast. Mellow: cool shadows under warm light.
+        // Vibey and Toasty: warm shadows. Airy: a faint green cast. Mellow: cool shadows under warm light.
         let vibey = CCDPalette.map(shadow, CCDPalette.vibey)
         XCTAssertGreaterThan(vibey.r, vibey.b)
-        let velvet = CCDPalette.map(shadow, CCDPalette.velvet)
-        XCTAssertGreaterThan(velvet.r, velvet.b)
+        let toasty = CCDPalette.map(shadow, CCDPalette.toasty)
+        XCTAssertGreaterThan(toasty.r, toasty.b)
         let mellowShadow = CCDPalette.map(shadow, CCDPalette.mellow)
         XCTAssertGreaterThan(mellowShadow.b, mellowShadow.r)
         let mellowLight = CCDPalette.map(.init(r: 0.8, g: 0.8, b: 0.8), CCDPalette.mellow)
         XCTAssertGreaterThan(mellowLight.r, mellowLight.b)
         let airy = CCDPalette.map(.init(r: 0.5, g: 0.5, b: 0.5), CCDPalette.airy)
         XCTAssertGreaterThan(airy.g, airy.r)
-        // Velvet is the most colorful, Mellow the softest.
+        // Toasty is the most colorful, Mellow the softest.
         let red = CCDPalette.RGB(r: 0.7, g: 0.3, b: 0.25)
         let chroma = { (c: CCDPalette.RGB) in max(c.r, c.g, c.b) - min(c.r, c.g, c.b) }
-        XCTAssertGreaterThan(chroma(CCDPalette.map(red, CCDPalette.velvet)), chroma(CCDPalette.map(red, CCDPalette.airy)))
+        XCTAssertGreaterThan(chroma(CCDPalette.map(red, CCDPalette.toasty)), chroma(CCDPalette.map(red, CCDPalette.airy)))
         XCTAssertLessThan(chroma(CCDPalette.map(red, CCDPalette.mellow)), chroma(CCDPalette.map(red, CCDPalette.airy)))
         let black = CCDPalette.map(.init(r: 0, g: 0, b: 0), CCDPalette.mellow)
         XCTAssertGreaterThan(black.g, 0.02)
-        XCTAssertEqual(CCDPalette.velvetCube.count, EternalPalette.dimension * EternalPalette.dimension * EternalPalette.dimension * 4 * MemoryLayout<Float>.size)
+        XCTAssertEqual(CCDPalette.toastyCube.count, EternalPalette.dimension * EternalPalette.dimension * EternalPalette.dimension * 4 * MemoryLayout<Float>.size)
     }
 
     func testDateStampReadsLikeAnOldCamera() {

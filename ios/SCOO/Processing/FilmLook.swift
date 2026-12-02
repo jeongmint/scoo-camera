@@ -8,7 +8,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
     case eternal = "Eternal"
     case vibey = "Vibey"
     case airy = "Airy"
-    case velvet = "Velvet"
+    case toasty = "Toasty"
     case mellow = "Mellow"
     var id: String { rawValue }
 
@@ -18,7 +18,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .eternal: return "차가운 그림자와 따뜻한 빛"
         case .vibey: return "옛날 콤팩트 디카의 밤거리"
         case .airy: return "맑고 산뜻한 낮의 디카"
-        case .velvet: return "그림처럼 진한 색"
+        case .toasty: return "따뜻하고 진한, 그림 같은 색"
         case .mellow: return "포근하고 부드러운 빛"
         }
     }
@@ -34,18 +34,18 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         case .eternal: return EternalPalette.cubeData
         case .vibey: return CCDPalette.vibeyCube
         case .airy: return CCDPalette.airyCube
-        case .velvet: return CCDPalette.velvetCube
+        case .toasty: return CCDPalette.toastyCube
         case .mellow: return CCDPalette.mellowCube
         }
     }
 
-    /// Bloom strength; Airy and Mellow glow a little more, Vibey and Velvet less.
+    /// Bloom strength; Airy and Mellow glow a little more, Vibey and Toasty less.
     private var glow: Double {
         switch self {
         case .eternal: return 0.045
         case .vibey: return 0.035
         case .airy: return 0.07
-        case .velvet: return 0.03
+        case .toasty: return 0.03
         case .mellow: return 0.065
         }
     }
@@ -55,14 +55,14 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .eternal: return 1
         case .vibey: return 1.4
-        case .airy, .velvet: return 0.7
+        case .airy, .toasty: return 0.7
         case .mellow: return 0.85
         }
     }
 
-    /// Velvet's painted texture: the old camera smoothed fine detail away and then sharpened edges hard, so flat areas
+    /// Toasty's painted texture: the old camera smoothed fine detail away and then sharpened edges hard, so flat areas
     /// look brushed and outlines look drawn.
-    private var painterly: Bool { self == .velvet }
+    private var painterly: Bool { self == .toasty }
 
     func apply(to input: CIImage, finishing: Bool) -> CIImage {
         // Use a defined sRGB LUT space so neutral reference grays don't shift with the device profile.
