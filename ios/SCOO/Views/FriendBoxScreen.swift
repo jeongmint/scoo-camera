@@ -63,7 +63,7 @@ struct FriendBoxScreen: View {
     }
 
     private func cell(_ friend: OwnedFriend) -> some View {
-        let floating = companionRaw == friend.species && friends.friend(for: friend.species)?.id == friend.id
+        let floating = Floater.current(companionRaw, babies: breeds.breeds)?.friend?.id == friend.id
         return VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 if let species = friend.character {
@@ -138,7 +138,7 @@ private struct FriendDetailSheet: View {
     var body: some View {
         if let friend, let species = friend.character {
             let growth = friend.growth
-            let floating = companionRaw == friend.species
+            let floating = Floater.current(companionRaw, babies: BreedStore.shared.breeds)?.friend?.id == friend.id
             ScrollView {
                 VStack(spacing: 14) {
                     SpeciesPortrait(species: species).scaleEffect(friend.stage.scale).frame(height: 150)
@@ -170,7 +170,7 @@ private struct FriendDetailSheet: View {
                     .background(Glass.row, in: RoundedRectangle(cornerRadius: 16))
                     togetherPhotos(friend)
                     Button {
-                        companionRaw = friend.species
+                        companionRaw = Floater.tag(friend)
                         dismiss()
                     } label: {
                         Text(floating ? "지금 카메라에 떠 있어요" : "카메라에 띄우기")
@@ -189,7 +189,7 @@ private struct FriendDetailSheet: View {
     /// The latest photos taken while this friend floated: growth you can see, not only a number.
     @ViewBuilder
     private func togetherPhotos(_ friend: OwnedFriend) -> some View {
-        let photos = garden.snapshot.photos.filter { $0.friend == friend.species }.prefix(9)
+        let photos = garden.snapshot.photos.filter { $0.taken(with: friend, among: friends.friends) }.prefix(9)
         if !photos.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("함께 찍은 사진").font(.subheadline.weight(.semibold))

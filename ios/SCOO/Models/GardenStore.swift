@@ -104,14 +104,14 @@ final class GardenStore: ObservableObject {
                                             friend: grower?.tag)
         let gain = snapshot.photos.first?.experience ?? 0
         switch grower {
-        case .friend(let species): FriendStore.shared.gain(gain, species: species.id)
+        case .friend(let friend): FriendStore.shared.gain(gain, id: friend.id)
         case .baby(let baby): babies.gain(gain, id: baby.id, moments: moments)
         case nil: break
         }
         // Everyone else who lives together grows a little too (`FriendGrowth.sharePercent`).
         if grower != nil {
             let share = FriendGrowth.share(of: gain)
-            FriendStore.shared.share(share, except: grower?.species?.id)
+            FriendStore.shared.share(share, exceptID: grower?.friend?.id)
             babies.share(share, except: grower?.baby?.id, moments: moments)
         }
         WidgetBridge.publish(snapshot)
@@ -125,11 +125,11 @@ final class GardenStore: ObservableObject {
         guard exp > 0, let grower = Floater.current(raw, babies: BreedStore.shared.breeds) else { return nil }
         let moments = snapshot.moments
         switch grower {
-        case .friend(let species): FriendStore.shared.absorb(exp, species: species.id)
+        case .friend(let friend): FriendStore.shared.absorb(exp, id: friend.id)
         case .baby(let baby): BreedStore.shared.absorb(exp, id: baby.id, moments: moments)
         }
         let share = FriendGrowth.share(of: exp)
-        FriendStore.shared.share(share, except: grower.species?.id)
+        FriendStore.shared.share(share, exceptID: grower.friend?.id)
         BreedStore.shared.share(share, except: grower.baby?.id, moments: moments)
         WidgetBridge.refresh()
         return grower

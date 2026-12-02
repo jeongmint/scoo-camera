@@ -33,8 +33,17 @@ struct PhotoRecord: Identifiable, Codable, Equatable {
     var location: PhotoLocation? = nil
     /// For video moments: the clip next to the poster JPEG in `filename`.
     var videoFilename: String? = nil
-    /// The character floating when it was taken (its EXP went to that friend); nil = 기본 모리.
+    /// Who floated when it was taken (its EXP went to that one): "friend:<id>", "baby:<id>", or an older species id.
     var friend: String? = nil
+
+    /// Whether this photo was taken with `friend` floating. New photos name the friend ("friend:<id>"); older ones
+    /// only the kind, which counts only when no other friend of that kind was here yet (so it can only be this one).
+    func taken(with friend: OwnedFriend, among friends: [OwnedFriend]) -> Bool {
+        guard let tag = self.friend else { return false }
+        if let id = Floater.friendID(tag) { return id == friend.id }
+        guard tag == friend.species, friend.since <= date else { return false }
+        return friends.filter { $0.species == friend.species && $0.since <= date }.count == 1
+    }
 
     var isVideo: Bool { videoFilename != nil }
 }

@@ -86,7 +86,8 @@ final class FriendStore: ObservableObject {
     }
     /// Who floats when nothing (or no one the user still has) is picked: the first friend, else the oldest one.
     /// There is no separate 기본 모리 any more; everyone starts with a friend of their own place.
-    var fallbackFloater: Species? { (starter ?? friends.first)?.character }
+    var fallbackFriend: OwnedFriend? { starter ?? friends.first }
+    var fallbackFloater: Species? { fallbackFriend?.character }
 
     func owns(_ speciesID: String) -> Bool { friends.contains { $0.species == speciesID } }
 
@@ -107,17 +108,23 @@ final class FriendStore: ObservableObject {
         save()
     }
 
-    /// Moves EXP over without counting a photo (기본 모리's EXP joins the first friend once).
-    func absorb(_ exp: Int, species speciesID: String) {
-        guard exp > 0, let index = friends.firstIndex(where: { $0.species == speciesID }) else { return }
+    /// Moves EXP to one friend without counting a photo (걷기·대화·쓰다듬기, 기본 모리's old EXP).
+    func absorb(_ exp: Int, id: UUID) {
+        guard exp > 0, let index = friends.firstIndex(where: { $0.id == id }) else { return }
         friends[index].experience = friends[index].xp + exp
         save()
     }
 
-    /// The others' share of a photo (`FriendGrowth.share`): everyone but the one that floated grows a little.
-    func share(_ exp: Int, except speciesID: String?) {
-        guard exp > 0, friends.contains(where: { $0.species != speciesID }) else { return }
-        for index in friends.indices where friends[index].species != speciesID {
+    /// The same, for the first friend of a kind.
+    func absorb(_ exp: Int, species speciesID: String) {
+        if let id = friends.first(where: { $0.species == speciesID })?.id { absorb(exp, id: id) }
+    }
+
+    /// The others' share of a photo (`FriendGrowth.share`): everyone but the one that floated grows a little,
+    /// including another friend of the same kind.
+    func share(_ exp: Int, exceptID: UUID?) {
+        guard exp > 0, friends.contains(where: { $0.id != exceptID }) else { return }
+        for index in friends.indices where friends[index].id != exceptID {
             friends[index].experience = friends[index].xp + exp
         }
         save()
@@ -125,12 +132,18 @@ final class FriendStore: ObservableObject {
 
     /// A photo taken while this character floated: its EXP goes to that friend alone.
     @discardableResult
-    func gain(_ exp: Int, species speciesID: String) -> OwnedFriend? {
-        guard let index = friends.firstIndex(where: { $0.species == speciesID }) else { return nil }
+    func gain(_ exp: Int, id: UUID) -> OwnedFriend? {
+        guard let index = friends.firstIndex(where: { $0.id == id }) else { return nil }
         friends[index].experience = friends[index].xp + max(0, exp)
         friends[index].photos = (friends[index].photos ?? 0) + 1
         save()
         return friends[index]
+    }
+
+    /// The same, for the first friend of a kind.
+    @discardableResult
+    func gain(_ exp: Int, species speciesID: String) -> OwnedFriend? {
+        friends.first { $0.species == speciesID }.flatMap { gain(exp, id: $0.id) }
     }
 
     /// Replaces the first friend (testing tools re-draw it). Other friends stay.
@@ -201,7 +214,8 @@ final class FriendStore: ObservableObject {
         if let data = try? JSONEncoder().encode(Saved(friends: friends, seen: Array(seen))) { defaults.set(data, forKey: Self.key) }
         // the camera friend (`companion`) must be one the user still has
         // (a floating baby is checked against the babies instead)
-        if let picked = defaults.string(forKey: "companion"), !picked.isEmpty, Floater.babyID(picked) == nil, !owns(picked) {
+        if let picked = defaults.string(forKey: "companion"), !picked.isEmpty, Floater.babyID(picked) == nil,
+           Floater.resolve(picked, friends: friends, babies: []) == nil {
             defaults.set("", forKey: "companion")
         }
         WidgetBridge.refresh()

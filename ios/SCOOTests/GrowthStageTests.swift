@@ -76,11 +76,13 @@ final class GrowthStageTests: XCTestCase {
         let tag = Floater.tag(baby)
         XCTAssertEqual(Floater.babyID(tag), baby.id)
         XCTAssertNil(Floater.babyID("mori"))
-        XCTAssertEqual(Floater.resolve(tag, owns: { _ in false }, babies: [baby]), .baby(baby))
-        XCTAssertNil(Floater.resolve(tag, owns: { _ in true }, babies: []), "떠난 아기는 resolve에서 nil (그다음은 첫 친구가 떠요)")
-        XCTAssertEqual(Floater.resolve("mello", owns: { $0 == "mello" }, babies: []), .friend(Species.find("mello")!))
-        XCTAssertNil(Floater.resolve("luna", owns: { _ in false }, babies: []))
-        XCTAssertEqual(Floater.resolve(tag, owns: { _ in false }, babies: [baby])?.tag, tag)
+        let mello = OwnedFriend(id: UUID(), species: "mello", how: .starter, since: Date())
+        XCTAssertEqual(Floater.resolve(tag, friends: [], babies: [baby]), .baby(baby))
+        XCTAssertNil(Floater.resolve(tag, friends: [mello], babies: []), "떠난 아기는 resolve에서 nil (그다음은 첫 친구가 떠요)")
+        XCTAssertEqual(Floater.resolve("mello", friends: [mello], babies: []), .friend(mello), "예전 종류 기록은 그 종류의 첫 친구")
+        XCTAssertEqual(Floater.resolve(Floater.tag(mello), friends: [mello], babies: []), .friend(mello))
+        XCTAssertNil(Floater.resolve("luna", friends: [mello], babies: []))
+        XCTAssertEqual(Floater.resolve(tag, friends: [], babies: [baby])?.tag, tag)
     }
 
     func testPhotosToBloomCountsDownAndStopsInBloom() {

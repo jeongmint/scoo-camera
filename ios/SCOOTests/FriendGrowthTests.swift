@@ -38,7 +38,7 @@ final class FriendGrowthTests: XCTestCase {
         friends.add(Species.find("mello")!, how: .starter, origin: nil)
         friends.add(Species.find("doto")!, how: .event, origin: nil)
         friends.gain(20, species: "mello")
-        friends.share(FriendGrowth.share(of: 20), except: "mello")
+        friends.share(FriendGrowth.share(of: 20), exceptID: friends.friend(for: "mello")?.id)
         XCTAssertEqual(FriendGrowth.share(of: 20), 5)
         XCTAssertEqual(friends.friend(for: "mello")?.xp, 20, "떠 있던 친구는 제 몫만")
         XCTAssertEqual(friends.friend(for: "doto")?.xp, 5, "같이 사는 친구는 25%")
