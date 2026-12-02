@@ -54,7 +54,44 @@ enum BottleRules {
     /// Bottles a user may send per day (no limit in fast test mode).
     static let dailySends = 1
 
-    static func canSend(_ bottles: [Bottle], now: Date, fast: Bool, calendar: Calendar = .current) -> Bool {
+    /// Days for the daily limit start at midnight in Korea, as on the server.
+    static var korea: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
+        return calendar
+    }
+
+    /// When the next bottle may be sent after today's: midnight in Korea.
+    static func nextSend(after now: Date, calendar: Calendar = korea) -> Date {
+        calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
+    }
+
+    /// "12분 뒤", "5시간 뒤", "2일 뒤", or "지금" once it is due.
+    static func until(_ date: Date, from now: Date) -> String {
+        let seconds = date.timeIntervalSince(now)
+        if seconds <= 0 { return "지금" }
+        if seconds < 3600 { return "\(max(1, Int((seconds / 60).rounded(.up))))분 뒤" }
+        if seconds < 86_400 { return "\(Int((seconds / 3600).rounded(.up)))시간 뒤" }
+        return "\(Int((seconds / 86_400).rounded(.up)))일 뒤"
+    }
+
+    /// One line about a bottle I sent: where it is now and when its news comes.
+    /// `real`: with real people later letters come only when the new family photographs something.
+    static func sentStatus(_ bottle: Bottle, now: Date, fast: Bool, real: Bool, letters: Int) -> String {
+        if bottle.isWaitingAtSea {
+            if bottle.settled == true { return "새 가족을 기다리는 중 · 누군가 유리병을 띄우면 그 사람에게 가요" }
+            let due = bottle.sentAt.addingTimeInterval(travelTime(fast: fast))
+            return due > now ? "짝을 기다리는 중 · \(until(due, from: now)) 답이 와요"
+                             : "답이 왔어요 · 위쪽 '바다에서 온 친구'를 보세요"
+        }
+        if !bottle.hasArrived(at: now) { return "새 가족에게 가는 중 · \(until(bottle.arrivesAt, from: now)) 도착" }
+        guard bottle.wantsNews else { return "새 가족을 만났어요 · 소식은 받지 않기로 했어요" }
+        let first = letterDate(bottle, index: 0, fast: fast)
+        if first > now { return "새 가족을 만났어요 · 첫 소식은 \(until(first, from: now))" }
+        return "새 가족과 지내요 · 소식 \(letters)통" + (real ? " · 새 가족이 하늘·꽃 같은 걸 찍으면 또 와요" : "")
+    }
+
+    static func canSend(_ bottles: [Bottle], now: Date, fast: Bool, calendar: Calendar = korea) -> Bool {
         if fast { return true }
         let today = bottles.filter { $0.direction == .outgoing && calendar.isDate($0.sentAt, inSameDayAs: now) }
         return today.count < dailySends

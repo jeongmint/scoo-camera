@@ -179,9 +179,9 @@ struct BottleScreen: View {
                 }
                 .disabled(picked == nil || !allowed || !canPart || bottles.busy)
                 Text(!canPart ? "마지막 한 마리는 보낼 수 없어요. 친구가 둘 이상일 때 띄울 수 있어요."
-                     : allowed ? "띄운 아이는 내 목록에서 떠나요. 되돌릴 수 없어요. 내일 답이 와요."
-                     : "오늘은 이미 유리병을 띄웠어요. 내일 또 띄울 수 있어요.")
-                    .font(.caption).foregroundStyle(.secondary)
+                     : allowed ? "띄운 아이는 내 목록에서 떠나요. 되돌릴 수 없어요. 내일 이맘때 답이 오고, 보낸 아이는 아래 '내가 보낸 아이들'에서 볼 수 있어요."
+                     : "오늘은 이미 유리병을 띄웠어요. 자정이 지나면(\(BottleRules.until(BottleRules.nextSend(after: now), from: now))) 또 띄울 수 있어요.")
+                    .font(.caption).foregroundStyle(allowed || !canPart ? Color.secondary : Palette.moss)
             }
         }
     }
@@ -225,29 +225,34 @@ struct BottleScreen: View {
 
     // MARK: Traveling
 
+    /// Every bottle I sent, where it is now and when its news comes, and the ones still drifting to me.
     @ViewBuilder
     private func traveling(_ now: Date) -> some View {
-        let moving = bottles.bottles.filter { !$0.hasArrived(at: now) }
-        if !moving.isEmpty {
-            section("바다 위의 유리병") {
-                ForEach(moving) { bottle in
+        let sent = bottles.bottles.filter { $0.direction == .outgoing }.sorted { $0.sentAt > $1.sentAt }
+        let coming = bottles.bottles.filter { $0.direction == .incoming && !$0.hasArrived(at: now) }
+        if !sent.isEmpty {
+            section("내가 보낸 아이들") {
+                ForEach(sent) { bottle in
+                    let letters = BottleRules.letters(for: [bottle], now: now, fast: fast, moments: bottles.moments).count
+                    HStack(spacing: 12) {
+                        BottleFace(bottle: bottle).frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(bottle.title) · \(bottle.sentAt.formatted(date: .abbreviated, time: .omitted))에 보냄")
+                                .font(.subheadline)
+                            Text(BottleRules.sentStatus(bottle, now: now, fast: fast, real: bottles.isOnline, letters: letters))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        if !coming.isEmpty {
+            section("떠내려오는 유리병") {
+                ForEach(coming) { bottle in
                     HStack(spacing: 12) {
                         BottleGlyph().frame(width: 22, height: 34).opacity(0.7)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(bottle.direction == .outgoing ? "\(bottle.title) · 가는 중" : "어딘가에서 떠내려오는 중")
-                                .font(.subheadline)
-                            if bottle.isWaitingAtSea {
-                                Text(bottle.settled == true ? "새 가족을 찾는 중 · 답은 이미 받았어요"
-                                     : "바다에서 짝을 기다리는 중 · 내일까지 짝이 없으면 바다에서 새 친구가 와요")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                HStack(spacing: 3) {
-                                    Text(bottle.arrivesAt, style: .relative)
-                                    Text("뒤 도착")
-                                }
-                                .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        Text("어딘가에서 떠내려오는 중 · \(BottleRules.until(bottle.arrivesAt, from: now)) 도착")
+                            .font(.subheadline)
                     }
                 }
             }
@@ -328,6 +333,7 @@ private struct DriftingBottle: View {
                     .opacity(away ? 0 : 1)
                 Image(systemName: "water.waves").font(.largeTitle).foregroundStyle(Palette.sage)
                 Text("둥실둥실, 잘 다녀와!").font(.subheadline.weight(.medium))
+                Text("내일 이맘때 답이 와요").font(.caption).foregroundStyle(.secondary)
             }
             .padding(30)
             .background(Palette.cream, in: RoundedRectangle(cornerRadius: 24))

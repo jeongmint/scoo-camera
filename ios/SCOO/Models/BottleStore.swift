@@ -77,8 +77,9 @@ final class BottleStore: ObservableObject {
     }
 
     /// The server applies its own daily limit; offline the rule is checked here.
+    /// Once a day (Korean days, like the server). Operators may send more on the server, as in fast mode.
     func canSend(now: Date = Date(), fast: Bool) -> Bool {
-        backend.isOnline || BottleRules.canSend(bottles, now: now, fast: fast)
+        BottleRules.canSend(bottles, now: now, fast: fast || (backend.isOnline && OperatorMode.isOn))
     }
 
     /// Whether someone with this many characters and babies may send one: never the last one.
