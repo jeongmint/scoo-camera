@@ -37,7 +37,7 @@ open ios/SCOO.xcodeproj
 카메라가 없는 시뮬레이터에서는 앨범에서 사진 불러오기로 해 볼 수 있어요. 시뮬레이터는 기본 위치가 미국이라, 위쪽 메뉴에서 위치를 서울(위도 37.56, 경도 126.97) 등으로 바꿔 주세요.
 
 - **무료 개발자 계정**으로 빌드돼요. Apple 로그인과 원격 푸시는 유료 계정(Apple Developer Program)이 필요해서 꺼 두었어요. 가입한 뒤 `python3 scripts/generate_xcodeproj.py --paid-team`으로 프로젝트를 다시 만들면 켜져요.
-- **위젯**은 App Groups `group.com.jeongmint.scoo`를 써요. Bundle ID를 바꿨다면 `ios/SCOO/Resources/SCOO.entitlements`, `ios/SCOOWidget/SCOOWidget.entitlements`, `ios/SCOOShared/WidgetShared.swift`의 `appGroup` 세 곳을 같이 바꿔요.
+- **위젯**: 떠 있는 친구의 레벨, 오늘 찍은 장수, 첫 친구와 아기(성장 단계와 다음 단계까지 남은 EXP). 친구를 누르면 쓰다듬고, 다른 곳을 누르면 카메라가 열려요. 중간 크기에는 '사진 찍으러 가기'와 '유리병' 단추가 있고, 유리병이 도착하면 '도착 n'으로 바뀌어요(앱을 열지 않아도 도착 시각에 바뀌어요). 잠금 화면에도 유리병 도착을 먼저 보여 줘요.
 - 서버 공개 키(publishable)는 생성기에 들어 있어요. **secret / service_role 키와 OpenAI 키는 앱이나 저장소에 넣지 않아요.** OpenAI 키는 Supabase 함수 비밀값(`OPENAI_API_KEY`)에만 있어요.
 
 ## 기능

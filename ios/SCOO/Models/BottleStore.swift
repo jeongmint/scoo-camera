@@ -37,7 +37,12 @@ enum BottleGift: Identifiable, Equatable {
 final class BottleStore: ObservableObject {
     @Published private(set) var bottles: [Bottle] = [] {
         // Keep the phone's own arrival and letter notifications in step with the bottles.
-        didSet { if bottles != oldValue { let current = bottles, real = backend.isOnline; Task { await LocalNotifier.reschedule(current, real: real) } } }
+        didSet {
+            guard bottles != oldValue else { return }
+            let current = bottles, real = backend.isOnline
+            WidgetBridge.updateBottles(current)
+            Task { await LocalNotifier.reschedule(current, real: real) }
+        }
     }
     @Published var message: String?
     @Published private(set) var busy = false

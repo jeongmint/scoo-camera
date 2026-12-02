@@ -18,6 +18,27 @@ enum BottleReminders {
 
     /// `real`: with real people only the first letter is sure to come (later ones need a shared word), so only
     /// that one is announced ahead; the rest show up in the app when they do come.
+    /// For the widget: how many bottles can be opened now (arrived, or the sea's answer is in), and when the next
+    /// ones will be, so the widget turns to "arrived" on time without the app.
+    static func readiness(_ bottles: [Bottle], now: Date, fast: Bool) -> (ready: Int, upcoming: [Date]) {
+        var ready = 0
+        var upcoming: [Date] = []
+        for bottle in bottles {
+            let due: Date?
+            switch bottle.direction {
+            case .incoming where !bottle.opened && bottle.arrivesAt != .distantFuture:
+                due = bottle.arrivesAt
+            case .outgoing where bottle.isWaitingAtSea && bottle.settled != true:
+                due = bottle.sentAt.addingTimeInterval(BottleRules.travelTime(fast: fast))
+            default:
+                due = nil
+            }
+            guard let due else { continue }
+            if due <= now { ready += 1 } else { upcoming.append(due) }
+        }
+        return (ready, Array(upcoming.sorted().prefix(20)))
+    }
+
     static func plan(_ bottles: [Bottle], now: Date, fast: Bool, real: Bool = false) -> [Reminder] {
         var reminders: [Reminder] = []
         for bottle in bottles {
