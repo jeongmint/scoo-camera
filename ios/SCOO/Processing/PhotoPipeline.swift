@@ -2,12 +2,17 @@ import UIKit
 import CoreImage
 import Vision
 import Photos
+import CoreLocation
+import ImageIO
+import UniformTypeIdentifiers
 
 actor PhotoPipeline {
     private let context = CIContext(options: [.cacheIntermediates: false])
 
+    /// `takenAt`: when the photo was taken (an imported photo's own date); printed by `dateStamp` and written into
+    /// the JPEG's metadata so the Photos app shows the right day.
     func process(data: Data, look: FilmLook, mode: CaptureMode, dateStamp: Bool, aspectRatio: CGFloat? = nil,
-                 sticker: UIImage? = nil, spot: CompanionSpot? = nil) throws -> ProcessedPhoto {
+                 sticker: UIImage? = nil, spot: CompanionSpot? = nil, takenAt: Date = Date()) throws -> ProcessedPhoto {
         guard let uiImage = UIImage(data: data) else { throw SCOOError.message("사진을 열 수 없어요.") }
         // UIKit normalizes all EXIF orientations before cropping or Vision analysis.
         let size = uiImage.size
@@ -44,18 +49,9 @@ actor PhotoPipeline {
         }
         var image = UIImage(cgImage: rendered)
         if dateStamp {
-            let formatter = DateFormatter(); formatter.dateFormat = "yy. MM. dd"; formatter.locale = Locale(identifier: "en_US_POSIX")
-            image = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
-                image.draw(at: .zero)
-                let font = UIFont.monospacedSystemFont(ofSize: image.size.width * 0.027, weight: .medium)
-                let text = formatter.string(from: Date()) as NSString
-                let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(red: 1, green: 0.75, blue: 0.48, alpha: 0.95)]
-                let textSize = text.size(withAttributes: attributes)
-                text.draw(at: CGPoint(x: image.size.width - textSize.width - image.size.width * 0.04,
-                                      y: image.size.height - textSize.height - image.size.height * 0.035), withAttributes: attributes)
-            }
+            image = DateStamp.draw(on: image, date: takenAt, format: format)
         }
-        guard let jpeg = image.jpegData(compressionQuality: 0.92) else { throw SCOOError.message("JPEG를 만들지 못했어요.") }
+        guard let jpeg = PhotoMetadata.jpeg(image, takenAt: takenAt) else { throw SCOOError.message("JPEG를 만들지 못했어요.") }
         return ProcessedPhoto(jpeg: jpeg, isFood: classification.0, bonus: bonus, classificationNote: classification.1, labels: classification.2)
     }
 
@@ -115,8 +111,82 @@ actor PhotoPipeline {
     }
 }
 
+/// The date printed in the corner, like an old compact digital camera: orange digits, "2026 . 08 . 22".
+enum DateStamp {
+    static let color = UIColor(red: 1, green: 0.55, blue: 0.13, alpha: 0.96)
+
+    static func text(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy . MM . dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: date)
+    }
+
+    static func draw(on image: UIImage, date: Date, format: UIGraphicsImageRendererFormat) -> UIImage {
+        // Measured on 4:3 compact-camera photos: digits about 2.4% of the width tall, ending 6% from the right
+        // and 9% from the bottom. A short side keeps the same size, so tall phone photos read the same.
+        let short = min(image.size.width, image.size.height)
+        let font = UIFont.monospacedDigitSystemFont(ofSize: short * 0.042, weight: .regular)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: short * 0.002]
+        let text = Self.text(date) as NSString
+        let size = text.size(withAttributes: attributes)
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(at: .zero)
+            text.draw(at: CGPoint(x: image.size.width - size.width - short * 0.06,
+                                  y: image.size.height - size.height - short * 0.075), withAttributes: attributes)
+        }
+    }
+}
+
+/// The JPEG with its date (and a camera name) inside, so the Photos app files it on the day it was taken.
+/// Location is not written into the file (a shared photo would carry it); `PhotoLibraryWriter` gives it to
+/// the Photos app separately when the user keeps places.
+enum PhotoMetadata {
+    static func jpeg(_ image: UIImage, takenAt: Date, quality: CGFloat = 0.92) -> Data? {
+        guard let cgImage = image.cgImage else { return image.jpegData(compressionQuality: quality) }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let stamp = formatter.string(from: takenAt)
+        let offset = TimeZone.current.secondsFromGMT(for: takenAt)
+        let zone = String(format: "%@%02d:%02d", offset >= 0 ? "+" : "-", abs(offset) / 3600, abs(offset) % 3600 / 60)
+        let properties: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: quality,
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifDateTimeOriginal: stamp,
+                kCGImagePropertyExifDateTimeDigitized: stamp,
+                kCGImagePropertyExifOffsetTimeOriginal: zone,
+            ],
+            kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFDateTime: stamp,
+                kCGImagePropertyTIFFMake: "SCOO",
+                kCGImagePropertyTIFFSoftware: "SCOO Camera",
+            ],
+        ]
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+
+    /// When an imported photo was taken, from its own metadata.
+    static func takenAt(_ data: Data) -> Date? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        guard let text = (exif?[kCGImagePropertyExifDateTimeOriginal] ?? tiff?[kCGImagePropertyTIFFDateTime]) as? String else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.date(from: text)
+    }
+}
+
 enum PhotoLibraryWriter {
-    static func save(_ data: Data) async throws {
+    /// `date` and `location` go to the Photos app (not into the file), so the photo lands on the right day and place.
+    static func save(_ data: Data, date: Date? = nil, location: PhotoLocation? = nil) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw SCOOError.message("사진 앱 저장 권한이 꺼져 있어요. 설정 > SCOO > 사진에서 허용해 주세요. 앱 안의 사진은 그대로 보관돼요.")
@@ -124,6 +194,8 @@ enum PhotoLibraryWriter {
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             request.addResource(with: .photo, data: data, options: nil)
+            if let date { request.creationDate = date }
+            if let location { request.location = CLLocation(latitude: location.latitude, longitude: location.longitude) }
         }
     }
 

@@ -87,7 +87,10 @@ struct PhotoDetail: View {
                             defer { saving = false }
                             do {
                                 if let video = garden.videoURL(for: photo) { try await PhotoLibraryWriter.saveVideo(video) }
-                                else { let data = try Data(contentsOf: garden.fileURL(for: photo)); try await PhotoLibraryWriter.save(data) }
+                                else {
+                                    let data = try Data(contentsOf: garden.fileURL(for: photo))
+                                    try await PhotoLibraryWriter.save(data, date: photo.date, location: photo.location)
+                                }
                                 message = "사진 앱에 저장했어요."
                             }
                             catch { message = error.localizedDescription }
