@@ -64,6 +64,9 @@ final class FriendStore: ObservableObject {
 
     var starter: OwnedFriend? { friends.first { $0.how == .starter } }
     var hasStarter: Bool { starter != nil }
+    /// Who floats when nothing (or no one the user still has) is picked: the first friend, else the oldest one.
+    /// There is no separate 기본 모리 any more; everyone starts with a friend of their own place.
+    var fallbackFloater: Species? { (starter ?? friends.first)?.character }
 
     func owns(_ speciesID: String) -> Bool { friends.contains { $0.species == speciesID } }
 
@@ -81,6 +84,13 @@ final class FriendStore: ObservableObject {
         } else {
             friends[index].nickname = nil
         }
+        save()
+    }
+
+    /// Moves EXP over without counting a photo (기본 모리's EXP joins the first friend once).
+    func absorb(_ exp: Int, species speciesID: String) {
+        guard exp > 0, let index = friends.firstIndex(where: { $0.species == speciesID }) else { return }
+        friends[index].experience = friends[index].xp + exp
         save()
     }
 

@@ -62,7 +62,7 @@ struct SettingsScreen: View {
                 }
                 Section { HStack { Text("SCOO").font(.headline); Spacer(); Text("0.3 · CCD").font(.caption2).foregroundStyle(.secondary) } }.listRowBackground(Color.clear)
             }.glassSheet()
-                .navigationTitle("작은 설정").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("완료") { dismiss() } } }
         }
     }
@@ -150,9 +150,9 @@ struct SettingsScreen: View {
                     Text("사진에는 찍은 날짜가 함께 저장돼요. 사진 앱에도 그날 날짜(장소를 켰다면 장소도)로 들어가요.").font(.footnote)
                 }.listRowBackground(Glass.row)
                 Section("작은 친구") {
-                    Text("카메라 위의 모리를 짧게 누르면 촬영해요. 0.35초 동안 꾹 누른 뒤 끌면 위치를 옮길 수 있어요. 화면 왼쪽 위 이름을 누르면 성장 기록이 열려요.")
+                    Text("카메라 위에 떠 있는 친구를 짧게 누르면 촬영해요. 0.35초 동안 꾹 누른 뒤 끌면 위치를 옮길 수 있어요. 화면 왼쪽 위 이름을 누르면 성장 기록이 열려요.")
                     Text("전국 시군구마다 다섯 친구가 살아요. 처음 켤 때 있는 곳의 다섯 친구 중 한 마리가 찾아오고, 위치를 쓸 수 없으면 랜덤이에요. 다른 친구는 하루 한 번 유리병 입양으로 만나요.")
-                    Text("촬영 모드 메뉴의 ‘떠 있는 친구’에서 내 친구를 고르면 모리 대신 그 친구가 떠 있어요. ‘사진에 같이 찍기’를 켜면 떠 있던 자리 그대로 사진에도 함께 찍히고, 끄면 화면에만 떠 있어요. ‘기본 모리’를 고르면 다시 모리가 돌아와요.")
+                    Text("처음엔 첫 친구가 카메라에 떠 있어요. 촬영 모드 메뉴의 ‘떠 있는 친구’에서 다른 친구나 아기로 바꿀 수 있어요. ‘사진에 같이 찍기’를 켜면 떠 있던 자리 그대로 사진에도 함께 찍히고, 끄면 화면에만 떠 있어요.")
                     Text("찍는 순간 모리는 눈을 감고, 사진이 저장되면 표정으로 반응해요. 음식은 냠냠, 빛과 디테일이 좋으면 감탄, 레벨이 오르면 방긋, 그 밖에는 방긋이나 깜짝이에요.")
                     Text("자동 모드는 Apple Vision을 이용해 기기 안에서 음식 여부를 추정해요. 잘못 분류되면 촬영 전 음식 또는 일상 모드를 직접 골라 주세요.")
                     Text("사진 보너스는 빛과 픽셀의 변화를 계산해요. 미적 감동이나 사진의 예술성을 평가하는 AI는 아직 연결하지 않았어요.")

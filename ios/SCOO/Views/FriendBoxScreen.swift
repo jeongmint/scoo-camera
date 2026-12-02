@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 친구 상자: every friend this user has, each with its own level, EXP and growth stage, and the bred babies.
-/// A friend grows from photos taken while it floats on the camera; 기본 모리 keeps the garden's own EXP.
+/// A friend grows from photos taken while it floats on the camera.
 /// Babies grow the same way, from photos taken while they float.
 struct FriendBoxScreen: View {
     @EnvironmentObject private var garden: GardenStore
@@ -25,7 +25,6 @@ struct FriendBoxScreen: View {
                 }
                 Text("카메라에 띄워 둔 친구가 함께 찍은 사진만큼 자라요. 레벨 \(FriendGrowth.growingLevel)에 성장기, 레벨 \(FriendGrowth.bloomLevel)에 활짝 만개하고, 만개한 친구끼리 교배할 수 있어요.")
                     .font(.footnote).foregroundStyle(.secondary)
-                moriCard
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
                     ForEach(friends.friends) { friend in
                         Button { picked = friend } label: { cell(friend) }.buttonStyle(.plain)
@@ -62,33 +61,6 @@ struct FriendBoxScreen: View {
         }
         .onAppear { breeds.freezeLegacy(moments: moments) }
         .onChange(of: baby == nil) { _, closed in if closed { breeds.load() } }
-    }
-
-    /// 기본 모리: the one floating when no friend is picked, growing with the garden's EXP.
-    private var moriCard: some View {
-        let growth = garden.growth
-        return HStack(spacing: 14) {
-            Image("Companion-mori").resizable().scaledToFit().frame(width: 58, height: 58)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(garden.snapshot.name).font(.subheadline.weight(.semibold))
-                    Text("기본 모리").font(.caption2).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("LV.\(growth.level)").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                }
-                ProgressView(value: Double(growth.progress), total: 100).tint(Palette.sage)
-                HStack {
-                    Text("다음 레벨까지 \(100 - growth.progress) EXP")
-                    Spacer()
-                    if companionRaw.isEmpty { Text("지금 떠 있어요").foregroundStyle(Palette.moss) }
-                    else { Button("띄우기") { companionRaw = "" }.font(.caption.weight(.medium)) }
-                }
-                .font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .padding(14)
-        .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.moss.opacity(companionRaw.isEmpty ? 0.6 : 0), lineWidth: 1.5))
     }
 
     private func cell(_ friend: OwnedFriend) -> some View {
@@ -196,13 +168,14 @@ private struct FriendDetailSheet: View {
                     .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
                     togetherPhotos(friend)
                     Button {
-                        companionRaw = floating ? "" : friend.species
+                        companionRaw = friend.species
                         dismiss()
                     } label: {
-                        Text(floating ? "기본 모리로 돌아가기" : "카메라에 띄우기")
+                        Text(floating ? "지금 카메라에 떠 있어요" : "카메라에 띄우기")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                            .background(Palette.moss.opacity(floating ? 0.45 : 1), in: Capsule()).foregroundStyle(.white)
                     }
+                    .disabled(floating)
                     Text("떠 있는 동안 찍은 사진의 EXP는 이 친구만 받아요.").font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(22)
@@ -231,11 +204,18 @@ private struct FriendDetailSheet: View {
         }
     }
 
-    static func origin(of friend: OwnedFriend) -> String {
+    static func origin(of friend: OwnedFriend) -> String { friend.originText }
+}
+
+extension OwnedFriend {
+    /// Where and when this friend came, e.g. "성북구 · 첫 친구 · 2026. 12. 1.".
+    var originText: String {
+        let friend = self
         let since = friend.since.formatted(date: .abbreviated, time: .omitted)
         let place = friend.origin.map { "\($0) · " } ?? ""
         switch friend.how {
-        case .starter: return "\(place)첫 친구 · \(since)"
+        case .starter:
+            return friend.origin == nil ? "위치를 몰라 아무 동네에서 온 첫 친구 · \(since)" : "\(place)첫 친구 · \(since)"
         case .adopted: return "\(place)유리병으로 온 친구 · \(since)"
         case .sea: return "바다에서 온 친구 · \(since)"
         case .event: return "계절 친구 · \(since)"

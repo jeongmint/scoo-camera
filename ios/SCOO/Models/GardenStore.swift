@@ -29,7 +29,7 @@ actor PhotoRepository {
 
     /// `extra` is bonus EXP on top of the usual reward (e.g. 오늘의 미션).
     /// `video` is a finished clip to keep with this moment; it is moved into the garden folder.
-    /// `friend`: the floating character that gets this EXP; nil = 기본 모리 (the garden's own EXP).
+    /// `friend`: the floating character that gets this EXP; nil = the first friend (see `Floater.current`).
     func add(_ processed: ProcessedPhoto, filter: FilmLook, mode: CaptureMode, location: PhotoLocation? = nil, extra: Int = 0,
              video: URL? = nil, friend: String? = nil) throws -> GardenSnapshot {
         var next = try load()
@@ -94,11 +94,11 @@ final class GardenStore: ObservableObject {
 
     @discardableResult
     /// `friend`: the floating one's tag (a species id or a baby tag, see `Floater`); its own EXP grows.
-    /// nil, or one that has left = 기본 모리. Returns the EXP gained.
+    /// nil, or one that has left = the first friend. Returns the EXP gained.
     func add(_ photo: ProcessedPhoto, filter: FilmLook, mode: CaptureMode, location: PhotoLocation? = nil, extra: Int = 0,
              video: URL? = nil, friend: String? = nil) async throws -> Int {
         let babies = BreedStore.shared
-        let grower = friend.flatMap { Floater.resolve($0, owns: { FriendStore.shared.owns($0) }, babies: babies.breeds) }
+        let grower = Floater.current(friend ?? "", babies: babies.breeds)
         let moments = snapshot.moments
         snapshot = try await repository.add(photo, filter: filter, mode: mode, location: location, extra: extra, video: video,
                                             friend: grower?.tag)
