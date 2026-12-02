@@ -208,6 +208,10 @@ struct CameraScreen: View {
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
             bottleClock = Date()
         }
+        .task(id: scenePhase == .active && garden.ready) {
+            guard scenePhase == .active, garden.ready else { return }
+            await creditSteps()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bottleClock = Date() }
             if phase == .active && sheet == nil && !importing { camera.start() }
@@ -711,6 +715,19 @@ struct CameraScreen: View {
         }
     }
 
+    // MARK: Walking (걸어서 자라기)
+
+    /// Steps walked today together → EXP for the floating friend (1,000 steps +5, up to +30 a day). Asked only
+    /// after a few photos, so the first launch is not a wall of permission prompts.
+    private func creditSteps() async {
+        guard floater != nil, garden.snapshot.moments >= 3 else { return }
+        guard let steps = await DailyActivity.shared.stepsToday() else { return }
+        let exp = DailyActivity.shared.claimSteps(steps)
+        guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        notify("오늘 \(steps.formatted())걸음 같이 걸었어요 · \(heroName) +\(exp) EXP")
+    }
+
     // MARK: Talk (음성 대화)
 
     private func toggleTalk() {
@@ -724,6 +741,14 @@ struct CameraScreen: View {
         let pet = talkPet
         notify("\(pet.name)랑 이야기 중 · 말풍선을 다시 누르면 끝나요")
         Task { await talk.start(pet) }
+        // The first talk of the day: a little EXP (오늘 처음 이야기).
+        let exp = DailyActivity.shared.claimTalk()
+        if exp > 0, garden.reward(exp, floating: companionRaw) != nil {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                notify("오늘 처음 이야기했어요 · \(pet.name) +\(exp) EXP")
+            }
+        }
     }
 
     /// The bubble sits above the friend, kept on screen; when the friend floats near the top it goes below.

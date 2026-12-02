@@ -118,6 +118,23 @@ final class GardenStore: ObservableObject {
         return gain
     }
 
+    /// EXP from something other than a photo (걷기·대화·쓰다듬기, `DailyActivity`): the floating one gets it,
+    /// everyone else their share, like a photo. Returns who got it (nil before the first friend).
+    @discardableResult
+    func reward(_ exp: Int, floating raw: String) -> Floater? {
+        guard exp > 0, let grower = Floater.current(raw, babies: BreedStore.shared.breeds) else { return nil }
+        let moments = snapshot.moments
+        switch grower {
+        case .friend(let species): FriendStore.shared.absorb(exp, species: species.id)
+        case .baby(let baby): BreedStore.shared.absorb(exp, id: baby.id, moments: moments)
+        }
+        let share = FriendGrowth.share(of: exp)
+        FriendStore.shared.share(share, except: grower.species?.id)
+        BreedStore.shared.share(share, except: grower.baby?.id, moments: moments)
+        WidgetBridge.refresh()
+        return grower
+    }
+
     func rename(_ name: String) async {
         do { snapshot = try await repository.rename(name); WidgetBridge.publish(snapshot) }
         catch { message = error.localizedDescription }

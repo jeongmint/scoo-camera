@@ -86,6 +86,15 @@ final class BreedStore: ObservableObject {
         return next[index]
     }
 
+    /// EXP from something other than a photo (걷기·대화·쓰다듬기): no photo counted.
+    func absorb(_ exp: Int, id: UUID, moments: Int) {
+        load()
+        guard exp > 0, let index = breeds.firstIndex(where: { $0.id == id }) else { return }
+        var next = breeds
+        next[index].experience = next[index].xp(moments: moments) + exp
+        do { try write(next) } catch { message = "아기 기록을 저장하지 못했어요." }
+    }
+
     /// The others' share of a photo: every baby but the one that floated grows a little (no photo counted).
     func share(_ exp: Int, except id: UUID?, moments: Int) {
         load()
