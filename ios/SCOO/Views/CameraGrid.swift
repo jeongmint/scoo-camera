@@ -12,7 +12,8 @@ struct CameraGrid: View {
                     path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: w, y: y))
                 }
             }
-            .stroke(.white.opacity(0.35), lineWidth: 0.5)
+            .stroke(.white.opacity(0.55), lineWidth: 1)
+            .shadow(color: .black.opacity(0.35), radius: 0.5)
         }
         .accessibilityHidden(true)
     }

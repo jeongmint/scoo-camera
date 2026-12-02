@@ -317,6 +317,13 @@ struct CameraScreen: View {
                     Image(systemName: flash ? "bolt.fill" : "bolt.slash").frame(width: 44, height: 44)
                 }.disabled(blocked || !camera.hasFlash).opacity(camera.hasFlash ? 1 : 0.35)
                     .accessibilityLabel(flash ? "플래시 끄기" : "플래시 켜기")
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    showGrid.toggle()
+                } label: {
+                    Image(systemName: showGrid ? "grid.circle.fill" : "grid").frame(width: 44, height: 44)
+                }
+                    .accessibilityLabel(showGrid ? "격자 끄기" : "격자 켜기")
                 Button { sheet = .settings } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
                     .disabled(blocked).accessibilityLabel("설정")
             }.padding(.horizontal, 22)
