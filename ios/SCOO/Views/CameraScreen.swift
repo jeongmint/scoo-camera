@@ -904,7 +904,7 @@ struct CameraScreen: View {
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
             let gain = try await garden.add(result, filter: look, mode: mode, location: place, extra: missionHit ? DailyMission.bonus : 0,
-                                            friend: floating?.tag)
+                                            friend: floating?.tag, takenAt: takenAt)
             babies.load()
             let newLevel = heroGrowth.level
             if missionHit { missionDoneDay = DailyMission.dayKey(Date()) }

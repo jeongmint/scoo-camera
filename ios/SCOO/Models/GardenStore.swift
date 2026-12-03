@@ -31,7 +31,7 @@ actor PhotoRepository {
     /// `video` is a finished clip to keep with this moment; it is moved into the garden folder.
     /// `friend`: the floating character that gets this EXP; nil = the first friend (see `Floater.current`).
     func add(_ processed: ProcessedPhoto, filter: FilmLook, mode: CaptureMode, location: PhotoLocation? = nil, extra: Int = 0,
-             video: URL? = nil, friend: String? = nil) throws -> GardenSnapshot {
+             video: URL? = nil, friend: String? = nil, takenAt: Date? = nil) throws -> GardenSnapshot {
         var next = try load()
         let id = UUID()
         let filename = "\(id.uuidString).jpg"
@@ -40,7 +40,7 @@ actor PhotoRepository {
         let photo = PhotoRecord(id: id, date: Date(), filename: filename, filter: filter.rawValue,
                                 isFood: processed.isFood, mode: mode, experience: gain,
                                 bonus: processed.bonus, classificationNote: processed.classificationNote, location: location,
-                                videoFilename: videoFilename, friend: friend)
+                                videoFilename: videoFilename, friend: friend, takenAt: takenAt)
         let url = Self.directory.appendingPathComponent(filename)
         try processed.jpeg.write(to: url, options: .atomic)
         if let video, let videoFilename {
@@ -96,12 +96,12 @@ final class GardenStore: ObservableObject {
     /// `friend`: the floating one's tag (a species id or a baby tag, see `Floater`); its own EXP grows.
     /// nil, or one that has left = the first friend. Returns the EXP gained.
     func add(_ photo: ProcessedPhoto, filter: FilmLook, mode: CaptureMode, location: PhotoLocation? = nil, extra: Int = 0,
-             video: URL? = nil, friend: String? = nil) async throws -> Int {
+             video: URL? = nil, friend: String? = nil, takenAt: Date? = nil) async throws -> Int {
         let babies = BreedStore.shared
         let grower = Floater.current(friend ?? "", babies: babies.breeds)
         let moments = snapshot.moments
         snapshot = try await repository.add(photo, filter: filter, mode: mode, location: location, extra: extra, video: video,
-                                            friend: grower?.tag)
+                                            friend: grower?.tag, takenAt: takenAt)
         let gain = snapshot.photos.first?.experience ?? 0
         switch grower {
         case .friend(let friend): FriendStore.shared.gain(gain, id: friend.id)
