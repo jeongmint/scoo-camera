@@ -240,7 +240,7 @@ def cutout(source, target, size=800):
     side = max(clean.size)
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.paste(clean, ((side - clean.width) // 2, (side - clean.height) // 2))
-    canvas.resize((size, size), Image.LANCZOS).save(target, optimize=True)
+    _opaque(canvas.resize((size, size), Image.LANCZOS)).save(target, optimize=True)
     return target
 
 
@@ -295,8 +295,20 @@ def add_daisy(source, target, size=800, x_ratio=DAISY_X, below_ears=False, drop=
     side = int(max(framed.size) * 1.08)
     square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     square.paste(framed, ((side - framed.width) // 2, (side - framed.height) // 2))
-    square.resize((size, size), Image.LANCZOS).save(target, optimize=True)
+    _opaque(square.resize((size, size), Image.LANCZOS)).save(target, optimize=True)
     return target
+
+
+def _opaque(image):
+    """Bodies fully opaque, soft edges kept: resizing leaves the inside at alpha ~250, which looks see-through
+    over the camera. Alpha >= 230 becomes 255 and the edge below it is stretched to match."""
+    import numpy as np
+    from PIL import Image
+
+    arr = np.array(image.convert("RGBA"))
+    alpha = arr[..., 3].astype(np.float64)
+    arr[..., 3] = np.clip(np.round(alpha * 255 / 230), 0, 255).astype(np.uint8)
+    return Image.fromarray(arr, "RGBA")
 
 
 def _to_assets(name, kind):

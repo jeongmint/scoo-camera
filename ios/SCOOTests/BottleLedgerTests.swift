@@ -151,4 +151,83 @@ final class BottleLedgerTests: XCTestCase {
         await store.load(friends: friends, breeds: breeds, now: now)
         XCTAssertFalse(friends.owns("luna"), "장부가 생기기 전에 연 병은 이미 받은 걸로 봐요")
     }
+
+    func testTheSeaFriendComesForABottleSentFromThisStoreAndOnlyOnce() async throws {
+        let backend = FlakyBackend()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let ledger = folder.appendingPathComponent("ledger.json")
+        let store = BottleStore(backend: backend, ledgerURL: ledger)
+        let friends = FriendStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "ledger-\(UUID().uuidString)")))
+        friends.setStarter(Species.find("mori")!, origin: nil)
+        friends.add(Species.find("kuru")!, how: .adopted, origin: nil)
+        let breeds = BreedStore(directory: folder)
+        await store.load(friends: friends, breeds: breeds, now: now)
+        let kuru = try XCTUnwrap(friends.friends.first { $0.species == "kuru" })
+        try await store.send(kuru, wantsNews: false, from: "전북 무주군", friends: friends, babies: 0, fast: false, now: now)
+        XCTAssertEqual(friends.friends.count, 1)
+        let came = await store.settleWaiting(home: nil, friends: friends, fast: false, now: now.addingTimeInterval(86_401))
+        XCTAssertEqual(came.count, 1, "보낸 병이어도 바다 친구는 따로 와요")
+        XCTAssertEqual(friends.friends.count, 2)
+        await store.load(friends: friends, breeds: breeds, now: now.addingTimeInterval(86_500))
+        let restarted = BottleStore(backend: backend, ledgerURL: ledger)
+        await restarted.load(friends: friends, breeds: breeds, now: now.addingTimeInterval(86_600))
+        XCTAssertEqual(friends.friends.count, 2, "다시 불러오고 다시 켜도 한 마리")
+    }
+
+    func testABabyThatCouldNotBeSavedComesOnTheNextLoad() async throws {
+        let backend = FlakyBackend()
+        let gift = Bottle(id: UUID(), direction: .incoming, parentA: "tori", parentB: "sia", origin: "서울 마포구",
+                          sentAt: now, arrivesAt: now)
+        backend.server = [gift]
+        let (store, friends, breeds) = try setUp(backend)
+        await store.load(friends: friends, breeds: breeds, now: now)
+        breeds.failWrites = true
+        do {
+            try await store.open(gift, breeds: breeds, friends: friends, moments: 0, now: now)
+            XCTFail("saving failed, so no success screen")
+        } catch { }
+        XCTAssertTrue(breeds.breeds.isEmpty)
+        breeds.failWrites = false
+        await store.load(friends: friends, breeds: breeds, now: now)
+        XCTAssertEqual(breeds.breeds.map(\.id), [gift.id], "다음에 열면 한 마리")
+        await store.load(friends: friends, breeds: breeds, now: now)
+        XCTAssertEqual(breeds.breeds.count, 1)
+    }
+
+    func testASentBabyWhoseRecordCouldNotBeRemovedLeavesOnTheNextLoad() async throws {
+        let backend = FlakyBackend()
+        let (store, friends, breeds) = try setUp(backend)
+        await store.load(friends: friends, breeds: breeds, now: now)
+        let baby = try breeds.hatch(a: "tori", b: "sia", moments: 0, now: now)
+        breeds.failWrites = true
+        try await store.send(baby, wantsNews: false, from: nil, breeds: breeds, friends: friends.friends.count, fast: false, now: now)
+        XCTAssertEqual(breeds.breeds.map(\.id), [baby.id], "지우지 못했으면 아직 남아요")
+        XCTAssertNotNil(store.message)
+        breeds.failWrites = false
+        await store.load(friends: friends, breeds: breeds, now: now.addingTimeInterval(60))
+        XCTAssertTrue(breeds.breeds.isEmpty, "다음에 열면 떠난 아기는 빠져요")
+        XCTAssertEqual(backend.server.count, 1, "병은 한 번만 떠났어요")
+    }
+
+    func testAFirstVersionLedgerStillGetsTheSeaFriendItWasOwed() async throws {
+        let backend = FlakyBackend()
+        var owed = Bottle(id: UUID(), direction: .outgoing, parentA: "kuru", parentB: "kuru", origin: "서울 마포구",
+                          sentAt: now.addingTimeInterval(-90_000), arrivesAt: .distantFuture)
+        owed.settled = true
+        owed.seaReward = true
+        backend.server = [owed]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let ledger = folder.appendingPathComponent("ledger.json")
+        // The first version wrote one "applied" set: this bottle had left from here, but its sea friend never came.
+        let old = #"{"applied":["\#(owed.id.uuidString)"],"pending":[],"started":true}"#
+        try Data(old.utf8).write(to: ledger)
+        let store = BottleStore(backend: backend, ledgerURL: ledger)
+        let friends = FriendStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "ledger-\(UUID().uuidString)")))
+        friends.setStarter(Species.find("mori")!, origin: nil)
+        await store.load(friends: friends, breeds: BreedStore(directory: folder), now: now)
+        XCTAssertEqual(friends.friends.count, 2, "못 받은 바다 친구가 와요")
+        await store.load(friends: friends, breeds: BreedStore(directory: folder), now: now)
+        XCTAssertEqual(friends.friends.count, 2)
+    }
 }

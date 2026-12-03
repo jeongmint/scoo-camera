@@ -119,7 +119,11 @@ final class BreedStore: ObservableObject {
         try? write(next)
     }
 
+    /// Tests: makes the next writes fail, as a full disk would.
+    var failWrites = false
+
     private func write(_ next: [Breed]) throws {
+        if failWrites { throw SCOOError.message("저장 공간이 부족해요") }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(next).write(to: url, options: .atomic)
         breeds = next

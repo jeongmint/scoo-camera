@@ -35,6 +35,12 @@ struct PhotoRecord: Identifiable, Codable, Equatable {
     var videoFilename: String? = nil
     /// Who floated when it was taken (its EXP went to that one): "friend:<id>", "baby:<id>", or an older species id.
     var friend: String? = nil
+    /// When the picture itself was taken, if that is not when it was added (an imported photo keeps its own date).
+    /// `date` stays the moment it came into the app (today's photos, missions). Older records decode with nil.
+    var takenAt: Date? = nil
+
+    /// The day to print and to give the Photos app: the picture's own date.
+    var shotDate: Date { takenAt ?? date }
 
     /// Whether this photo was taken with `friend` floating. New photos name the friend ("friend:<id>"); older ones
     /// only the kind, which counts only when no other friend of that kind was here yet (so it can only be this one).

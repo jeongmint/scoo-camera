@@ -89,7 +89,8 @@ struct PhotoDetail: View {
                                 if let video = garden.videoURL(for: photo) { try await PhotoLibraryWriter.saveVideo(video) }
                                 else {
                                     let data = try Data(contentsOf: garden.fileURL(for: photo))
-                                    try await PhotoLibraryWriter.save(data, date: photo.date, location: photo.location)
+                                    // The picture's own date (an imported photo keeps it), like the date stamp and auto-save.
+                                    try await PhotoLibraryWriter.save(data, date: photo.shotDate, location: photo.location)
                                 }
                                 message = "사진 앱에 저장했어요."
                             }

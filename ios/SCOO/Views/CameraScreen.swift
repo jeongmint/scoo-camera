@@ -262,16 +262,7 @@ struct CameraScreen: View {
         .onChange(of: talk.problem) { _, problem in if let problem { notify(problem); talk.problem = nil } }
         .onChange(of: companionRaw) { _, _ in talk.update(talkPet) }
         // The first talk of the day is rewarded once something was actually heard (not on a refused microphone).
-        .onChange(of: talk.turnsHeard) { _, turns in
-            guard turns > 0 else { return }
-            let exp = DailyActivity.shared.claimTalk()
-            guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
-            let name = talkPet.name
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                notify("오늘 처음 이야기했어요 · \(name) +\(exp) EXP")
-            }
-        }
+        .onChange(of: talk.turnsHeard) { _, turns in rewardFirstTalk(turns) }
         .onChange(of: lookRaw) { _, _ in camera.setLook(look) }
         .animation(.easeInOut(duration: 0.35), value: talk.isOn)
         .onChange(of: assignedRaw) { _, _ in WidgetBridge.refresh() }
@@ -734,6 +725,18 @@ struct CameraScreen: View {
         if let first = came.first { notify("계절 친구 \(LetterWords.withSubject(first.name)) 찾아왔어요! 친구 상자에서 만나 봐요.") }
     }
 
+    /// The first talk of the day, once something was heard.
+    private func rewardFirstTalk(_ turns: Int) {
+        guard turns > 0 else { return }
+        let exp = DailyActivity.shared.claimTalk()
+        guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
+        let name = talkPet.name
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            notify("오늘 처음 이야기했어요 · \(name) +\(exp) EXP")
+        }
+    }
+
     // MARK: Walking (걸어서 자라기)
 
     /// Steps walked today together → EXP for the floating friend (1,000 steps +5, up to +30 a day). Asked only
@@ -904,7 +907,7 @@ struct CameraScreen: View {
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
             let gain = try await garden.add(result, filter: look, mode: mode, location: place, extra: missionHit ? DailyMission.bonus : 0,
-                                            friend: floating?.tag)
+                                            friend: floating?.tag, takenAt: takenAt)
             babies.load()
             let newLevel = heroGrowth.level
             if missionHit { missionDoneDay = DailyMission.dayKey(Date()) }

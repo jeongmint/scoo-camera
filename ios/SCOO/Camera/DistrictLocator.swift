@@ -23,6 +23,9 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
     private let manager = CLLocationManager()
     private var authorization: CheckedContinuation<Void, Never>?
     private var position: CheckedContinuation<CLLocation?, Never>?
+    /// The request `position` belongs to, and its timeout: an earlier request's timer must not end a later one.
+    private var positionRequest: UUID?
+    private var positionTimeout: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -83,18 +86,27 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
     /// One position fix, giving up after `timeout` seconds.
     private func locate(timeout: Double = 10) async -> CLLocation? {
         await withCheckedContinuation { continuation in
+            let request = UUID()
             position = continuation
+            positionRequest = request
             manager.requestLocation()
-            Task { [weak self] in
+            positionTimeout?.cancel()
+            positionTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(timeout))
-                self?.finishLocate(nil)
+                guard !Task.isCancelled else { return }
+                self?.finishLocate(nil, request: request)
             }
         }
     }
 
-    private func finishLocate(_ location: CLLocation?) {
+    /// Ends the waiting request. `request`: only if it is still that one (a timer's own request).
+    private func finishLocate(_ location: CLLocation?, request: UUID? = nil) {
         guard let continuation = position else { return }
+        if let request, request != positionRequest { return }
         position = nil
+        positionRequest = nil
+        positionTimeout?.cancel()
+        positionTimeout = nil
         continuation.resume(returning: location)
     }
 

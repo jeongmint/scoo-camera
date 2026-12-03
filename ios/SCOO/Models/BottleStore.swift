@@ -31,6 +31,13 @@ enum BottleGift: Identifiable, Equatable {
         case .character(let species): return species.id
         }
     }
+    /// What it is called (for "다시 받아 왔어요").
+    var name: String {
+        switch self {
+        case .baby(let baby): return baby.name
+        case .character(let species): return species.name
+        }
+    }
 }
 
 /// Bottles sent and received. Babies move between this and `BreedStore`: sending removes one, opening adopts one.
@@ -95,20 +102,22 @@ final class BottleStore: ObservableObject {
     @discardableResult
     func reconcile(friends: FriendStore, breeds: BreedStore, now: Date = Date()) -> [String] {
         if !ledger.started {
-            ledger.applied.formUnion(bottles.filter { ($0.direction == .incoming && $0.opened) || $0.seaReward == true }.map(\.id))
+            ledger.received.formUnion(bottles.filter { ($0.direction == .incoming && $0.opened) || $0.seaReward == true }.map(\.id))
             ledger.started = true
             ledger.save()
             return []
         }
+        sortLegacy(friends: friends)
         var recovered: [String] = []
-        for bottle in bottles where bottle.direction == .incoming && bottle.opened && !ledger.applied.contains(bottle.id) {
-            recovered.append(apply(bottle, breeds: breeds, friends: friends, moments: 0, now: now).name)
+        for bottle in bottles where bottle.direction == .incoming && bottle.opened && !ledger.received.contains(bottle.id) {
+            // A baby that could not be saved stays unreceived and is tried again next time.
+            if let gift = try? apply(bottle, breeds: breeds, friends: friends, moments: 0, now: now) { recovered.append(gift.name) }
         }
-        for bottle in bottles where bottle.direction == .outgoing && bottle.seaReward == true && !ledger.applied.contains(bottle.id) {
+        for bottle in bottles where bottle.direction == .outgoing && bottle.seaReward == true && !ledger.received.contains(bottle.id) {
             recovered.append(giveSeaFriend(for: bottle, home: nil, friends: friends, now: now).name)
         }
         for pending in ledger.pending {
-            let taken = ledger.applied
+            let taken = ledger.sent
             if let sent = bottles.first(where: { $0.direction == .outgoing && !taken.contains($0.id)
                 && $0.parentA == pending.parentA && $0.parentB == pending.parentB
                 && $0.sentAt >= pending.at.addingTimeInterval(-120) }) {
@@ -123,18 +132,44 @@ final class BottleStore: ObservableObject {
     }
 
     /// The friend or baby inside an opened bottle joins, once per bottle (the friend keeps the bottle's id).
-    private func apply(_ bottle: Bottle, breeds: BreedStore, friends: FriendStore, moments: Int, now: Date) -> BottleGift {
-        defer { ledger.applied.insert(bottle.id); ledger.save() }
+    /// Marked received only after it is saved here; a baby that could not be saved throws and is tried again later.
+    private func apply(_ bottle: Bottle, breeds: BreedStore, friends: FriendStore, moments: Int, now: Date) throws -> BottleGift {
         if let species = bottle.character {
-            if !ledger.applied.contains(bottle.id) {
+            if !ledger.received.contains(bottle.id) {
                 friends.add(species, how: .adopted, origin: bottle.origin, now: now, id: bottle.id)
+                markReceived(bottle.id)
             }
             return .character(species)
         }
         let baby = Breed(id: bottle.id, parentA: bottle.parentA, parentB: bottle.parentB, born: now, bornAtMoment: moments,
                          origin: bottle.origin, adopted: true)
-        if !ledger.applied.contains(bottle.id) { try? breeds.adopt(baby) }
+        if !ledger.received.contains(bottle.id) {
+            try breeds.adopt(baby)
+            markReceived(bottle.id)
+        }
         return .baby(baby)
+    }
+
+    private func markReceived(_ id: UUID) {
+        ledger.received.insert(id)
+        ledger.save()
+    }
+
+    /// Ledgers from the first version kept one set for everything. Sort it once the friends are known: an incoming
+    /// bottle was received; an outgoing one left from here, and its sea friend came only if a friend has its id.
+    private func sortLegacy(friends: FriendStore) {
+        guard !ledger.legacy.isEmpty else { return }
+        for id in ledger.legacy {
+            guard let bottle = bottles.first(where: { $0.id == id }) else { ledger.sent.insert(id); continue }
+            if bottle.direction == .incoming {
+                ledger.received.insert(id)
+            } else {
+                ledger.sent.insert(id)
+                if friends.friends.contains(where: { $0.id == id }) { ledger.received.insert(id) }
+            }
+        }
+        ledger.legacy = []
+        ledger.save()
     }
 
     /// The sea's new friend for a bottle nobody came for, once per bottle (the friend keeps the bottle's id).
@@ -143,17 +178,23 @@ final class BottleStore: ObservableObject {
         let place = Regions.resolve(bottle.origin) ?? home
         let species = friends.seaFriend(near: place, using: &generator)
         friends.add(species, how: .sea, origin: place?.title, now: now, id: bottle.id)
-        ledger.applied.insert(bottle.id)
-        ledger.save()
+        markReceived(bottle.id)
         return species
     }
 
-    /// The bottle reached the server: the one who left goes from this iPhone, once.
-    private func finishSend(_ pending: BottleLedger.Pending, bottle: UUID, friends: FriendStore, breeds: BreedStore) {
-        if pending.isBaby { try? breeds.remove(pending.localID) } else { friends.remove(pending.localID) }
+    /// The bottle reached the server: the one who left goes from this iPhone, once. If a baby's record could not
+    /// be changed, the send stays pending and the next load tries again. Returns whether it is done.
+    @discardableResult
+    private func finishSend(_ pending: BottleLedger.Pending, bottle: UUID, friends: FriendStore, breeds: BreedStore) -> Bool {
+        if pending.isBaby {
+            do { try breeds.remove(pending.localID) } catch { return false }
+        } else {
+            friends.remove(pending.localID)
+        }
         ledger.pending.removeAll { $0.localID == pending.localID }
-        ledger.applied.insert(bottle)
+        ledger.sent.insert(bottle)
         ledger.save()
+        return true
     }
 
     /// Sends one (friend or baby) through the ledger: noted before the server call, applied right after it, and
@@ -166,7 +207,9 @@ final class BottleStore: ObservableObject {
         do {
             let (id, list) = try await backend.send(traveller, origin: origin, wantsNews: wantsNews, fast: fast, now: now, current: bottles)
             bottles = list
-            finishSend(pending, bottle: id, friends: friends, breeds: breeds)
+            if !finishSend(pending, bottle: id, friends: friends, breeds: breeds) {
+                message = "유리병은 떠났지만 목록을 정리하지 못했어요. 다시 열면 정리돼요."
+            }
         } catch {
             // The answer may have been lost after the server took it: check now (and on every later load).
             await load(friends: friends, breeds: breeds, now: now)
@@ -220,7 +263,7 @@ final class BottleStore: ObservableObject {
             && bottle.sentAt.addingTimeInterval(BottleRules.travelTime(fast: fast)) <= now {
             guard let result = try? await backend.settle(bottle, fast: fast, now: now, current: bottles) else { continue }
             bottles = result.1
-            guard result.0, !ledger.applied.contains(bottle.id) else { continue }
+            guard result.0, !ledger.received.contains(bottle.id) else { continue }
             came.append(giveSeaFriend(for: bottle, home: home, friends: friends, now: now))
         }
         return came
@@ -254,15 +297,21 @@ final class BottleStore: ObservableObject {
         busy = true
         defer { busy = false }
         bottles = try await backend.open(stored, now: now, current: bottles)
-        // Opened on the server: it joins here right away, before anything else can fail.
-        return apply(stored, breeds: breeds, friends: friends, moments: moments, now: now)
+        // Opened on the server: it joins here right away. If it cannot be saved here, the bottle stays unreceived
+        // and the next load brings it in.
+        do {
+            return try apply(stored, breeds: breeds, friends: friends, moments: moments, now: now)
+        } catch {
+            throw SCOOError.message("아기를 저장하지 못했어요. 유리병 화면을 다시 열면 이어서 받아요.")
+        }
     }
 }
 
 // MARK: - Ledger
 
 /// What this iPhone already did with each bottle, kept in a small file next to the photos:
-/// `applied` — bottles whose friend or baby was added here (opened or sea reward) or that left from here;
+/// `received` — bottles whose friend or baby was added here (an opened bottle, or the sea's friend for my bottle);
+/// `sent` — my bottles whose traveller already left this iPhone (kept apart: a sent bottle can still owe a sea friend);
 /// `pending` — sends noted before the server call, finished when the bottle shows up on the server.
 struct BottleLedger {
     struct Pending: Codable, Equatable {
@@ -273,13 +322,18 @@ struct BottleLedger {
         let at: Date
     }
     private struct Saved: Codable {
-        var applied: [UUID]
+        var received: [UUID]?
+        var sent: [UUID]?
+        /// The first version's single set (sorted into the two on the next load).
+        var applied: [UUID]?
         var pending: [Pending]
         var started: Bool?
     }
 
     let url: URL
-    var applied: Set<UUID> = []
+    var received: Set<UUID> = []
+    var sent: Set<UUID> = []
+    var legacy: Set<UUID> = []
     var pending: [Pending] = []
     /// False until the first successful load after this ledger came: that load takes what is already opened or
     /// rewarded as applied (installs from before the ledger got those already).
@@ -288,7 +342,9 @@ struct BottleLedger {
     init(url: URL) {
         self.url = url
         if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            applied = Set(saved.applied)
+            received = Set(saved.received ?? [])
+            sent = Set(saved.sent ?? [])
+            legacy = Set(saved.applied ?? [])
             pending = saved.pending
             started = saved.started ?? false
         }
@@ -296,7 +352,9 @@ struct BottleLedger {
 
     func save() {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(Saved(applied: Array(applied), pending: pending, started: started)).write(to: url, options: .atomic)
+        let saved = Saved(received: Array(received), sent: Array(sent), applied: legacy.isEmpty ? nil : Array(legacy),
+                          pending: pending, started: started)
+        try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
     }
 }
 
