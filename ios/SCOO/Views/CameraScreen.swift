@@ -21,6 +21,11 @@ struct CameraScreen: View {
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @AppStorage("district") private var districtRaw = ""
     @StateObject private var locator = DistrictLocator()
+    /// 날씨 효과: snow or rain beads over the picture when it snows or rains where the user is (Settings).
+    @ObservedObject private var weather = WeatherNow.shared
+    @AppStorage("weatherEffects") private var weatherEffects = true
+    /// Settings' 미리보기: "auto" follows the real weather, "snow"/"rain" show that one to try it.
+    @AppStorage("weatherPreview") private var weatherPreview = "auto"
     @AppStorage("companion") private var companionRaw = ""
     @ObservedObject private var friends = FriendStore.shared
     /// Bred babies, which can float too (and then grow by themselves).
@@ -209,6 +214,10 @@ struct CameraScreen: View {
             bottleClock = Date()
         }
         // Steps: when the app comes back, and right when the third photo is saved (no need to leave the app first).
+        .task(id: scenePhase == .active && weatherEffects) {
+            guard scenePhase == .active else { return }
+            await refreshWeather()
+        }
         .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
@@ -314,6 +323,7 @@ struct CameraScreen: View {
             CameraPreview(renderer: camera.preview)
                 .frame(width: size.width, height: size.height)
                 .allowsHitTesting(false)
+            if camera.isRunning { WeatherOverlay(kind: weatherShown).animation(.easeInOut(duration: 0.8), value: weatherShown) }
             if showGrid && camera.isRunning { CameraGrid().allowsHitTesting(false) }
             if !camera.isRunning {
                 VStack(spacing: 17) {
@@ -735,6 +745,19 @@ struct CameraScreen: View {
             try? await Task.sleep(for: .seconds(4))
             notify("오늘 처음 이야기했어요 · \(name) +\(exp) EXP")
         }
+    }
+
+    // MARK: Weather (날씨 효과)
+
+    private var weatherShown: WeatherKind {
+        guard weatherEffects else { return .clear }
+        return WeatherKind(rawValue: weatherPreview) ?? weather.kind
+    }
+
+    /// The weather where the user is, at most every half hour, only while the effect is on.
+    private func refreshWeather() async {
+        guard weatherEffects, weatherPreview == "auto", let place = await locator.quickLocation() else { return }
+        await weather.refresh(at: place)
     }
 
     // MARK: Walking (걸어서 자라기)
