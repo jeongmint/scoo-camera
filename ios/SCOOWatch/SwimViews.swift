@@ -28,22 +28,30 @@ struct MoriPicture: View {
 struct SwimStartView: View {
     @EnvironmentObject private var swim: SwimSession
     @EnvironmentObject private var phone: PhoneLink
-    @AppStorage("lapLength") private var lapLength = 25
+    /// The pool's lane length in meters, remembered for next time.
+    @AppStorage("lapMeters") private var lapMeters = PoolLength.standard
+    @State private var custom = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
                 MoriPicture().frame(height: 70)
                 Text("\(Particle.with(phone.name)) 수영할까?").font(.headline).multilineTextAlignment(.center)
-                Picker("레인 길이", selection: $lapLength) {
-                    Text("25m").tag(25)
-                    Text("50m").tag(50)
+                Picker("레인 길이", selection: presetSelection) {
+                    ForEach(PoolLength.presets, id: \.self) { Text(PoolLength.label($0)).tag($0) }
+                    Text("직접 고르기").tag(PoolLength.customTag)
                 }
                 .frame(height: 50)
+                if custom || !PoolLength.isPreset(lapMeters) {
+                    Picker("길이", selection: customMeters) {
+                        ForEach(Array(PoolLength.customRange), id: \.self) { Text("\($0)m").tag($0) }
+                    }
+                    .frame(height: 50)
+                }
                 Button {
-                    Task { await swim.start(lapLength: Double(lapLength)) }
+                    Task { await swim.start(lapLength: lapMeters) }
                 } label: {
-                    Label("같이 수영 시작", systemImage: "figure.pool.swim")
+                    Label("\(PoolLength.label(lapMeters)) 같이 수영", systemImage: "figure.pool.swim")
                 }
                 .tint(.teal)
                 if let problem = swim.problem {
@@ -51,6 +59,40 @@ struct SwimStartView: View {
                 }
             }
         }
+    }
+
+    private var presetSelection: Binding<Double> {
+        Binding(get: { custom || !PoolLength.isPreset(lapMeters) ? PoolLength.customTag : lapMeters },
+                set: { value in
+                    if value == PoolLength.customTag {
+                        custom = true
+                        if PoolLength.isPreset(lapMeters) { lapMeters = Double(Int(lapMeters.rounded())) }
+                    } else {
+                        custom = false
+                        lapMeters = value
+                    }
+                })
+    }
+
+    private var customMeters: Binding<Int> {
+        Binding(get: { min(PoolLength.customRange.upperBound, max(PoolLength.customRange.lowerBound, Int(lapMeters.rounded())) ) },
+                set: { lapMeters = Double($0) })
+    }
+}
+
+/// Lane lengths: the common ones first, any whole meter from 10 to 100 for the rest.
+enum PoolLength {
+    static let standard = 25.0
+    /// 33⅓ m pools exist (three lengths make 100 m).
+    static let presets: [Double] = [15, 20, 25, 100.0 / 3, 50]
+    static let customRange = 10...100
+    static let customTag = -1.0
+
+    static func isPreset(_ meters: Double) -> Bool { presets.contains { abs($0 - meters) < 0.01 } }
+
+    static func label(_ meters: Double) -> String {
+        if abs(meters - 100.0 / 3) < 0.01 { return "33⅓m" }
+        return "\(Int(meters.rounded()))m"
     }
 }
 
