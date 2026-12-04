@@ -138,6 +138,8 @@ struct GardenScreen: View {
     @State private var film: RenderedFilm?
     @State private var walking = WalkMode.isActive
     @State private var walkMessage: String?
+    @State private var dressing = false
+    @ObservedObject private var outfit = OutfitStore.shared
     @StateObject private var locator = DistrictLocator()
     @AppStorage("keepsakePhotoID") private var keepsakeID = ""
     @AppStorage("companion") private var companionRaw = ""
@@ -262,6 +264,12 @@ struct GardenScreen: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(todayPhotos.isEmpty)
+                    if floater != nil {
+                        Button { dressing = true } label: {
+                            menuRow(outfit.worn != nil ? "옷 갈아입히기 (지금: \(outfit.kind.title))" : "옷 입히기 (옷 사진 찍기)", systemImage: "tshirt")
+                        }
+                        .buttonStyle(.plain)
+                    }
                     VStack(spacing: 10) {
                         NavigationLink { FriendBoxScreen() } label: { menuRow("친구 상자 (레벨·성장)", systemImage: "shippingbox") }
                         NavigationLink { CollectionScreen() } label: { menuRow("친구 도감", systemImage: "square.grid.3x3") }
@@ -284,6 +292,9 @@ struct GardenScreen: View {
                 .navigationTitle(heroName).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
                 .sheet(item: $film) { film in FilmStripSheet(image: film.image) }
+                .sheet(isPresented: $dressing, onDismiss: { if outfit.worn != nil { line = outfit.kind.line } }) {
+                    OutfitScreen(name: heroName) { undressedPortrait }
+                }
                 .onAppear { walking = WalkMode.isActive; babies.freezeLegacy(moments: moments) }
                 .alert("산책 모드", isPresented: Binding(get: { walkMessage != nil }, set: { if !$0 { walkMessage = nil } })) {
                     Button("확인") { walkMessage = nil }
@@ -304,14 +315,23 @@ struct GardenScreen: View {
     @ViewBuilder private var portrait: some View {
         switch floater {
         case .friend(let friend):
-            if let species = friend.character { SpeciesPortrait(species: species).scaleEffect(friend.stage.scale)
+            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit).scaleEffect(friend.stage.scale)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy) }
         case .baby(let baby):
-            BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(outfit)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
         case nil:
             Image("Daisy").resizable().scaledToFit().frame(width: 150)
                 .rotationEffect(.degrees(happy ? 8 : 0)).animation(.spring(duration: 0.35), value: happy)
+        }
+    }
+
+    /// The floating one without its outfit, for trying a new one on.
+    @ViewBuilder private var undressedPortrait: some View {
+        switch floater {
+        case .friend(let friend): if let species = friend.character { SpeciesPortrait(species: species) }
+        case .baby(let baby): BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
+        case nil: EmptyView()
         }
     }
 

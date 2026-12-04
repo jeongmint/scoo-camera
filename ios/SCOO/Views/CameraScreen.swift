@@ -27,6 +27,7 @@ struct CameraScreen: View {
     /// Settings' 미리보기: "auto" follows the real weather, "snow"/"rain" show that one to try it.
     @AppStorage("weatherPreview") private var weatherPreview = "auto"
     @AppStorage("companion") private var companionRaw = ""
+    @ObservedObject private var outfit = OutfitStore.shared
     @ObservedObject private var friends = FriendStore.shared
     /// Bred babies, which can float too (and then grow by themselves).
     @ObservedObject private var babies = BreedStore.shared
@@ -598,11 +599,11 @@ struct CameraScreen: View {
             Group {
                 if let companion {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        Image(companion.assetName).resizable().scaledToFit()
+                        Image(companion.assetName).resizable().scaledToFit().dressed(outfit)
                     }
                 } else if let baby = floater?.baby {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
+                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments)).dressed(outfit)
                     }
                 } else {
                     // Only until the first friend arrives (bottles never take the last one): the bloom daisy.

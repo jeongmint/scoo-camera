@@ -18,10 +18,11 @@ enum WidgetBridge {
     /// The floating one's picture: a bred baby's portrait, a friend, or Mori.
     @ViewBuilder
     private static func hero(picked: Species?, baby: Breed?, moments: Int) -> some View {
+        // In the outfit it wears on the camera (the widget and the watch show it too).
         if let baby {
-            BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed()
         } else {
-            Image(picked?.assetName ?? "Companion-mori").resizable().scaledToFit()
+            Image(picked?.assetName ?? "Companion-mori").resizable().scaledToFit().dressed()
         }
     }
 
