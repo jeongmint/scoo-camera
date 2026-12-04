@@ -41,16 +41,19 @@ struct AlbumScreen: View {
 
 struct PhotoThumbnail: View {
     let url: URL
+    /// Longest side to decode; small cells (the calendar) ask for less.
+    var maxPixel: CGFloat = 640
     @State private var image: UIImage?
     var body: some View {
         Group {
             if let image { Image(uiImage: image).resizable().scaledToFill() }
             else { Rectangle().fill(Palette.sage.opacity(0.15)).overlay { Image(systemName: "photo").foregroundStyle(Palette.sage) } }
         }.task(id: url) {
+            let size = maxPixel
             let loaded = await Task.detached(priority: .utility) { () -> UIImage? in
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 640,
+                    kCGImageSourceThumbnailMaxPixelSize: size,
                     kCGImageSourceCreateThumbnailWithTransform: true
                 ] as CFDictionary) else { return nil }
                 return UIImage(cgImage: thumbnail)

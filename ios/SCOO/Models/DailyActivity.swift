@@ -129,7 +129,9 @@ final class DailyActivity {
     func creditWorkouts(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (summary: WorkoutSummary, exp: Int)? {
         guard garden.snapshot.moments >= 3, let summary = await workoutsToday(now: now) else { return nil }
         let exp = claimWorkout(minutes: summary.minutes, now: now)
-        guard exp > 0, garden.reward(exp, floating: raw) != nil else { return nil }
+        guard exp > 0, let grower = garden.reward(exp, floating: raw) else { return nil }
+        // For the 모리랑 운동한 날 calendar.
+        WorkoutGrowthLog(defaults: defaults, calendar: calendar).record(name: grower.name, exp: exp, on: now)
         return (summary, exp)
     }
 
