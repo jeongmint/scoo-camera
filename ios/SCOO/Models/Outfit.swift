@@ -91,8 +91,10 @@ enum OutfitMaker {
             let classify = VNClassifyImageRequest()
             try? handler.perform([lift, classify])
             var source = CIImage(cgImage: cgImage)
+            // Several things in the photo (a swimsuit with a cap and goggles): the biggest one is the clothes.
             if let observation = lift.results?.first,
-               let buffer = try? observation.generateMaskedImage(ofInstances: observation.allInstances, from: handler,
+               let biggest = largestInstance(observation.instanceMask, among: observation.allInstances),
+               let buffer = try? observation.generateMaskedImage(ofInstances: IndexSet(integer: biggest), from: handler,
                                                                   croppedToInstancesExtent: true) {
                 source = CIImage(cvPixelBuffer: buffer)
             }
@@ -102,19 +104,77 @@ enum OutfitMaker {
         }.value
     }
 
-    /// The middle square of the clothes (half of the shorter side): mostly cloth, little background.
+    /// The instance with the most pixels in Vision's instance mask (one label byte per pixel, 0 = background).
+    static func largestInstance(_ mask: CVPixelBuffer, among instances: IndexSet) -> Int? {
+        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(mask) else { return instances.first }
+        let width = CVPixelBufferGetWidth(mask), height = CVPixelBufferGetHeight(mask)
+        let row = CVPixelBufferGetBytesPerRow(mask)
+        var counts = [Int](repeating: 0, count: 256)
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        for y in 0..<height { for x in 0..<width { counts[Int(bytes[y * row + x])] += 1 } }
+        return instances.max { counts[$0] < counts[$1] }
+    }
+
+    /// The middle square of the clothes (half of the shorter side): the fallback when no spot is found.
     static func middleSquare(of extent: CGRect, fraction: CGFloat = 0.5) -> CGRect {
         let length = min(extent.width, extent.height) * fraction
         return CGRect(x: extent.midX - length / 2, y: extent.midY - length / 2, width: length, height: length)
     }
 
+    /// In a coverage grid (row 0 on top, 0…1 each cell), the square of `size` cells most filled with cloth.
+    /// Returns its cell origin; ties keep the one nearest the middle.
+    static func fullestSquare(_ coverage: [[Double]], size: Int) -> (x: Int, y: Int)? {
+        let rows = coverage.count, cols = coverage.first?.count ?? 0
+        guard size > 0, rows >= size, cols >= size else { return nil }
+        var best: (x: Int, y: Int)?, bestScore = -1.0, bestDistance = Double.infinity
+        for y in 0...(rows - size) {
+            for x in 0...(cols - size) {
+                var score = 0.0
+                for row in y..<(y + size) { for col in x..<(x + size) { score += coverage[row][col] } }
+                let distance = abs(Double(x) - Double(cols - size) / 2) + abs(Double(y) - Double(rows - size) / 2)
+                if score > bestScore + 1e-9 || (abs(score - bestScore) <= 1e-9 && distance < bestDistance) {
+                    best = (x, y); bestScore = score; bestDistance = distance
+                }
+            }
+        }
+        return best
+    }
+
+    private static let grid = 24
+
+    /// A square of half the shorter side, placed where the cloth fills it most (not the cut-off background).
     private static func patch(of image: CIImage) -> UIImage? {
-        let square = middleSquare(of: image.extent)
+        let extent = image.extent
+        let context = CIContext()
+        var square = middleSquare(of: extent)
         guard square.width >= 8 else { return nil }
+        // The lifted image's alpha, small, to find the fullest spot.
+        let small = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+            .scaledBy(x: CGFloat(grid) / extent.width, y: CGFloat(grid) / extent.height))
+        // Through a CGImage drawn into a bitmap context: there, row 0 is the top of the picture.
+        var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
+        if let alphaImage = context.createCGImage(small, from: CGRect(x: 0, y: 0, width: grid, height: grid)) {
+            pixels.withUnsafeMutableBytes { buffer in
+                CGContext(data: buffer.baseAddress, width: grid, height: grid, bitsPerComponent: 8, bytesPerRow: grid * 4,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                    .draw(alphaImage, in: CGRect(x: 0, y: 0, width: grid, height: grid))
+            }
+        }
+        let coverage = (0..<grid).map { row in (0..<grid).map { col in Double(pixels[(row * grid + col) * 4 + 3]) / 255 } }
+        let cellsWide = max(1, Int((square.width / extent.width * CGFloat(grid)).rounded()))
+        let cellsHigh = max(1, Int((square.height / extent.height * CGFloat(grid)).rounded()))
+        if let spot = fullestSquare(coverage, size: min(cellsWide, cellsHigh)) {
+            let cellW = extent.width / CGFloat(grid), cellH = extent.height / CGFloat(grid)
+            // Back to CIImage coordinates (y up).
+            let topY = extent.maxY - CGFloat(spot.y) * cellH
+            square.origin = CGPoint(x: min(extent.maxX - square.width, extent.minX + CGFloat(spot.x) * cellW),
+                                    y: max(extent.minY, topY - square.height))
+        }
         let scale = side / square.width
         let cropped = image.cropped(to: square)
             .transformed(by: CGAffineTransform(translationX: -square.minX, y: -square.minY).scaledBy(x: scale, y: scale))
-        let context = CIContext()
         guard let output = context.createCGImage(cropped, from: CGRect(x: 0, y: 0, width: side, height: side)) else { return nil }
         return UIImage(cgImage: output)
     }

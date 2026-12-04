@@ -32,4 +32,13 @@ final class OutfitTests: XCTestCase {
     func testBodyFitOfEmptyPictureIsWhole() {
         XCTAssertEqual(BodyFit.measure(rgba: [UInt8](repeating: 0, count: 4 * 4 * 4), width: 4, height: 4), .whole)
     }
+
+    func testFullestSquareAvoidsTheEmptyCorner() {
+        // 4×4: cloth only on the right half.
+        let grid: [[Double]] = (0..<4).map { _ in [0, 0, 1, 1] }
+        let spot = OutfitMaker.fullestSquare(grid, size: 2)
+        XCTAssertEqual(spot?.x, 2)
+        XCTAssertEqual(spot?.y, 1, "같이 꽉 차면 가운데에 가까운 쪽")
+        XCTAssertNil(OutfitMaker.fullestSquare(grid, size: 5))
+    }
 }
