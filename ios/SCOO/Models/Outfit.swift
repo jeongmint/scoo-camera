@@ -123,17 +123,17 @@ enum OutfitMaker {
         return CGRect(x: extent.midX - length / 2, y: extent.midY - length / 2, width: length, height: length)
     }
 
-    /// In a coverage grid (row 0 on top, 0…1 each cell), the square of `size` cells most filled with cloth.
-    /// Returns its cell origin; ties keep the one nearest the middle.
-    static func fullestSquare(_ coverage: [[Double]], size: Int) -> (x: Int, y: Int)? {
+    /// In a coverage grid (row 0 on top, 0…1 each cell), the `width`×`height` cells most filled with cloth: the
+    /// same area that is cut out. Returns its cell origin; ties keep the one nearest the middle, away from the edges.
+    static func fullestSquare(_ coverage: [[Double]], width: Int, height: Int) -> (x: Int, y: Int)? {
         let rows = coverage.count, cols = coverage.first?.count ?? 0
-        guard size > 0, rows >= size, cols >= size else { return nil }
+        guard width > 0, height > 0, rows >= height, cols >= width else { return nil }
         var best: (x: Int, y: Int)?, bestScore = -1.0, bestDistance = Double.infinity
-        for y in 0...(rows - size) {
-            for x in 0...(cols - size) {
+        for y in 0...(rows - height) {
+            for x in 0...(cols - width) {
                 var score = 0.0
-                for row in y..<(y + size) { for col in x..<(x + size) { score += coverage[row][col] } }
-                let distance = abs(Double(x) - Double(cols - size) / 2) + abs(Double(y) - Double(rows - size) / 2)
+                for row in y..<(y + height) { for col in x..<(x + width) { score += coverage[row][col] } }
+                let distance = abs(Double(x) - Double(cols - width) / 2) + abs(Double(y) - Double(rows - height) / 2)
                 if score > bestScore + 1e-9 || (abs(score - bestScore) <= 1e-9 && distance < bestDistance) {
                     best = (x, y); bestScore = score; bestDistance = distance
                 }
@@ -163,9 +163,10 @@ enum OutfitMaker {
             }
         }
         let coverage = (0..<grid).map { row in (0..<grid).map { col in Double(pixels[(row * grid + col) * 4 + 3]) / 255 } }
-        let cellsWide = max(1, Int((square.width / extent.width * CGFloat(grid)).rounded()))
-        let cellsHigh = max(1, Int((square.height / extent.height * CGFloat(grid)).rounded()))
-        if let spot = fullestSquare(coverage, size: min(cellsWide, cellsHigh)) {
+        // The cut square, in cells (the grid stretches with the picture, so it is wider or taller in cells).
+        let cellsWide = min(grid, max(1, Int((square.width / extent.width * CGFloat(grid)).rounded(.up))))
+        let cellsHigh = min(grid, max(1, Int((square.height / extent.height * CGFloat(grid)).rounded(.up))))
+        if let spot = fullestSquare(coverage, width: cellsWide, height: cellsHigh) {
             let cellW = extent.width / CGFloat(grid), cellH = extent.height / CGFloat(grid)
             // Back to CIImage coordinates (y up).
             let topY = extent.maxY - CGFloat(spot.y) * cellH

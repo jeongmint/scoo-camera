@@ -36,9 +36,17 @@ final class OutfitTests: XCTestCase {
     func testFullestSquareAvoidsTheEmptyCorner() {
         // 4×4: cloth only on the right half.
         let grid: [[Double]] = (0..<4).map { _ in [0, 0, 1, 1] }
-        let spot = OutfitMaker.fullestSquare(grid, size: 2)
+        let spot = OutfitMaker.fullestSquare(grid, width: 2, height: 2)
         XCTAssertEqual(spot?.x, 2)
         XCTAssertEqual(spot?.y, 1, "같이 꽉 차면 가운데에 가까운 쪽")
-        XCTAssertNil(OutfitMaker.fullestSquare(grid, size: 5))
+        XCTAssertNil(OutfitMaker.fullestSquare(grid, width: 5, height: 2))
+    }
+
+    func testFullestSquareChecksTheWholeCutArea() {
+        // 6 wide, 4 high: cloth in columns 0…3. A 3×2 area must stay inside the cloth, not just its first 2 columns.
+        let grid: [[Double]] = (0..<4).map { _ in [1, 1, 1, 1, 0, 0] }
+        let spot = OutfitMaker.fullestSquare(grid, width: 3, height: 2)
+        XCTAssertNotNil(spot)
+        XCTAssertLessThanOrEqual(spot!.x + 3, 4, "자를 넓이 전체가 천 안에 있어야 해요")
     }
 }
