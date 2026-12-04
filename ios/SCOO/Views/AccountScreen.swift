@@ -15,6 +15,10 @@ struct AccountScreen: View {
     @State private var note: String?
     @State private var confirmDelete = false
     @State private var confirmLogOut = false
+    /// The login already has another account: waiting for the user to confirm leaving this anonymous one.
+    @State private var pendingSwitch: (name: String, resume: SupabaseClient.AccountExists.Resume)?
+    /// Confirmed once: the next Apple login switches without asking again (if the same token could not be reused).
+    @State private var switchConfirmed = false
     @State private var loggingOut = false
     @State private var deleting = false
     @StateObject private var social = SocialStore()
@@ -49,6 +53,33 @@ struct AccountScreen: View {
         .glassSheet()
         .navigationTitle("계정").navigationBarTitleDisplayMode(.inline)
         .task { await refreshAccount() }
+        .confirmationDialog("이 \(pendingSwitch?.name ?? "") 계정에는 이미 스쿠 계정이 있어요",
+                            isPresented: Binding(get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } }),
+                            titleVisibility: .visible) {
+            Button("그 계정으로 바꾸기", role: .destructive) { Task { await confirmSwitch() } }
+            Button("취소", role: .cancel) { pendingSwitch = nil }
+        } message: {
+            Text("바꾸면 지금 익명 계정에서 받은 유리병·편지와 사람 친구 목록은 더 볼 수 없어요. 이 iPhone의 사진과 키우는 친구들은 그대로예요. 지금 계정을 지키려면 아직 다른 계정이 없는 로그인으로 이어 주세요.")
+        }
+    }
+
+    private func confirmSwitch() async {
+        guard let pending = pendingSwitch else { return }
+        pendingSwitch = nil
+        switchConfirmed = true
+        do {
+            _ = try await SupabaseClient.shared.switchAfterConfirming(pending.resume, browser: { try await WebLogin.open($0) })
+            loginNote = "이 \(pending.name) 계정에 있던 기존 계정으로 돌아왔어요."
+        } catch is WebLogin.Cancelled {
+        } catch {
+            // An Apple token may not work twice: one more tap on the button finishes it without asking again.
+            if case .idToken(let provider, _, _) = pending.resume, provider == "apple" {
+                loginNote = "Apple로 계속하기를 한 번 더 눌러 주세요."
+            } else {
+                loginNote = error.localizedDescription
+            }
+        }
+        await refreshAccount()
     }
 
     private var header: some View {
@@ -213,6 +244,8 @@ struct AccountScreen: View {
             case .linked: loginNote = "\(option.title) 계정과 이어졌어요. 이제 앱을 지워도 그대로 남아요."
             case .switched: loginNote = "이 \(option.title) 계정에 있던 기존 계정으로 돌아왔어요."
             }
+        } catch let exists as SupabaseClient.AccountExists {
+            pendingSwitch = (option.title, exists.resume)
         } catch is WebLogin.Cancelled {
         } catch {
             loginNote = error.localizedDescription
@@ -231,10 +264,13 @@ struct AccountScreen: View {
                 return
             }
             do {
-                switch try await SupabaseClient.shared.signInWithApple(idToken: token, nonce: appleNonce) {
+                switch try await SupabaseClient.shared.signInWithApple(idToken: token, nonce: appleNonce, allowSwitch: switchConfirmed) {
                 case .linked: loginNote = "Apple 계정과 이어졌어요. 이제 앱을 지워도 그대로 남아요."
                 case .switched: loginNote = "이 Apple 계정에 있던 기존 계정으로 돌아왔어요."
                 }
+                switchConfirmed = false
+            } catch let exists as SupabaseClient.AccountExists {
+                pendingSwitch = ("Apple", exists.resume)
             } catch {
                 loginNote = error.localizedDescription
             }
