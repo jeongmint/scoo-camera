@@ -221,6 +221,7 @@ struct CameraScreen: View {
         .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
+            await creditWorkouts()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bottleClock = Date(); welcomeSeasonFriends() }
@@ -768,6 +769,15 @@ struct CameraScreen: View {
         guard floater != nil, let credit = await DailyActivity.shared.creditSteps(garden: garden, floating: companionRaw) else { return }
         try? await Task.sleep(for: .seconds(1.5))
         notify("오늘 \(credit.steps.formatted())걸음 같이 걸었어요 · \(heroName) +\(credit.exp) EXP")
+    }
+
+    // MARK: Workouts (운동하며 자라기)
+
+    /// Today's workouts from Health → EXP for the floating friend (10 minutes +5, up to +30 a day, apart from steps).
+    private func creditWorkouts() async {
+        guard floater != nil, let credit = await DailyActivity.shared.creditWorkouts(garden: garden, floating: companionRaw) else { return }
+        try? await Task.sleep(for: .seconds(3))
+        notify("\(credit.summary.phrase) 같이 했어요 · \(heroName) +\(credit.exp) EXP")
     }
 
     // MARK: Talk (음성 대화)

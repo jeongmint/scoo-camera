@@ -33,4 +33,22 @@ final class DailyActivityTests: XCTestCase {
         XCTAssertEqual(day.claimPet(now: now), 0)
         XCTAssertEqual(day.claimTalk(now: now.addingTimeInterval(86_400)), ActivityRules.talkEXP)
     }
+
+    func testWorkoutsGiveFivePerTenMinutesApartFromSteps() {
+        XCTAssertEqual(ActivityRules.workoutUnits(minutes: 9), 0)
+        XCTAssertEqual(ActivityRules.workoutUnits(minutes: 45), 4)
+        XCTAssertEqual(ActivityRules.workoutUnits(minutes: 200), ActivityRules.maxWorkoutUnits)
+        let day = activity()
+        let morning = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(day.claimSteps(9_000, now: morning), 30)
+        XCTAssertEqual(day.claimWorkout(minutes: 25, now: morning), 10, "걸음 수 상한과 따로 세요")
+        XCTAssertEqual(day.claimWorkout(minutes: 28, now: morning), 0)
+        XCTAssertEqual(day.claimWorkout(minutes: 90, now: morning), 20, "하루 최대 30")
+        XCTAssertEqual(day.claimWorkout(minutes: 10, now: morning.addingTimeInterval(86_400)), 5)
+    }
+
+    func testWorkoutPhrase() {
+        XCTAssertEqual(WorkoutSummary(minutes: 40, kind: "수영", swimMeters: 800).phrase, "오늘 수영 800m")
+        XCTAssertEqual(WorkoutSummary(minutes: 30, kind: "달리기", swimMeters: 0).phrase, "오늘 달리기 30분")
+    }
 }
