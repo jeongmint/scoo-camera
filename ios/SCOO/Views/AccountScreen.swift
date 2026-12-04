@@ -14,6 +14,8 @@ struct AccountScreen: View {
     @State private var nickname = ""
     @State private var note: String?
     @State private var confirmDelete = false
+    @State private var confirmLogOut = false
+    @State private var loggingOut = false
     @State private var deleting = false
     @StateObject private var social = SocialStore()
 
@@ -25,8 +27,10 @@ struct AccountScreen: View {
                     Text("서버 키가 아직 없어서 유리병은 이 기기 안에서만 시험해요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else if accountID == nil {
+                    // After logging out (or before the first account): log back in, or start fresh.
+                    loginButtons
                     Button { Task { await connect() } } label: {
-                        Text(connecting ? "연결 중…" : "익명으로 시작하기").loginLabel(fill: Palette.sage, text: .white)
+                        Text(connecting ? "연결 중…" : "익명으로 새로 시작하기").loginLabel(fill: Palette.sage, text: .white)
                     }
                     .buttonStyle(.plain).disabled(connecting)
                 } else if anonymous {
@@ -53,6 +57,10 @@ struct AccountScreen: View {
             Text(anonymous ? "친구들을 잃어버리지 않게" : "계정이 지켜지고 있어요")
                 .font(.title3.weight(.semibold))
             Text(accountLabel).font(.footnote).foregroundStyle(.secondary)
+            if accountID == nil && SupabaseConfig.isConfigured {
+                Text("전에 쓰던 \(loginNames) 계정으로 로그인하면 친구·유리병·편지가 돌아와요.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
             if anonymous && accountID != nil {
                 Text("\(loginNames) 중 하나로 이어 두면 앱을 지우거나 폰을 바꿔도 친구·유리병·편지가 그대로 남아요.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -111,6 +119,20 @@ struct AccountScreen: View {
                     .padding(16)
             }
             Divider().padding(.leading, 16)
+            // Only a linked account can come back after logging out; an anonymous one would be lost for good.
+            if !anonymous {
+                Button { confirmLogOut = true } label: {
+                    Text(loggingOut ? "로그아웃 중…" : "로그아웃").frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                }
+                .disabled(loggingOut)
+                .confirmationDialog("로그아웃할까요?", isPresented: $confirmLogOut, titleVisibility: .visible) {
+                    Button("로그아웃") { Task { await logOut() } }
+                    Button("취소", role: .cancel) { }
+                } message: {
+                    Text("\(providerName)로 다시 로그인하면 친구·편지·유리병이 그대로 돌아와요. 이 iPhone의 사진과 친구들은 그대로 남아요.")
+                }
+                Divider().padding(.leading, 16)
+            }
             Button(role: .destructive) { confirmDelete = true } label: {
                 Text(deleting ? "지우는 중…" : "계정 삭제").frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
@@ -123,6 +145,21 @@ struct AccountScreen: View {
             }
         }
         .background(Glass.row, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func logOut() async {
+        loggingOut = true
+        defer { loggingOut = false }
+        let name = providerName
+        await SupabaseClient.shared.logOut()
+        // Bottle and letter reminders belong to the account that logged out.
+        await LocalNotifier.cancelAll()
+        loginNote = "로그아웃했어요. \(name)로 다시 로그인하면 돌아와요."
+        await refreshAccount()
+    }
+
+    private var providerName: String {
+        ["apple": "Apple", "google": "Google", "kakao": "카카오"][provider ?? ""] ?? "같은 계정"
     }
 
     private func deleteAccount() async {

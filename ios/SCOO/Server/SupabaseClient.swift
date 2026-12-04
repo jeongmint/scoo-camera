@@ -244,6 +244,21 @@ actor SupabaseClient {
         keychain.delete()
     }
 
+    /// Logs out of a linked account: tells the server to end this session (best effort, so it works offline
+    /// too), then forgets it on this phone. Logging in again with the same Apple·Google·카카오 brings it back.
+    /// The next server call makes a fresh anonymous account, as on a first launch.
+    func logOut() async {
+        if let session, let key = SupabaseConfig.anonKey {
+            var request = URLRequest(url: SupabaseConfig.url.appendingPathComponent("auth/v1/logout"))
+            request.httpMethod = "POST"
+            request.setValue(key, forHTTPHeaderField: "apikey")
+            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+            request.timeoutInterval = 10
+            _ = try? await urlSession.data(for: request)
+        }
+        signOut()
+    }
+
     /// Deletes this account and everything of it on the server (bottles already given to someone stay theirs),
     /// then forgets the session on this phone. Photos in the app album are not touched.
     func deleteAccount() async throws {
