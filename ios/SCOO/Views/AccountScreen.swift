@@ -150,20 +150,27 @@ struct AccountScreen: View {
                     .padding(16)
             }
             Divider().padding(.leading, 16)
-            // Only a linked account can come back after logging out; an anonymous one would be lost for good.
-            if !anonymous {
-                Button { confirmLogOut = true } label: {
-                    Text(loggingOut ? "로그아웃 중…" : "로그아웃").frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                }
-                .disabled(loggingOut)
-                .confirmationDialog("로그아웃할까요?", isPresented: $confirmLogOut, titleVisibility: .visible) {
-                    Button("로그아웃") { Task { await logOut() } }
-                    Button("취소", role: .cancel) { }
-                } message: {
-                    Text("\(providerName)로 다시 로그인하면 친구·편지·유리병이 그대로 돌아와요. 이 iPhone의 사진과 친구들은 그대로 남아요.")
-                }
-                Divider().padding(.leading, 16)
+            // A linked account comes back by logging in again; an anonymous one is gone for good, so it warns first.
+            Button(role: anonymous ? .destructive : nil) { confirmLogOut = true } label: {
+                Text(loggingOut ? "로그아웃 중…" : "로그아웃").frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
+            .disabled(loggingOut)
+            .confirmationDialog(anonymous ? "익명 계정은 로그아웃하면 사라져요" : "로그아웃할까요?",
+                                isPresented: $confirmLogOut, titleVisibility: .visible) {
+                if anonymous {
+                    Button("계정을 지우고 로그아웃", role: .destructive) { Task { await logOut() } }
+                } else {
+                    Button("로그아웃") { Task { await logOut() } }
+                }
+                Button("취소", role: .cancel) { }
+            } message: {
+                if anonymous {
+                    Text("익명 계정은 다시 로그인할 방법이 없어서, 로그아웃하면 유리병·편지·사람 친구 목록이 모두 사라지고 되돌릴 수 없어요. 지키려면 먼저 위에서 \(loginNames) 중 하나로 이어 주세요. 이 iPhone의 사진과 키우는 친구들은 그대로예요.")
+                } else {
+                    Text("\(providerName)로 다시 로그인하면 유리병·편지·사람 친구 목록이 그대로 돌아와요. 이 iPhone의 사진과 키우는 친구들은 그대로예요.")
+                }
+            }
+            Divider().padding(.leading, 16)
             Button(role: .destructive) { confirmDelete = true } label: {
                 Text(deleting ? "지우는 중…" : "계정 삭제").frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
@@ -181,11 +188,23 @@ struct AccountScreen: View {
     private func logOut() async {
         loggingOut = true
         defer { loggingOut = false }
-        let name = providerName
-        await SupabaseClient.shared.logOut()
-        // Bottle and letter reminders belong to the account that logged out.
-        await LocalNotifier.cancelAll()
-        loginNote = "로그아웃했어요. \(name)로 다시 로그인하면 돌아와요."
+        if anonymous {
+            // Nobody could ever log back in to it, so its server records go too (as 계정 삭제), not left behind.
+            do {
+                try await SupabaseClient.shared.deleteAccount()
+            } catch {
+                loginNote = "서버에 닿지 않아 로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요."
+                return
+            }
+            await LocalNotifier.cancelAll()
+            loginNote = "로그아웃하고 익명 계정을 지웠어요. 다시 시작하면 새 계정이 만들어져요."
+        } else {
+            let name = providerName
+            await SupabaseClient.shared.logOut()
+            // Bottle and letter reminders belong to the account that logged out.
+            await LocalNotifier.cancelAll()
+            loginNote = "로그아웃했어요. \(name)로 다시 로그인하면 돌아와요."
+        }
         await refreshAccount()
     }
 
