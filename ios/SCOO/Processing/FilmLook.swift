@@ -2,7 +2,7 @@ import Foundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// The film looks. Each keeps the CCD finish (soft glow, slight softness, fine grain in the shadows) and differs in
+/// The film looks. Each keeps the CCD finish (soft glow, slight softness) and differs in grain (`grain`) and
 /// color: Eternal first, then the other CCD moods (`CCDPalette`). Stored by raw value in photo records.
 enum FilmLook: String, CaseIterable, Identifiable, Codable {
     case eternal = "Eternal"
@@ -54,20 +54,80 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Grain, relative to Eternal's.
-    private var grain: Double {
+    /// Each look's own film grain: how strong, how big, how colorful, where in the picture, and its tint.
+    struct Grain: Equatable {
+        enum Zone { case shadows, midtones, everywhere }
+        /// Peak change in brightness (0…1): the grain goes from −amount to +amount.
+        var amount: Double
+        /// Grain size in pixels of a 1600 px photo (scaled with the photo, so it looks the same at any size).
+        var size: Double
+        /// 0 gray grain … 1 colored (high ISO compact camera) grain.
+        var color: Double
+        var zone: Zone
+        /// Per-channel strength (red, green, blue): a little blue for cool grain, yellow for Plush.
+        var tint: (r: Double, g: Double, b: Double) = (1, 1, 1)
+
+        static func == (a: Grain, b: Grain) -> Bool {
+            a.amount == b.amount && a.size == b.size && a.color == b.color && a.zone == b.zone
+                && a.tint.r == b.tint.r && a.tint.g == b.tint.g && a.tint.b == b.tint.b
+        }
+    }
+
+    var grain: Grain {
         switch self {
-        case .eternal: return 1
-        case .vibey: return 1.4
-        case .airy, .toasty: return 0.7
-        case .mellow: return 0.85
-        case .plush: return 0.9
+        // Fine and nearly gray, in the shadows: the reference.
+        case .eternal: return Grain(amount: 0.035, size: 1.3, color: 0.2, zone: .shadows, tint: (1, 1, 1.1))
+        // Night street compact: colored high-ISO noise, mostly where it is dark.
+        case .vibey: return Grain(amount: 0.045, size: 1.4, color: 0.45, zone: .shadows, tint: (1, 1, 1.15))
+        // Clear daylight: very fine and faint.
+        case .airy: return Grain(amount: 0.022, size: 1, color: 0.1, zone: .everywhere)
+        // Painted and smoothed: almost none.
+        case .toasty: return Grain(amount: 0.012, size: 1, color: 0, zone: .shadows)
+        // Soft: big, gentle grain in the middle tones.
+        case .mellow: return Grain(amount: 0.04, size: 2.6, color: 0.15, zone: .midtones)
+        // Old yellowish compact: warm grain in the middle tones.
+        case .plush: return Grain(amount: 0.045, size: 1.6, color: 0.3, zone: .midtones, tint: (1.15, 1.05, 0.8))
         }
     }
 
     /// Toasty's painted texture: the old camera smoothed fine detail away and then sharpened edges hard, so flat areas
     /// look brushed and outlines look drawn.
     private var painterly: Bool { self == .toasty }
+
+    /// Adds `grain` on top of `image`: random noise grown to the grain size, partly gray, tinted, and kept to its zone.
+    static func addGrain(_ grain: Grain, to image: CIImage, pixelScale: CGFloat, extent: CGRect) -> CIImage {
+        guard grain.amount > 0, let random = CIFilter.randomGenerator().outputImage else { return image }
+        let scale = max(1, CGFloat(grain.size) * pixelScale)
+        // Grown noise is blended between samples, which lowers its spread to about 2/3: bring it back.
+        let spread: CGFloat = scale > 1.05 ? 1.5 : 1
+        let noise = random.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: grain.color])
+        // Uniform 0…1 noise to −amount…+amount per channel (times the tint).
+        let a = CGFloat(grain.amount) * spread
+        let grainImage = noise.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 2 * a * grain.tint.r, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: 2 * a * grain.tint.g, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 2 * a * grain.tint.b, w: 0),
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+            "inputBiasVector": CIVector(x: -a * grain.tint.r, y: -a * grain.tint.g, z: -a * grain.tint.b, w: 0)
+        ]).cropped(to: extent)
+        let noisy = grainImage.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: image])
+        let curve: [CGFloat]
+        switch grain.zone {
+        case .everywhere: return noisy.cropped(to: extent)
+        case .shadows: curve = [1, 0.85, 0.5, 0.2, 0.05]
+        case .midtones: curve = [0.3, 0.8, 1, 0.8, 0.3]
+        }
+        // How much grain each brightness gets (0, ¼, ½, ¾, 1 → curve).
+        let mask = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+            .applyingFilter("CIToneCurve", parameters: [
+                "inputPoint0": CIVector(x: 0, y: curve[0]), "inputPoint1": CIVector(x: 0.25, y: curve[1]),
+                "inputPoint2": CIVector(x: 0.5, y: curve[2]), "inputPoint3": CIVector(x: 0.75, y: curve[3]),
+                "inputPoint4": CIVector(x: 1, y: curve[4]),
+            ])
+        return noisy.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: mask])
+            .cropped(to: extent)
+    }
 
     func apply(to input: CIImage, finishing: Bool) -> CIImage {
         // Use a defined sRGB LUT space so neutral reference grays don't shift with the device profile.
@@ -95,21 +155,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
                 image = image.clampedToExtent().applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.02, "inputSharpness": 0.3]).cropped(to: input.extent)
                 image = image.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 0.23 * pixelScale]).cropped(to: input.extent)
             }
-            if let noise = CIFilter.randomGenerator().outputImage {
-                let monoNoise = noise.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.25])
-                let amount = CGFloat(grain)
-                let grainImage = monoNoise.applyingFilter("CIColorMatrix", parameters: [
-                    "inputRVector": CIVector(x: 0.012 * amount, y: 0, z: 0, w: 0),
-                    "inputGVector": CIVector(x: 0, y: 0.012 * amount, z: 0, w: 0),
-                    "inputBVector": CIVector(x: 0, y: 0, z: 0.014 * amount, w: 0),
-                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-                    "inputBiasVector": CIVector(x: -0.006 * amount, y: -0.006 * amount, z: -0.007 * amount, w: 0)
-                ]).cropped(to: input.extent)
-                let noisy = grainImage.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: image])
-                let shadowMask = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
-                    .applyingFilter("CIColorInvert")
-                image = noisy.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: shadowMask])
-            }
+            image = Self.addGrain(grain, to: image, pixelScale: pixelScale, extent: input.extent)
         }
         return image.cropped(to: input.extent)
     }
