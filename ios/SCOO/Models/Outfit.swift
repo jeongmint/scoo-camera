@@ -69,6 +69,12 @@ final class OutfitStore: ObservableObject {
     /// The pattern shown on the friend right now, nil when not wearing.
     var worn: UIImage? { wearing ? pattern : nil }
 
+    /// The user's own answer to what the clothes are.
+    func setKind(_ kind: OutfitKind) {
+        defaults.set(kind.rawValue, forKey: "outfitKind")
+        self.kind = kind
+    }
+
     func put(_ pattern: UIImage, kind: OutfitKind) {
         if let url = fileURL, let data = pattern.pngData() { try? data.write(to: url, options: .atomic) }
         defaults.set(kind.rawValue, forKey: "outfitKind")

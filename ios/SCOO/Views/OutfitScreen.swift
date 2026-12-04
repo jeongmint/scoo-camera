@@ -24,6 +24,8 @@ struct OutfitScreen<Picture: View>: View {
                         .overlay { if working { ProgressView() } }
                     Text(caption).font(.headline).multilineTextAlignment(.center)
                     if let trial {
+                        // Vision only guesses (a swimsuit and a leotard look alike): one tap fixes it.
+                        KindChips(selected: trial.kind) { self.trial?.kind = $0 }
                         Button { outfit.put(trial.pattern, kind: trial.kind); dismiss() } label: {
                             Label("\(trial.kind.title) 입히기", systemImage: "checkmark").frame(maxWidth: .infinity)
                         }
@@ -38,6 +40,7 @@ struct OutfitScreen<Picture: View>: View {
                     .buttonStyle(.bordered)
                     .disabled(working)
                     if outfit.pattern != nil, trial == nil {
+                        KindChips(selected: outfit.kind) { outfit.setKind($0) }
                         Toggle("\(outfit.kind.title) 입고 있기", isOn: $outfit.wearing)
                     }
                     Text("수영복·발레복·운동복, 어떤 옷이든 바닥에 펼쳐 놓고 무늬가 잘 보이게 찍어요. 새로 찍으면 지금 옷이 바뀌어요. 옷 사진은 이 iPhone 안에서만 쓰고 무늬만 남겨요.")
@@ -72,6 +75,27 @@ struct OutfitScreen<Picture: View>: View {
         problem = nil
         defer { working = false }
         if let made = await OutfitMaker.make(from: image) { trial = made } else { problem = "옷을 찾지 못했어요. 무늬가 크게 보이게 다시 찍어 볼래요?" }
+    }
+}
+
+/// 수영복 · 발레복 · 운동복 · 옷: the guess comes picked, a tap changes it.
+struct KindChips: View {
+    let selected: OutfitKind
+    let pick: (OutfitKind) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(OutfitKind.allCases, id: \.self) { kind in
+                Button { pick(kind) } label: {
+                    Text(kind.title).font(.subheadline.weight(kind == selected ? .semibold : .regular))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(kind == selected ? Color.accentColor.opacity(0.85) : Color.white.opacity(0.1), in: Capsule())
+                        .foregroundStyle(kind == selected ? .white : .primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(kind == selected ? .isSelected : [])
+            }
+        }
     }
 }
 
