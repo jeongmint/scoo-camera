@@ -104,6 +104,9 @@ enum OutfitMaker {
                                                                   croppedToInstancesExtent: true) {
                 source = CIImage(cvPixelBuffer: buffer)
             }
+            #if DEBUG
+            print("[Outfit] lifted things: \(lift.results?.first?.allInstances.count ?? 0), labels: \((classify.results ?? []).prefix(5).map { "\($0.identifier) \(String(format: "%.2f", $0.confidence))" })")
+            #endif
             let labels = (classify.results ?? []).filter { $0.confidence > 0.05 }.map(\.identifier)
             guard let pattern = patch(of: source) else { return nil }
             return (pattern: pattern, kind: OutfitKind.from(labels: labels))
@@ -150,6 +153,13 @@ enum OutfitMaker {
 
     private static let grid = 24
 
+    /// Moves `rect` to the origin first, then scales it to `width`×`height`. (`translation.scaledBy` would scale
+    /// first and push the cut out of the picture.)
+    static func fitTransform(_ rect: CGRect, width: CGFloat, height: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(translationX: -rect.minX, y: -rect.minY)
+            .concatenating(CGAffineTransform(scaleX: width / rect.width, y: height / rect.height))
+    }
+
     /// A square of half the shorter side, placed where the cloth fills it most (not the cut-off background).
     private static func patch(of image: CIImage) -> UIImage? {
         let extent = image.extent
@@ -157,8 +167,7 @@ enum OutfitMaker {
         var square = middleSquare(of: extent)
         guard square.width >= 8 else { return nil }
         // The lifted image's alpha, small, to find the fullest spot.
-        let small = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
-            .scaledBy(x: CGFloat(grid) / extent.width, y: CGFloat(grid) / extent.height))
+        let small = image.transformed(by: fitTransform(extent, width: CGFloat(grid), height: CGFloat(grid)))
         // Through a CGImage drawn into a bitmap context: there, row 0 is the top of the picture.
         var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
         if let alphaImage = context.createCGImage(small, from: CGRect(x: 0, y: 0, width: grid, height: grid)) {
@@ -179,10 +188,13 @@ enum OutfitMaker {
             square.origin = CGPoint(x: min(extent.maxX - square.width, extent.minX + CGFloat(spot.x) * cellW),
                                     y: max(extent.minY, topY - square.height))
         }
-        let scale = side / square.width
-        let cropped = image.cropped(to: square)
-            .transformed(by: CGAffineTransform(translationX: -square.minX, y: -square.minY).scaledBy(x: scale, y: scale))
-        guard let output = context.createCGImage(cropped, from: CGRect(x: 0, y: 0, width: side, height: side)) else { return nil }
+        let cropped = image.cropped(to: square).transformed(by: fitTransform(square, width: side, height: side))
+        guard let output = context.createCGImage(cropped, from: CGRect(x: 0, y: 0, width: side, height: side)) else {
+            #if DEBUG
+            print("[Outfit] could not draw the pattern: extent \(extent), square \(square)")
+            #endif
+            return nil
+        }
         return UIImage(cgImage: output)
     }
 }

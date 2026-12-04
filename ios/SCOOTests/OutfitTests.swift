@@ -49,4 +49,16 @@ final class OutfitTests: XCTestCase {
         XCTAssertNotNil(spot)
         XCTAssertLessThanOrEqual(spot!.x + 3, 4, "자를 넓이 전체가 천 안에 있어야 해요")
     }
+
+    func testFitTransformPutsTheCutAtTheOrigin() {
+        // The middle of a 3024×4032 photo, cut to 256×256: its corners must land on (0,0) and (256,256).
+        let square = CGRect(x: 756, y: 1260, width: 1512, height: 1512)
+        let transform = OutfitMaker.fitTransform(square, width: 256, height: 256)
+        let low = CGPoint(x: square.minX, y: square.minY).applying(transform)
+        let high = CGPoint(x: square.maxX, y: square.maxY).applying(transform)
+        XCTAssertEqual(low.x, 0, accuracy: 0.001)
+        XCTAssertEqual(low.y, 0, accuracy: 0.001)
+        XCTAssertEqual(high.x, 256, accuracy: 0.001)
+        XCTAssertEqual(high.y, 256, accuracy: 0.001)
+    }
 }
