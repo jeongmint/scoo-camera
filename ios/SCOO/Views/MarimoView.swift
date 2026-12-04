@@ -143,6 +143,8 @@ struct GardenScreen: View {
     @StateObject private var locator = DistrictLocator()
     @AppStorage("keepsakePhotoID") private var keepsakeID = ""
     @AppStorage("companion") private var companionRaw = ""
+    /// The workout calendar only shows while 운동하며 자라기 is on (Settings).
+    @AppStorage("workoutGrowth") private var workoutGrowth = true
 
     private struct RenderedFilm: Identifiable {
         let id = UUID()
@@ -271,7 +273,9 @@ struct GardenScreen: View {
                         .buttonStyle(.plain)
                     }
                     VStack(spacing: 10) {
-                        NavigationLink { WorkoutCalendarScreen() } label: { menuRow("모리랑 운동한 날 (달력)", systemImage: "calendar") }
+                        if workoutGrowth {
+                            NavigationLink { WorkoutCalendarScreen() } label: { menuRow("모리랑 운동한 날 (달력)", systemImage: "calendar") }
+                        }
                         NavigationLink { FriendBoxScreen() } label: { menuRow("모리 상자 (레벨·성장)", systemImage: "shippingbox") }
                         NavigationLink { CollectionScreen() } label: { menuRow("모리 도감", systemImage: "square.grid.3x3") }
                         NavigationLink { BreedScreen() } label: { menuRow("교배하러 가기", systemImage: "heart.circle") }

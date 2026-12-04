@@ -101,7 +101,7 @@ struct SettingsScreen: View {
             } footer: { Text("iPhone이 센 오늘 걸음 수만큼 떠 있는 모리가 자라요(1,000걸음마다 +5, 하루 최대 +30 EXP). 걸음 수는 이 iPhone 안에서만 읽고 어디에도 보내지 않아요. 하루 처음 이야기하면 +10, 모리 화면에서 처음 쓰다듬으면 +5도 받아요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("운동하며 자라기", isOn: $workoutGrowth)
-            } footer: { Text("Apple Watch 운동 앱 등으로 건강 앱에 남은 오늘의 운동(수영·달리기·자전거·요가…)만큼 떠 있는 모리가 자라요(10분마다 +5, 하루 최대 +30 EXP, 걸음 수와 별도). 운동 기록은 이 iPhone 안에서만 읽고 어디에도 보내지 않아요.") }.listRowBackground(Glass.row)
+            } footer: { Text("Apple Watch 운동 앱 등으로 건강 앱에 남은 오늘의 운동(수영·달리기·자전거·요가…)만큼 떠 있는 모리가 자라요(10분마다 +5, 하루 최대 +30 EXP, 걸음 수와 별도). 운동 기록은 이 iPhone 안에서만 읽고 어디에도 보내지 않아요. 켜 두면 모리 화면 메뉴에 '모리랑 운동한 날' 달력도 나와요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("날씨 효과", isOn: $weatherEffects)
                 if weatherEffects {
