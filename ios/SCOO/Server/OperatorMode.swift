@@ -1,6 +1,6 @@
 import Foundation
 
-/// 운영자 모드: the test menu (모든 친구 열기, 1분 배송, 첫 친구 다시 받기) for operator accounts only.
+/// 운영자 모드: the test menu (모든 모리 열기, 1분 배송, 첫 모리 다시 받기) for operator accounts only.
 /// The server decides (`am_i_operator`, profiles.is_tester), and also refuses fast delivery and extra bottles
 /// to everyone else; the answer is kept here so the menu shows without waiting.
 enum OperatorMode {

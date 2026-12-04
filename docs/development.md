@@ -21,7 +21,7 @@ ios/
     App/                 시작점, 폰 알림
     Camera/              촬영, 대화 모드(음성 인식·목소리·기기 안 AI)
     Processing/          Eternal LUT, Vision, 사진 저장
-    Models/              성장, 친구, 시군구, 유리병, 편지, 교배
+    Models/              성장, 모리, 시군구, 유리병, 편지, 교배
     Server/              Supabase 연결, 로그인, 친구·편지, 운영자 모드
     Views/               카메라, 앨범, 지도, 유리병, 편지함, 도감, 설정
   SCOOWidget/            홈·잠금 화면 위젯, 산책 모드
@@ -45,11 +45,11 @@ xcodebuild -project ios/SCOO.xcodeproj -scheme SCOO \
 
 프로젝트 파일은 생성기로 만들어요. Xcode에서 바꾼 프로젝트 설정은 다시 만들기 전에 생성기에도 넣어 주세요.
 
-캐릭터 그림을 새로 넣을 때는 크기를 맞춰 주세요. `python3 scripts/check_character_sizes.py`가 작게 보이는 그림을 찾고, `--fit 아이디 원본.png`로 다른 친구들과 같은 크기(칸의 96%)로 맞춰요.
+캐릭터 그림을 새로 넣을 때는 크기를 맞춰 주세요. `python3 scripts/check_character_sizes.py`가 작게 보이는 그림을 찾고, `--fit 아이디 원본.png`로 다른 모리들과 같은 크기(칸의 96%)로 맞춰요.
 
 ## 운영
 
-- **운영자 모드**: 서버가 운영자로 표시한 계정에만 설정에 보여요(첫 친구 다시 받기, 모든 친구 열기, 1분 배송, 신고 처리). 운영자 지정은 SQL Editor에서 `update public.profiles set is_tester = true where id = '<계정 번호>';`로 해요.
+- **운영자 모드**: 서버가 운영자로 표시한 계정에만 설정에 보여요(첫 모리 다시 받기, 모든 모리 열기, 1분 배송, 신고 처리). 운영자 지정은 SQL Editor에서 `update public.profiles set is_tester = true where id = '<계정 번호>';`로 해요.
 - **신고 처리**: 운영자 모드 → 신고 처리에서 '문제 없음', '편지 지우기', '지우고 7일 정지' 중에 골라요.
 - **남용 막기**: 대화 AI와 교배 그림은 계정별·전체 하루 한도가 있어요(익명 계정은 더 적게). 친구 코드는 하루 30번까지 넣을 수 있어요. 익명 가입 속도는 Supabase 대시보드 Authentication → Rate Limits에서 정해요.
 - **프로젝트 멈춤 막기**: 무료 Supabase 프로젝트는 일주일 동안 요청이 적으면 멈춰요. GitHub Actions(`.github/workflows/keep-alive.yml`)가 매일 한 번 깨워요.
