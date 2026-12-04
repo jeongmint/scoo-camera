@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 struct SwimRootView: View {
     @EnvironmentObject private var swim: SwimSession
@@ -53,47 +54,70 @@ struct SwimStartView: View {
     }
 }
 
-/// Glance-only in the water (water lock is on): Mori bobbing in bubbles, meters, laps, time.
+/// Glance-only in the water: water lock stops touches and the crown scrolling, so everything fits one screen.
+/// Mori big in its bubbles, meters and laps, then time, pace, calories and heart rate. 끝내기 shows once unlocked.
 struct SwimmingView: View {
     @EnvironmentObject private var swim: SwimSession
-    @EnvironmentObject private var phone: PhoneLink
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            ScrollView {
-                VStack(spacing: 4) {
-                    ZStack {
-                        Bubbles(time: t)
-                        MoriPicture()
-                            .frame(height: 64)
-                            .offset(y: sin(t * 1.6) * 5)
-                            .rotationEffect(.degrees(sin(t * 0.9) * 6))
+            let seconds = context.date.timeIntervalSince(swim.startDate ?? context.date)
+            let locked = WKInterfaceDevice.current().isWaterLockEnabled
+            VStack(spacing: 3) {
+                ZStack(alignment: .bottom) {
+                    Bubbles(time: t)
+                    MoriPicture()
+                        .frame(height: locked ? 84 : 58)
+                        .offset(y: sin(t * 1.6) * 5 - 6)
+                        .rotationEffect(.degrees(sin(t * 0.9) * 6))
+                    Text(SwimCheer.line(meters: swim.meters)).font(.caption2).foregroundStyle(.teal)
+                        .padding(.horizontal, 6).background(.black.opacity(0.55), in: Capsule())
+                }
+                .frame(height: locked ? 92 : 64)
+                .animation(.easeInOut(duration: 1), value: Int(t))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(swim.meters.formatted())m").font(.system(size: 30, weight: .semibold, design: .rounded))
+                    Text("\(swim.laps)랩").font(.footnote).foregroundStyle(.secondary)
+                }
+                Grid(horizontalSpacing: 10, verticalSpacing: 2) {
+                    GridRow {
+                        Metric(symbol: "stopwatch", value: SwimCheer.clock(seconds), tint: .yellow)
+                        Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: swim.meters, seconds: seconds), unit: "/100m", tint: .teal)
                     }
-                    .frame(height: 74)
-                    .animation(.easeInOut(duration: 1), value: Int(t))
-                    Text(SwimCheer.line(meters: swim.meters)).font(.footnote).foregroundStyle(.teal)
-                    Text("\(swim.meters.formatted())m").font(.system(size: 34, weight: .semibold, design: .rounded))
-                    HStack {
-                        Text("\(swim.laps)랩")
-                        Spacer()
-                        Text(elapsed(at: context.date)).monospacedDigit()
+                    GridRow {
+                        Metric(symbol: "flame.fill", value: "\(swim.calories)", unit: "kcal", tint: .orange)
+                        Metric(symbol: "heart.fill", value: swim.heartRate.map(String.init) ?? "--", unit: "bpm", tint: .red)
                     }
-                    .font(.footnote)
+                }
+                if locked {
+                    Text("Crown을 돌려 잠금 풀기").font(.system(size: 10)).foregroundStyle(.secondary)
+                } else {
                     Button(role: .destructive) { swim.end() } label: {
                         Text(swim.phase == .saving ? "저장 중…" : "끝내기")
                     }
                     .disabled(swim.phase == .saving)
-                    Text("물에서 나오면 Digital Crown을 돌려 잠금을 풀어요").font(.caption2).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                 }
             }
         }
     }
+}
 
-    private func elapsed(at now: Date) -> String {
-        let seconds = Int(now.timeIntervalSince(swim.startDate ?? now))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+/// One small number with its symbol, for the swim screen.
+private struct Metric: View {
+    let symbol: String
+    let value: String
+    var unit = ""
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 10)).foregroundStyle(tint)
+            Text(value).font(.system(size: 14, weight: .medium, design: .rounded)).monospacedDigit()
+            if !unit.isEmpty { Text(unit).font(.system(size: 9)).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(1).minimumScaleFactor(0.7)
     }
 }
 
@@ -124,7 +148,20 @@ struct SwimSummaryView: View {
                 if let summary = swim.summary {
                     Text(SwimCheer.summary(meters: summary.meters, minutes: Int(summary.duration / 60)))
                         .font(.headline).multilineTextAlignment(.center)
-                    Text("\(summary.laps)랩 · \(Int(summary.duration / 60))분").font(.footnote).foregroundStyle(.secondary)
+                    Grid(horizontalSpacing: 10, verticalSpacing: 4) {
+                        GridRow {
+                            Metric(symbol: "stopwatch", value: SwimCheer.clock(summary.duration), tint: .yellow)
+                            Metric(symbol: "arrow.left.arrow.right", value: "\(summary.laps)", unit: "랩", tint: .teal)
+                        }
+                        GridRow {
+                            Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: summary.meters, seconds: summary.duration), unit: "/100m", tint: .teal)
+                            Metric(symbol: "flame.fill", value: "\(summary.calories)", unit: "kcal", tint: .orange)
+                        }
+                        GridRow {
+                            Metric(symbol: "heart.fill", value: summary.heartRate.map(String.init) ?? "--", unit: "평균 bpm", tint: .red)
+                            Color.clear.frame(height: 1)
+                        }
+                    }
                 }
                 Text("iPhone에서 스쿠카메라를 열면 \(Particle.subject(phone.name)) 자라 있어요").font(.footnote).multilineTextAlignment(.center)
                 if let problem = swim.problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }

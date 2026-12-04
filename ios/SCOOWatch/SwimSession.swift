@@ -11,11 +11,19 @@ final class SwimSession: NSObject, ObservableObject {
         var meters: Int
         var laps: Int
         var duration: TimeInterval
+        var calories: Int
+        /// Average heart rate, nil when the watch could not read it in the water.
+        var heartRate: Int?
     }
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var meters = 0
     @Published private(set) var laps = 0
+    /// Active kilocalories so far.
+    @Published private(set) var calories = 0
+    /// The latest heart rate (beats per minute); the watch reads it now and then in the water.
+    @Published private(set) var heartRate: Int?
+    private var averageHeartRate: Int?
     @Published private(set) var startDate: Date?
     @Published private(set) var summary: Summary?
     @Published private(set) var problem: String?
@@ -52,6 +60,9 @@ final class SwimSession: NSObject, ObservableObject {
             self.builder = builder
             meters = 0
             laps = 0
+            calories = 0
+            heartRate = nil
+            averageHeartRate = nil
             summary = nil
             let now = Date()
             session.startActivity(with: now)
@@ -87,7 +98,8 @@ final class SwimSession: NSObject, ObservableObject {
             problem = "기록을 저장하지 못했어요."
         }
         WKInterfaceDevice.current().play(.stop)
-        summary = Summary(meters: meters, laps: laps, duration: date.timeIntervalSince(startDate ?? date))
+        summary = Summary(meters: meters, laps: laps, duration: date.timeIntervalSince(startDate ?? date),
+                          calories: calories, heartRate: averageHeartRate)
         phase = .done
         session = nil
         self.builder = nil
@@ -97,6 +109,11 @@ final class SwimSession: NSObject, ObservableObject {
         let total = builder.statistics(for: HKQuantityType(.distanceSwimming))?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
         let before = meters
         meters = Int(total)
+        calories = Int(builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0)
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        let heart = builder.statistics(for: HKQuantityType(.heartRate))
+        if let latest = heart?.mostRecentQuantity()?.doubleValue(for: bpm) { heartRate = Int(latest) }
+        if let average = heart?.averageQuantity()?.doubleValue(for: bpm) { averageHeartRate = Int(average) }
         // A little cheer every 100 m.
         if SwimCheer.crossedHundred(from: before, to: meters) { WKInterfaceDevice.current().play(.success) }
     }
