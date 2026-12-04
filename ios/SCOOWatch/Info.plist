@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>WKBackgroundModes</key><array><string>workout-processing</string></array>
+<key>NSHealthShareUsageDescription</key><string>같이 수영한 거리와 랩을 보여 주기 위해 수영 기록을 읽어요.</string>
+<key>NSHealthUpdateUsageDescription</key><string>모리와 같이 한 수영을 건강 앱에 운동으로 저장해요. iPhone 스쿠카메라가 이 기록만큼 모리를 키워요.</string>
+</dict>
+</plist>

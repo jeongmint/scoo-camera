@@ -107,15 +107,20 @@ enum WidgetBridge {
         snapshot.bottleTimes = bottles?.upcoming
         snapshot.save()
         WidgetCenter.shared.reloadAllTimelines()
+        // The watch swims with the same one.
+        WatchBridge.shared.send(name: snapshot.name, image: png(hero(picked: picked, baby: floatingBaby, moments: garden.moments), side: 120))
     }
 
     /// Widgets must stay small in memory, so images are rendered at a fixed small size.
     private static func writeImage<Content: View>(_ content: Content, as name: String, side: CGFloat = imageSide) {
-        guard let url = WidgetShared.imageURL(name) else { return }
+        guard let url = WidgetShared.imageURL(name), let data = png(content, side: side) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private static func png<Content: View>(_ content: Content, side: CGFloat) -> Data? {
         let renderer = ImageRenderer(content: content.frame(width: side, height: side))
         renderer.scale = 1
         renderer.isOpaque = false
-        guard let data = renderer.uiImage?.pngData() else { return }
-        try? data.write(to: url, options: .atomic)
+        return renderer.uiImage?.pngData()
     }
 }

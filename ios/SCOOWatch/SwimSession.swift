@@ -1,0 +1,134 @@
+import HealthKit
+import WatchKit
+
+/// A pool swim, recorded like the 운동 app does (HKWorkoutSession), so the watch keeps the app on screen and
+/// counts laps. Saved to Health at the end.
+@MainActor
+final class SwimSession: NSObject, ObservableObject {
+    enum Phase { case idle, swimming, saving, done }
+
+    struct Summary: Equatable {
+        var meters: Int
+        var laps: Int
+        var duration: TimeInterval
+    }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var meters = 0
+    @Published private(set) var laps = 0
+    @Published private(set) var startDate: Date?
+    @Published private(set) var summary: Summary?
+    @Published private(set) var problem: String?
+
+    private let store = HKHealthStore()
+    private var session: HKWorkoutSession?
+    private var builder: HKLiveWorkoutBuilder?
+
+    private let readTypes: Set<HKObjectType> = [
+        HKQuantityType(.distanceSwimming), HKQuantityType(.swimmingStrokeCount),
+        HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKObjectType.workoutType(),
+    ]
+    private let shareTypes: Set<HKSampleType> = [
+        HKObjectType.workoutType(), HKQuantityType(.distanceSwimming), HKQuantityType(.swimmingStrokeCount),
+        HKQuantityType(.activeEnergyBurned),
+    ]
+
+    /// Starts a pool swim with the pool's lane length (25 or 50 m).
+    func start(lapLength: Double) async {
+        guard phase == .idle || phase == .done, HKHealthStore.isHealthDataAvailable() else { return }
+        problem = nil
+        do {
+            try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+            let config = HKWorkoutConfiguration()
+            config.activityType = .swimming
+            config.swimmingLocationType = .pool
+            config.lapLength = HKQuantity(unit: .meter(), doubleValue: lapLength)
+            let session = try HKWorkoutSession(healthStore: store, configuration: config)
+            let builder = session.associatedWorkoutBuilder()
+            builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            session.delegate = self
+            builder.delegate = self
+            self.session = session
+            self.builder = builder
+            meters = 0
+            laps = 0
+            summary = nil
+            let now = Date()
+            session.startActivity(with: now)
+            try await builder.beginCollection(at: now)
+            startDate = now
+            phase = .swimming
+            WKInterfaceDevice.current().play(.start)
+            // Touches off in the water; turning the Digital Crown unlocks it.
+            WKInterfaceDevice.current().enableWaterLock()
+        } catch {
+            problem = "수영을 시작하지 못했어요. 건강 권한을 확인해 주세요."
+            phase = .idle
+        }
+    }
+
+    func end() {
+        guard phase == .swimming else { return }
+        phase = .saving
+        session?.end()
+    }
+
+    func reset() {
+        phase = .idle
+        summary = nil
+    }
+
+    private func finish(at date: Date) async {
+        guard let builder else { return }
+        do {
+            try await builder.endCollection(at: date)
+            _ = try await builder.finishWorkout()
+        } catch {
+            problem = "기록을 저장하지 못했어요."
+        }
+        WKInterfaceDevice.current().play(.stop)
+        summary = Summary(meters: meters, laps: laps, duration: date.timeIntervalSince(startDate ?? date))
+        phase = .done
+        session = nil
+        self.builder = nil
+    }
+
+    private func collected(_ builder: HKLiveWorkoutBuilder) {
+        let total = builder.statistics(for: HKQuantityType(.distanceSwimming))?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
+        let before = meters
+        meters = Int(total)
+        // A little cheer every 100 m.
+        if SwimCheer.crossedHundred(from: before, to: meters) { WKInterfaceDevice.current().play(.success) }
+    }
+
+    private func lapEvent() {
+        laps += 1
+        WKInterfaceDevice.current().play(.click)
+    }
+}
+
+extension SwimSession: HKWorkoutSessionDelegate {
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                                    from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended else { return }
+        Task { @MainActor in await self.finish(at: date) }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in
+            self.problem = "수영 기록이 멈췄어요."
+            self.phase = .idle
+        }
+    }
+}
+
+extension SwimSession: HKLiveWorkoutBuilderDelegate {
+    nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        Task { @MainActor in self.collected(workoutBuilder) }
+    }
+
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
+        guard workoutBuilder.workoutEvents.last?.type == .lap else { return }
+        Task { @MainActor in self.lapEvent() }
+    }
+}

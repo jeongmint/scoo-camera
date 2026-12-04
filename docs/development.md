@@ -10,6 +10,8 @@
 
 카메라가 없는 시뮬레이터에서는 앨범에서 사진 불러오기로 해 볼 수 있어요. 시뮬레이터는 기본 위치가 미국이라, 위쪽 메뉴에서 위치를 서울(위도 37.56, 경도 126.97) 등으로 바꿔 주세요. 기기 안 AI 대답은 Xcode 26 · iOS 26 · Apple Intelligence가 되는 iPhone에서만 켜져요.
 
+- **Apple Watch 앱**(`SCOOWatch`)은 iPhone 앱에 들어 있어서 iPhone 앱을 설치하면 짝지은 워치에 같이 설치돼요. 워치에서 바로 실행하려면 Xcode 위쪽 scheme을 SCOOWatch로 바꾸고 워치를 골라 Run해요. HealthKit capability가 iPhone 앱과 워치 앱 둘 다에 있어야 해요. 프로젝트는 `python3 scripts/generate_xcodeproj.py`로 다시 만들어요.
+
 ## 구성
 
 ```text
@@ -23,6 +25,7 @@ ios/
     Server/              Supabase 연결, 로그인, 친구·편지, 운영자 모드
     Views/               카메라, 앨범, 지도, 유리병, 편지함, 도감, 설정
   SCOOWidget/            홈·잠금 화면 위젯, 산책 모드
+  SCOOWatch/             Apple Watch 앱: 모리와 같이 수영하기(HKWorkoutSession, iPhone 앱에 들어가 설치돼요)
   SCOOTests/             성장, LUT, 시군구, 교배, 유리병, 편지, 알림, 운영자 모드 등
 supabase/
   migrations/            표, 보안 규칙, 함수 (순서대로 적용)

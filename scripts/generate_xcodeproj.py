@@ -31,6 +31,7 @@ def serialize(value, indent=0):
 sources, resources = [], []
 test_sources = []
 widget_sources, widget_resources = [], []
+watch_sources, watch_resources = [], []
 
 def group(directory, targets):
     """targets: list of (key, sources, resources); the first one keeps the original build-file ids."""
@@ -58,11 +59,14 @@ app_group = group(IOS / 'SCOO', [('app', sources, resources)])
 shared_group = group(IOS / 'SCOOShared', [('app', sources, None), ('widget', widget_sources, None)])
 widget_group = group(IOS / 'SCOOWidget', [('widget', widget_sources, widget_resources)])
 test_group = group(IOS / 'SCOOTests', [('test', test_sources, None)])
+# Apple Watch app (swim with Mori). Embedded in the iPhone app.
+watch_group = group(IOS / 'SCOOWatch', [('watch', watch_sources, watch_resources)])
 app_product = add('SCOO.app', isa='PBXFileReference', explicitFileType='wrapper.application', includeInIndex='0', path='SCOO.app', sourceTree='BUILT_PRODUCTS_DIR')
 test_product = add('SCOOTests.xctest', isa='PBXFileReference', explicitFileType='wrapper.cfbundle', includeInIndex='0', path='SCOOTests.xctest', sourceTree='BUILT_PRODUCTS_DIR')
 widget_product = add('SCOOWidget.appex', isa='PBXFileReference', explicitFileType='wrapper.app-extension', includeInIndex='0', path='SCOOWidget.appex', sourceTree='BUILT_PRODUCTS_DIR')
-products = add('products', isa='PBXGroup', name='Products', sourceTree='<group>', children=[app_product, test_product, widget_product])
-main = add('main', isa='PBXGroup', sourceTree='<group>', children=[app_group, shared_group, widget_group, test_group, products])
+watch_product = add('SCOOWatch.app', isa='PBXFileReference', explicitFileType='wrapper.application', includeInIndex='0', path='SCOOWatch.app', sourceTree='BUILT_PRODUCTS_DIR')
+products = add('products', isa='PBXGroup', name='Products', sourceTree='<group>', children=[app_product, test_product, widget_product, watch_product])
+main = add('main', isa='PBXGroup', sourceTree='<group>', children=[app_group, shared_group, widget_group, watch_group, test_group, products])
 
 def phase(name, isa, files):
     return add(name, isa=isa, buildActionMask='2147483647', files=files, runOnlyForDeploymentPostprocessing='0')
@@ -70,7 +74,11 @@ def phase(name, isa, files):
 embed_widget = add('widget.embed.build', isa='PBXBuildFile', fileRef=widget_product, settings={'ATTRIBUTES': ['RemoveHeadersOnCopy']})
 embed_phase = add('app.embed', isa='PBXCopyFilesBuildPhase', buildActionMask='2147483647', dstPath='', dstSubfolderSpec='13',
                   files=[embed_widget], name='Embed Foundation Extensions', runOnlyForDeploymentPostprocessing='0')
-app_phases = [phase('app.sources', 'PBXSourcesBuildPhase', sources), phase('app.frameworks', 'PBXFrameworksBuildPhase', []), phase('app.resources', 'PBXResourcesBuildPhase', resources), embed_phase]
+embed_watch = add('watch.embed.build', isa='PBXBuildFile', fileRef=watch_product, settings={'ATTRIBUTES': ['RemoveHeadersOnCopy']})
+embed_watch_phase = add('app.embed.watch', isa='PBXCopyFilesBuildPhase', buildActionMask='2147483647', dstPath='$(CONTENTS_FOLDER_PATH)/Watch', dstSubfolderSpec='16',
+                        files=[embed_watch], name='Embed Watch Content', runOnlyForDeploymentPostprocessing='0')
+app_phases = [phase('app.sources', 'PBXSourcesBuildPhase', sources), phase('app.frameworks', 'PBXFrameworksBuildPhase', []), phase('app.resources', 'PBXResourcesBuildPhase', resources), embed_phase, embed_watch_phase]
+watch_phases = [phase('watch.sources', 'PBXSourcesBuildPhase', watch_sources), phase('watch.frameworks', 'PBXFrameworksBuildPhase', []), phase('watch.resources', 'PBXResourcesBuildPhase', watch_resources)]
 test_phases = [phase('test.sources', 'PBXSourcesBuildPhase', test_sources), phase('test.frameworks', 'PBXFrameworksBuildPhase', [])]
 widget_phases = [phase('widget.sources', 'PBXSourcesBuildPhase', widget_sources), phase('widget.frameworks', 'PBXFrameworksBuildPhase', []), phase('widget.resources', 'PBXResourcesBuildPhase', widget_resources)]
 
@@ -102,6 +110,18 @@ widget_common = {
     'LD_RUNPATH_SEARCH_PATHS': ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'],
     'SWIFT_EMIT_LOC_STRINGS': 'YES', 'SUPPORTED_PLATFORMS': 'iphoneos iphonesimulator', 'SUPPORTS_MACCATALYST': 'NO',
 }
+# Apple Watch app: a pool swim with the floating one (SCOOWatch). Its Health workouts grow Mori on the iPhone.
+watch_common = {
+    'CODE_SIGN_STYLE': 'Automatic', 'CODE_SIGN_ENTITLEMENTS': 'SCOOWatch/SCOOWatch.entitlements',
+    'CURRENT_PROJECT_VERSION': '1', 'MARKETING_VERSION': '0.2.0',
+    'GENERATE_INFOPLIST_FILE': 'YES', 'INFOPLIST_FILE': 'SCOOWatch/Info.plist',
+    'INFOPLIST_KEY_CFBundleDisplayName': '스쿠', 'INFOPLIST_KEY_WKCompanionAppBundleIdentifier': 'com.jeongmint.scoo',
+    'INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp': 'NO',
+    'PRODUCT_BUNDLE_IDENTIFIER': 'com.jeongmint.scoo.watchkitapp', 'PRODUCT_NAME': '$(TARGET_NAME)',
+    'SDKROOT': 'watchos', 'SUPPORTED_PLATFORMS': 'watchos watchsimulator', 'TARGETED_DEVICE_FAMILY': '4',
+    'WATCHOS_DEPLOYMENT_TARGET': '10.0', 'SKIP_INSTALL': 'YES', 'SWIFT_EMIT_LOC_STRINGS': 'YES',
+    'LD_RUNPATH_SEARCH_PATHS': ['$(inherited)', '@executable_path/Frameworks'],
+}
 test_common = {
     'BUNDLE_LOADER': '$(TEST_HOST)', 'CODE_SIGN_STYLE': 'Automatic', 'GENERATE_INFOPLIST_FILE': 'YES',
     'PRODUCT_BUNDLE_IDENTIFIER': 'com.jeongmint.scoo.tests', 'PRODUCT_NAME': '$(TARGET_NAME)',
@@ -123,6 +143,7 @@ def configs(name, common):
 app_config = configs('app', app_common)
 test_config = configs('test', test_common)
 widget_config = configs('widget', widget_common)
+watch_config = configs('watch', watch_common)
 project_config = configs('project', project_common)
 app_target = uid('app.target')
 widget_target = uid('widget.target')
@@ -130,10 +151,14 @@ proxy = add('test.proxy', isa='PBXContainerItemProxy', containerPortal=uid('proj
 dependency = add('test.dep', isa='PBXTargetDependency', target=app_target, targetProxy=proxy)
 widget_proxy = add('widget.proxy', isa='PBXContainerItemProxy', containerPortal=uid('project'), proxyType='1', remoteGlobalIDString=widget_target, remoteInfo='SCOOWidget')
 widget_dependency = add('widget.dep', isa='PBXTargetDependency', target=widget_target, targetProxy=widget_proxy)
-add('app.target', isa='PBXNativeTarget', buildConfigurationList=app_config, buildPhases=app_phases, buildRules=[], dependencies=[widget_dependency], name='SCOO', productName='SCOO', productReference=app_product, productType='com.apple.product-type.application')
+watch_target = uid('watch.target')
+watch_proxy = add('watch.proxy', isa='PBXContainerItemProxy', containerPortal=uid('project'), proxyType='1', remoteGlobalIDString=watch_target, remoteInfo='SCOOWatch')
+watch_dependency = add('watch.dep', isa='PBXTargetDependency', target=watch_target, targetProxy=watch_proxy)
+add('app.target', isa='PBXNativeTarget', buildConfigurationList=app_config, buildPhases=app_phases, buildRules=[], dependencies=[widget_dependency, watch_dependency], name='SCOO', productName='SCOO', productReference=app_product, productType='com.apple.product-type.application')
 add('widget.target', isa='PBXNativeTarget', buildConfigurationList=widget_config, buildPhases=widget_phases, buildRules=[], dependencies=[], name='SCOOWidget', productName='SCOOWidget', productReference=widget_product, productType='com.apple.product-type.app-extension')
+add('watch.target', isa='PBXNativeTarget', buildConfigurationList=watch_config, buildPhases=watch_phases, buildRules=[], dependencies=[], name='SCOOWatch', productName='SCOOWatch', productReference=watch_product, productType='com.apple.product-type.application')
 test_target = add('test.target', isa='PBXNativeTarget', buildConfigurationList=test_config, buildPhases=test_phases, buildRules=[], dependencies=[dependency], name='SCOOTests', productName='SCOOTests', productReference=test_product, productType='com.apple.product-type.bundle.unit-test')
-project = add('project', isa='PBXProject', attributes={'BuildIndependentTargetsInParallel': 'YES', 'LastUpgradeCheck': '1600', 'TargetAttributes': {app_target: {'CreatedOnToolsVersion': '16.0'}, widget_target: {'CreatedOnToolsVersion': '16.0'}, test_target: {'CreatedOnToolsVersion': '16.0', 'TestTargetID': app_target}}}, buildConfigurationList=project_config, compatibilityVersion='Xcode 14.0', developmentRegion='ko', hasScannedForEncodings='0', knownRegions=['ko', 'en', 'Base'], mainGroup=main, productRefGroup=products, projectDirPath='', projectRoot='', targets=[app_target, widget_target, test_target])
+project = add('project', isa='PBXProject', attributes={'BuildIndependentTargetsInParallel': 'YES', 'LastUpgradeCheck': '1600', 'TargetAttributes': {app_target: {'CreatedOnToolsVersion': '16.0'}, widget_target: {'CreatedOnToolsVersion': '16.0'}, watch_target: {'CreatedOnToolsVersion': '16.0'}, test_target: {'CreatedOnToolsVersion': '16.0', 'TestTargetID': app_target}}}, buildConfigurationList=project_config, compatibilityVersion='Xcode 14.0', developmentRegion='ko', hasScannedForEncodings='0', knownRegions=['ko', 'en', 'Base'], mainGroup=main, productRefGroup=products, projectDirPath='', projectRoot='', targets=[app_target, widget_target, watch_target, test_target])
 result = {'archiveVersion': '1', 'classes': {}, 'objectVersion': '56', 'objects': objects, 'rootObject': project}
 project_dir = IOS / 'SCOO.xcodeproj'
 project_dir.mkdir(exist_ok=True)
@@ -149,4 +174,15 @@ scheme = f'''<?xml version="1.0" encoding="UTF-8"?>
 scheme_dir = project_dir / 'xcshareddata' / 'xcschemes'
 scheme_dir.mkdir(parents=True, exist_ok=True)
 (scheme_dir / 'SCOO.xcscheme').write_text(scheme + '\n')
-print(f'Generated project: {len(sources)} app sources, {len(widget_sources)} widget sources, {len(test_sources)} test source, {len(resources)} resources')
+# Run the watch app straight on the watch (it also installs with the iPhone app).
+watch_ref = f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{watch_target}" BuildableName="SCOOWatch.app" BlueprintName="SCOOWatch" ReferencedContainer="container:SCOO.xcodeproj"/>'
+watch_scheme = f'''<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="1600" version="1.3">
+<BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">{watch_ref}</BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"><Testables></Testables></TestAction>
+<LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugServiceExtension="internal" allowLocationSimulation="YES"><BuildableProductRunnable runnableDebuggingMode="0">{watch_ref}</BuildableProductRunnable></LaunchAction>
+<ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES"><BuildableProductRunnable runnableDebuggingMode="0">{watch_ref}</BuildableProductRunnable></ProfileAction>
+<AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
+</Scheme>'''
+(scheme_dir / 'SCOOWatch.xcscheme').write_text(watch_scheme + '\n')
+print(f'Generated project: {len(sources)} app sources, {len(widget_sources)} widget sources, {len(watch_sources)} watch sources, {len(test_sources)} test source, {len(resources)} resources')
