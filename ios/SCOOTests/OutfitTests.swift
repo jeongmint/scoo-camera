@@ -16,4 +16,20 @@ final class OutfitTests: XCTestCase {
         let square = OutfitMaker.middleSquare(of: CGRect(x: 0, y: 0, width: 400, height: 200))
         XCTAssertEqual(square, CGRect(x: 150, y: 50, width: 100, height: 100))
     }
+
+    func testBodyFitFindsTheOutlineAndBrightness() {
+        // 10×10, a gray body (128) from x 2…7, y 4…9; transparent elsewhere.
+        var pixels = [UInt8](repeating: 0, count: 10 * 10 * 4)
+        for y in 4...9 { for x in 2...7 { let i = (y * 10 + x) * 4; pixels[i] = 128; pixels[i + 1] = 128; pixels[i + 2] = 128; pixels[i + 3] = 255 } }
+        let fit = BodyFit.measure(rgba: pixels, width: 10, height: 10)
+        XCTAssertEqual(fit.body.minX, 0.2, accuracy: 0.001)
+        XCTAssertEqual(fit.body.minY, 0.4, accuracy: 0.001)
+        XCTAssertEqual(fit.body.width, 0.6, accuracy: 0.001)
+        XCTAssertEqual(fit.body.height, 0.6, accuracy: 0.001)
+        XCTAssertEqual(fit.meanLuma, 128.0 / 255, accuracy: 0.01)
+    }
+
+    func testBodyFitOfEmptyPictureIsWhole() {
+        XCTAssertEqual(BodyFit.measure(rgba: [UInt8](repeating: 0, count: 4 * 4 * 4), width: 4, height: 4), .whole)
+    }
 }

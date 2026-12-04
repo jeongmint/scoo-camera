@@ -20,9 +20,9 @@ enum WidgetBridge {
     private static func hero(picked: Species?, baby: Breed?, moments: Int) -> some View {
         // In the outfit it wears on the camera (the widget and the watch show it too).
         if let baby {
-            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed()
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(fit: babyFit(baby, moments: moments))
         } else {
-            Image(picked?.assetName ?? "Companion-mori").resizable().scaledToFit().dressed()
+            Image(picked?.assetName ?? "Companion-mori").resizable().scaledToFit().dressed(fit: .of(asset: picked?.assetName ?? "Companion-mori"))
         }
     }
 

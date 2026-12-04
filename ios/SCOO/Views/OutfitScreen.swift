@@ -5,6 +5,7 @@ import PhotosUI
 /// wears its pattern. One outfit; each new photo replaces it.
 struct OutfitScreen<Picture: View>: View {
     let name: String
+    var fit: BodyFit = .whole
     @ViewBuilder let picture: () -> Picture
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var outfit = OutfitStore.shared
@@ -18,7 +19,7 @@ struct OutfitScreen<Picture: View>: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    Dressed(pattern: trial?.pattern ?? outfit.worn) { picture() }
+                    Dressed(pattern: trial?.pattern ?? outfit.worn, fit: fit) { picture() }
                         .frame(width: 180, height: 180)
                         .overlay { if working { ProgressView() } }
                     Text(caption).font(.headline).multilineTextAlignment(.center)

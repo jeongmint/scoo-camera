@@ -599,11 +599,12 @@ struct CameraScreen: View {
             Group {
                 if let companion {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        Image(companion.assetName).resizable().scaledToFit().dressed(outfit)
+                        Image(companion.assetName).resizable().scaledToFit().dressed(outfit, fit: .of(asset: companion.assetName))
                     }
                 } else if let baby = floater?.baby {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments)).dressed(outfit)
+                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
+                            .dressed(outfit, fit: babyFit(baby, moments: garden.snapshot.moments))
                     }
                 } else {
                     // Only until the first friend arrives (bottles never take the last one): the bloom daisy.

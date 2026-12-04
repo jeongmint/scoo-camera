@@ -293,7 +293,7 @@ struct GardenScreen: View {
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
                 .sheet(item: $film) { film in FilmStripSheet(image: film.image) }
                 .sheet(isPresented: $dressing, onDismiss: { if outfit.worn != nil { line = outfit.kind.line } }) {
-                    OutfitScreen(name: heroName) { undressedPortrait }
+                    OutfitScreen(name: heroName, fit: heroFit) { undressedPortrait }
                 }
                 .onAppear { walking = WalkMode.isActive; babies.freezeLegacy(moments: moments) }
                 .alert("산책 모드", isPresented: Binding(get: { walkMessage != nil }, set: { if !$0 { walkMessage = nil } })) {
@@ -315,14 +315,22 @@ struct GardenScreen: View {
     @ViewBuilder private var portrait: some View {
         switch floater {
         case .friend(let friend):
-            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit).scaleEffect(friend.stage.scale)
+            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit, fit: .of(asset: species.assetName)).scaleEffect(friend.stage.scale)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy) }
         case .baby(let baby):
-            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(outfit)
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(outfit, fit: babyFit(baby, moments: moments))
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
         case nil:
             Image("Daisy").resizable().scaledToFit().frame(width: 150)
                 .rotationEffect(.degrees(happy ? 8 : 0)).animation(.spring(duration: 0.35), value: happy)
+        }
+    }
+
+    private var heroFit: BodyFit {
+        switch floater {
+        case .friend(let friend): return friend.character.map { .of(asset: $0.assetName) } ?? .whole
+        case .baby(let baby): return babyFit(baby, moments: moments)
+        case nil: return .whole
         }
     }
 
