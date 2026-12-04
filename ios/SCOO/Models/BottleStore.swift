@@ -229,7 +229,7 @@ final class BottleStore: ObservableObject {
     /// Puts one of my characters in a bottle (it leaves my list). The last one stays.
     func send(_ friend: OwnedFriend, wantsNews: Bool, from district: String?, friends: FriendStore, babies: Int,
               fast: Bool, now: Date = Date()) async throws {
-        guard friend.canTravel else { throw SCOOError.message("이벤트 친구는 유리병을 탈 수 없어요.") }
+        guard friend.canTravel else { throw SCOOError.message("이벤트 모리는 유리병을 탈 수 없어요.") }
         guard Self.canPart(friends: friends.friends.count, babies: babies) else {
             throw SCOOError.message("마지막 한 마리는 보낼 수 없어요.")
         }

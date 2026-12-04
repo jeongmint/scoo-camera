@@ -13,7 +13,7 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
 
         var reason: String {
             switch self {
-            case .denied: "위치 권한이 꺼져 있어요. 위치를 허용하면 동네 친구가 와요."
+            case .denied: "위치 권한이 꺼져 있어요. 위치를 허용하면 동네 모리가 와요."
             case .unavailable: "위치를 확인하지 못했어요."
             case .outside: "국내 시군구를 찾지 못했어요."
             }

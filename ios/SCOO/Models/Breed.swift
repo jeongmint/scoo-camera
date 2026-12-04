@@ -192,8 +192,8 @@ enum BreedRules {
         var message: String {
             switch self {
             case .missingParent: "부모 A와 부모 B를 골라 주세요."
-            case .sameParent: "서로 다른 두 친구를 골라 주세요."
-            case .notOwned: "아직 만나지 않은 친구예요."
+            case .sameParent: "서로 다른 두 모리를 골라 주세요."
+            case .notOwned: "아직 만나지 않은 모리예요."
             case .tooDeep: "\(BreedRules.maxGeneration)세대까지만 교배할 수 있어요."
             }
         }

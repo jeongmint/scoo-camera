@@ -52,7 +52,7 @@ struct SCOOProvider: TimelineProvider {
 /// Tapping the character in the widget pets it. Runs in the widget; the widget reloads afterwards.
 struct PetIntent: AppIntent {
     static var title: LocalizedStringResource = "쓰다듬기"
-    static var description: IntentDescription? = IntentDescription("위젯의 친구를 쓰다듬어요.")
+    static var description: IntentDescription? = IntentDescription("위젯의 모리를 쓰다듬어요.")
 
     func perform() async throws -> some IntentResult {
         WidgetShared.defaults?.set(Date(), forKey: WidgetShared.pettedKey)
@@ -160,7 +160,7 @@ struct SCOOWidgetView: View {
                     HStack(spacing: 8) {
                         SharedImage(name: "friend").frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("함께하는 친구").font(.system(size: 9)).foregroundStyle(.secondary)
+                            Text("함께하는 모리").font(.system(size: 9)).foregroundStyle(.secondary)
                             Text(friend).font(.system(size: 12, weight: .medium))
                         }
                     }
@@ -231,8 +231,8 @@ struct SCOOWidget: Widget {
             SCOOWidgetView(entry: entry)
                 .containerBackground(for: .widget) { Ink.cream }
         }
-        .configurationDisplayName("스쿠 친구")
-        .description("카메라에 떠 있는 친구의 레벨과 오늘 찍은 순간, 도착한 유리병을 보여줘요. 친구를 누르면 쓰다듬고, 다른 곳을 누르면 카메라가 열려요.")
+        .configurationDisplayName("스쿠 모리")
+        .description("카메라에 떠 있는 모리의 레벨과 오늘 찍은 순간, 도착한 유리병을 보여줘요. 모리를 누르면 쓰다듬고, 다른 곳을 누르면 카메라가 열려요.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

@@ -52,7 +52,7 @@ enum BottleReminders {
                 let due = bottle.sentAt.addingTimeInterval(BottleRules.travelTime(fast: fast))
                 if due > now {
                     reminders.append(Reminder(id: "\(prefix)sea-\(bottle.id)", date: due, title: "유리병의 답이 왔어요",
-                                              body: "바다에서 새 친구가 떠내려왔을지도 몰라요. 열어 볼까요?"))
+                                              body: "바다에서 새 모리가 떠내려왔을지도 몰라요. 열어 볼까요?"))
                 }
             case .outgoing where bottle.wantsNews && !bottle.isWaitingAtSea:
                 for index in 0..<(real ? 1 : BottleRules.maxLetters) {

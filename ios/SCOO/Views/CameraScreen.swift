@@ -384,7 +384,7 @@ struct CameraScreen: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if floater == nil {
                             // The daisy only holds the place until the first friend comes: no name, level or EXP.
-                            Text("첫 친구를 기다리는 중").font(.system(size: 10, weight: .medium))
+                            Text("첫 모리를 기다리는 중").font(.system(size: 10, weight: .medium))
                         } else {
                             Text("\(heroName)  ·  LV.\(heroGrowth.level)")
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -403,7 +403,7 @@ struct CameraScreen: View {
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .cameraGlass(in: Capsule())
                 }.disabled(blocked || floater == nil)
-                    .accessibilityLabel(floater == nil ? "첫 친구를 기다리는 중" : "\(heroName) 성장 기록 열기")
+                    .accessibilityLabel(floater == nil ? "첫 모리를 기다리는 중" : "\(heroName) 성장 기록 열기")
                 missionChip
                 if breedReady { breedChip }
                 Spacer()
@@ -446,7 +446,7 @@ struct CameraScreen: View {
                                 Text(friend.name).tag(Floater.tag(friend))
                             }
                             ForEach(babies.breeds) { baby in Text("아기 \(baby.name)").tag(Floater.tag(baby)) }
-                        } label: { Label("떠 있는 친구", systemImage: "sparkles") }
+                        } label: { Label("떠 있는 모리", systemImage: "sparkles") }
                         .pickerStyle(.menu)
                         if floater != nil {
                             Toggle(isOn: $companionInPhoto) { Label("사진에 같이 찍기", systemImage: "person.crop.square") }
@@ -533,7 +533,7 @@ struct CameraScreen: View {
             .cameraGlass(in: Capsule())
         }
         .disabled(blocked)
-        .accessibilityLabel("만개한 친구가 둘 이상이에요. 교배하러 가기")
+        .accessibilityLabel("만개한 모리가 둘 이상이에요. 교배하러 가기")
     }
 
     private var missionChip: some View {
@@ -707,7 +707,7 @@ struct CameraScreen: View {
             let friend = Regions.randomStarter(using: &generator)
             start(with: friend, region: nil)
             newFriend = NewFriend(species: friend, region: nil, kind: .starter,
-                                  note: "\(failure.reason) 이번엔 아무 동네에서나 한 친구가 왔어요.")
+                                  note: "\(failure.reason) 이번엔 아무 동네에서나 한 모리가 왔어요.")
         }
     }
 
@@ -735,7 +735,7 @@ struct CameraScreen: View {
     private func welcomeSeasonFriends() {
         guard friends.hasMetStarter, newFriend == nil else { return }
         let came = friends.addSeasonFriends()
-        if let first = came.first { notify("계절 친구 \(LetterWords.withSubject(first.name)) 찾아왔어요! 친구 상자에서 만나 봐요.") }
+        if let first = came.first { notify("계절 모리 \(LetterWords.withSubject(first.name)) 찾아왔어요! 모리 상자에서 만나 봐요.") }
     }
 
     /// The first talk of the day, once something was heard.
@@ -968,7 +968,7 @@ struct CameraScreen: View {
                     Task {
                         try? await Task.sleep(for: .seconds(3.5))
                         notify(canBreed ? "🌼 \(name) 만개! 이제 교배할 수 있어요. 위쪽 ‘교배할 수 있어요’를 눌러 봐요."
-                                        : "🌼 \(name) 만개! 만개한 친구가 하나 더 있으면 교배할 수 있어요.")
+                                        : "🌼 \(name) 만개! 만개한 모리가 하나 더 있으면 교배할 수 있어요.")
                     }
                 }
                 // Now and then the sea brings a bottle with a friend not met yet (the first after a few photos).
@@ -995,7 +995,7 @@ struct CameraScreen: View {
         guard let region = await locator.region(at: place), Exploration.record(region) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
         if drift.visited(region, home: districtRaw.isEmpty ? nil : districtRaw, friends: friends) != nil {
-            notify("\(region.title) 첫 방문 도장! 내일 이 동네 친구가 유리병을 타고 와요.")
+            notify("\(region.title) 첫 방문 도장! 내일 이 동네 모리가 유리병을 타고 와요.")
             // A good moment to ask: the user now waits for something to arrive. Then schedule its notification.
             await LocalNotifier.askIfNeeded()
             await LocalNotifier.rescheduleDrift(drift.bottles)

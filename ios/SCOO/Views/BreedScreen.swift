@@ -37,7 +37,7 @@ struct BreedScreen: View {
         ScrollView {
             VStack(spacing: 24) {
                 VStack(spacing: 6) {
-                    Text("두 친구가 만나 아기가 태어나요").font(.headline)
+                    Text("두 모리가 만나 아기가 태어나요").font(.headline)
                     Text("부모 A의 몸과 표정 + 부모 B의 색과 특징 하나").font(.caption).foregroundStyle(.secondary)
                 }
                 parents
@@ -111,7 +111,7 @@ struct BreedScreen: View {
     @ViewBuilder
     private var picker: some View {
         if available.count < 2 {
-            Text("교배하려면 활짝 만개한(레벨 \(FriendGrowth.bloomLevel)) 친구가 둘 이상 있어야 해요. 지금 만개한 친구: \(owned.isEmpty ? "아직 없음" : owned.map(\.name).joined(separator: ", ")). \(growingNote.isEmpty ? "" : "자라는 중: \(growingNote). ")친구를 카메라에 띄워 두고 함께 찍으면 그 친구가 자라요.")
+            Text("교배하려면 활짝 만개한(레벨 \(FriendGrowth.bloomLevel)) 모리가 둘 이상 있어야 해요. 지금 만개한 모리: \(owned.isEmpty ? "아직 없음" : owned.map(\.name).joined(separator: ", ")). \(growingNote.isEmpty ? "" : "자라는 중: \(growingNote). ")모리를 카메라에 띄워 두고 함께 찍으면 그 모리가 자라요.")
                 .font(.footnote).foregroundStyle(.secondary)
                 .padding(16).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         } else {

@@ -50,8 +50,8 @@ enum LocalNotifier {
             let content = UNMutableNotificationContent()
             content.title = "유리병이 떠밀려 왔어요"
             content.body = bottle.kind == .visit
-                ? "\(bottle.origin ?? "처음 가 본 동네")에서 온 유리병이에요. 그 동네 친구가 들어 있어요."
-                : "아직 못 만난 친구가 들어 있어요. 열어 볼까요?"
+                ? "\(bottle.origin ?? "처음 가 본 동네")에서 온 유리병이에요. 그 동네 모리가 들어 있어요."
+                : "아직 못 만난 모리가 들어 있어요. 열어 볼까요?"
             content.sound = .default
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, bottle.arrivesAt.timeIntervalSince(now)), repeats: false)
             try? await center.add(UNNotificationRequest(identifier: driftPrefix + bottle.id.uuidString, content: content, trigger: trigger))

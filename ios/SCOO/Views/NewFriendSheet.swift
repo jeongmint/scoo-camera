@@ -26,7 +26,7 @@ struct NewFriendSheet: View {
         VStack(spacing: 16) {
             Text(heading).font(.subheadline).foregroundStyle(.secondary)
             SpeciesPortrait(species: meeting.species).frame(width: 200, height: 200)
-            Text(meeting.kind == .starter ? "첫 친구, \(meeting.species.name)" : "새 친구, \(meeting.species.name)")
+            Text(meeting.kind == .starter ? "첫 모리, \(meeting.species.name)" : "새 모리, \(meeting.species.name)")
                 .font(.title3.weight(.semibold))
             if let region = meeting.region, meeting.kind == .starter {
                 HStack(spacing: 6) {
@@ -35,12 +35,12 @@ struct NewFriendSheet: View {
                             .opacity(other.id == meeting.species.id ? 1 : 0.35)
                     }
                 }
-                Text("\(region.title)의 다섯 친구 중 하나가 왔어요").font(.caption).foregroundStyle(.secondary)
+                Text("\(region.title)의 다섯 모리 중 하나가 왔어요").font(.caption).foregroundStyle(.secondary)
             }
             if let note = meeting.note { Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             Text(meeting.kind == .starter
                  ? "\(LetterWords.withSubject(meeting.species.name)) 카메라 위에 떠 있어요. 눌러서 같이 첫 사진을 찍으면 \(LetterWords.withSubject(meeting.species.name)) 자라요."
-                 : "친구 도감에 들어갔고, 이제 교배할 때 부모로 고를 수 있어요.")
+                 : "모리 도감에 들어갔고, 이제 교배할 때 부모로 고를 수 있어요.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button(meeting.kind == .starter ? "같이 첫 사진 찍기" : "반가워!") { dismiss() }
                 .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)

@@ -180,7 +180,7 @@ struct GardenScreen: View {
         case nil: return moments
         }
     }
-    /// Where it came from: "성북구 · 첫 친구 · 날짜", or the baby's parents.
+    /// Where it came from: "성북구 · 첫 모리 · 날짜", or the baby's parents.
     private var heroOrigin: String? {
         switch floater {
         case .friend: return ownFriend?.originText
@@ -271,8 +271,8 @@ struct GardenScreen: View {
                         .buttonStyle(.plain)
                     }
                     VStack(spacing: 10) {
-                        NavigationLink { FriendBoxScreen() } label: { menuRow("친구 상자 (레벨·성장)", systemImage: "shippingbox") }
-                        NavigationLink { CollectionScreen() } label: { menuRow("친구 도감", systemImage: "square.grid.3x3") }
+                        NavigationLink { FriendBoxScreen() } label: { menuRow("모리 상자 (레벨·성장)", systemImage: "shippingbox") }
+                        NavigationLink { CollectionScreen() } label: { menuRow("모리 도감", systemImage: "square.grid.3x3") }
                         NavigationLink { BreedScreen() } label: { menuRow("교배하러 가기", systemImage: "heart.circle") }
                         NavigationLink { BottleScreen() } label: { menuRow("유리병 입양", systemImage: "water.waves") }
                         NavigationLink { InboxScreen() } label: { menuRow("편지함 · 친구", systemImage: "envelope") }
@@ -283,7 +283,7 @@ struct GardenScreen: View {
                     .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 10) {
                         Label("순간을 먹고, 조금씩 자라요", systemImage: "leaf") .font(.subheadline.weight(.medium))
-                        Text("카메라에 떠 있는 친구가 함께 찍은 사진의 EXP를 받아요. 일상 사진은 +12, 음식 사진은 +20 EXP, 빛과 선명도에 따라 최대 +10을 더 받아요. 100 EXP마다 한 레벨씩 자라요.").font(.caption).lineSpacing(5).foregroundStyle(.secondary)
+                        Text("카메라에 떠 있는 모리가 함께 찍은 사진의 EXP를 받아요. 일상 사진은 +12, 음식 사진은 +20 EXP, 빛과 선명도에 따라 최대 +10을 더 받아요. 100 EXP마다 한 레벨씩 자라요.").font(.caption).lineSpacing(5).foregroundStyle(.secondary)
                         Text("자동 모드는 기기 안에서 음식 여부를 추정해요. 사진 보너스는 밝기·명암·픽셀 변화량을 이용한 간단한 계산이에요.").font(.caption2).lineSpacing(4).foregroundStyle(.secondary)
                     }.padding(20).background(card, in: RoundedRectangle(cornerRadius: 16))
                 }.padding(26)

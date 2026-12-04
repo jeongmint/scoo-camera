@@ -59,7 +59,7 @@ struct AccountScreen: View {
             Button("그 계정으로 바꾸기", role: .destructive) { Task { await confirmSwitch() } }
             Button("취소", role: .cancel) { pendingSwitch = nil }
         } message: {
-            Text("바꾸면 지금 익명 계정에서 받은 유리병·편지와 사람 친구 목록은 더 볼 수 없어요. 이 iPhone의 사진과 키우는 친구들은 그대로예요. 지금 계정을 지키려면 아직 다른 계정이 없는 로그인으로 이어 주세요.")
+            Text("바꾸면 지금 익명 계정에서 받은 유리병·편지와 친구 목록은 더 볼 수 없어요. 이 iPhone의 사진과 키우는 모리들은 그대로예요. 지금 계정을 지키려면 아직 다른 계정이 없는 로그인으로 이어 주세요.")
         }
     }
 
@@ -165,9 +165,9 @@ struct AccountScreen: View {
                 Button("취소", role: .cancel) { }
             } message: {
                 if anonymous {
-                    Text("익명 계정은 다시 로그인할 방법이 없어서, 로그아웃하면 유리병·편지·사람 친구 목록이 모두 사라지고 되돌릴 수 없어요. 지키려면 먼저 위에서 \(loginNames) 중 하나로 이어 주세요. 이 iPhone의 사진과 키우는 친구들은 그대로예요.")
+                    Text("익명 계정은 다시 로그인할 방법이 없어서, 로그아웃하면 유리병·편지·친구 목록이 모두 사라지고 되돌릴 수 없어요. 지키려면 먼저 위에서 \(loginNames) 중 하나로 이어 주세요. 이 iPhone의 사진과 키우는 모리들은 그대로예요.")
                 } else {
-                    Text("\(providerName)로 다시 로그인하면 유리병·편지·사람 친구 목록이 그대로 돌아와요. 이 iPhone의 사진과 키우는 친구들은 그대로예요.")
+                    Text("\(providerName)로 다시 로그인하면 유리병·편지·친구 목록이 그대로 돌아와요. 이 iPhone의 사진과 키우는 모리들은 그대로예요.")
                 }
             }
             Divider().padding(.leading, 16)

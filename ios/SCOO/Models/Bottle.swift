@@ -85,7 +85,7 @@ enum BottleRules {
             if bottle.settled == true { return "새 가족을 기다리는 중 · 누군가 유리병을 띄우면 그 사람에게 가요" }
             let due = bottle.sentAt.addingTimeInterval(travelTime(fast: fast))
             return due > now ? "짝을 기다리는 중 · \(until(due, from: now)) 답이 와요"
-                             : "답이 왔어요 · 위쪽 '바다에서 온 친구'를 보세요"
+                             : "답이 왔어요 · 위쪽 '바다에서 온 모리'를 보세요"
         }
         if !bottle.hasArrived(at: now) { return "새 가족에게 가는 중 · \(until(bottle.arrivesAt, from: now)) 도착" }
         guard bottle.wantsNews else { return "새 가족을 만났어요 · 소식은 받지 않기로 했어요" }

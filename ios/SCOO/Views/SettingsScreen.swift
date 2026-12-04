@@ -98,10 +98,10 @@ struct SettingsScreen: View {
         page("카메라") {
             Section {
                 Toggle("걸어서 자라기", isOn: $stepGrowth)
-            } footer: { Text("iPhone이 센 오늘 걸음 수만큼 떠 있는 친구가 자라요(1,000걸음마다 +5, 하루 최대 +30 EXP). 걸음 수는 이 iPhone 안에서만 읽고 어디에도 보내지 않아요. 하루 처음 이야기하면 +10, 친구 화면에서 처음 쓰다듬으면 +5도 받아요.") }.listRowBackground(Glass.row)
+            } footer: { Text("iPhone이 센 오늘 걸음 수만큼 떠 있는 모리가 자라요(1,000걸음마다 +5, 하루 최대 +30 EXP). 걸음 수는 이 iPhone 안에서만 읽고 어디에도 보내지 않아요. 하루 처음 이야기하면 +10, 모리 화면에서 처음 쓰다듬으면 +5도 받아요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("운동하며 자라기", isOn: $workoutGrowth)
-            } footer: { Text("Apple Watch 운동 앱 등으로 건강 앱에 남은 오늘의 운동(수영·달리기·자전거·요가…)만큼 떠 있는 친구가 자라요(10분마다 +5, 하루 최대 +30 EXP, 걸음 수와 별도). 운동 기록은 이 iPhone 안에서만 읽고 어디에도 보내지 않아요.") }.listRowBackground(Glass.row)
+            } footer: { Text("Apple Watch 운동 앱 등으로 건강 앱에 남은 오늘의 운동(수영·달리기·자전거·요가…)만큼 떠 있는 모리가 자라요(10분마다 +5, 하루 최대 +30 EXP, 걸음 수와 별도). 운동 기록은 이 iPhone 안에서만 읽고 어디에도 보내지 않아요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("날씨 효과", isOn: $weatherEffects)
                 if weatherEffects {
@@ -141,7 +141,7 @@ struct SettingsScreen: View {
                 LabeledContent("이 iPhone의 대답", value: OnDeviceReplies.isAvailable ? "기기 안 AI (무료)" : replyLabel)
                 Toggle("AI로 대답하기", isOn: $talkOnline)
             } footer: {
-                Text("카메라 위 말풍선을 누르면 떠 있는 친구와 목소리로 이야기해요. 녹음은 남기지 않아요. 기기 안 AI가 없는 iPhone에서 켜면 말한 글자만 서버 AI로 보내고, 대화 내용은 저장하지 않아요.")
+                Text("카메라 위 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 녹음은 남기지 않아요. 기기 안 AI가 없는 iPhone에서 켜면 말한 글자만 서버 AI로 보내고, 대화 내용은 저장하지 않아요.")
             }.listRowBackground(Glass.row)
         }
     }
@@ -158,7 +158,7 @@ struct SettingsScreen: View {
     private var guide: some View {
         Form {
                 Section("대화 모드") {
-                    Text("카메라 위쪽 말풍선을 누르면 떠 있는 친구와 목소리로 이야기해요. 목소리는 iPhone에서 글자로 바뀌고, 녹음은 남기지 않아요. ‘AI로 대화하기’를 켜면 Apple Intelligence가 되는 iPhone은 기기 안 AI가 대답해서 아무것도 밖으로 나가지 않아요. 그 밖의 iPhone에서는 그 글자만 서버를 거쳐 AI로 보내 대답을 만들고, 대화 내용은 저장하지 않아요. 끄면 앱 안의 간단한 대답만 해요.")
+                    Text("카메라 위쪽 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 목소리는 iPhone에서 글자로 바뀌고, 녹음은 남기지 않아요. ‘AI로 대화하기’를 켜면 Apple Intelligence가 되는 iPhone은 기기 안 AI가 대답해서 아무것도 밖으로 나가지 않아요. 그 밖의 iPhone에서는 그 글자만 서버를 거쳐 AI로 보내 대답을 만들고, 대화 내용은 저장하지 않아요. 끄면 앱 안의 간단한 대답만 해요.")
                     Text("유리병·편지 알림은 이 iPhone이 스스로 맞춰 두는 알림이라 서버를 거치지 않아요.")
                     Text("유리병은 모르는 사람끼리 이름 없이 오가요. 입양한 아기가 처음 가족에게 편지를 쓸 때, 내가 찍은 사진의 주제 단어(하늘·고양이·꽃 같은 정해진 단어)만 들어가요.")
                 }.listRowBackground(Glass.row).font(.footnote)
@@ -169,10 +169,10 @@ struct SettingsScreen: View {
                     }
                     Text("사진에는 찍은 날짜가 함께 저장돼요. 사진 앱에도 그날 날짜(장소를 켰다면 장소도)로 들어가요.").font(.footnote)
                 }.listRowBackground(Glass.row)
-                Section("작은 친구") {
-                    Text("카메라 위에 떠 있는 친구를 짧게 누르면 촬영해요. 0.35초 동안 꾹 누른 뒤 끌면 위치를 옮길 수 있어요. 화면 왼쪽 위 이름을 누르면 성장 기록이 열려요.")
-                    Text("전국 시군구마다 다섯 친구가 살아요. 처음 켤 때 있는 곳의 다섯 친구 중 한 마리가 찾아오고, 위치를 쓸 수 없으면 랜덤이에요. 다른 친구는 하루 한 번 유리병 입양으로 만나요.")
-                    Text("처음엔 첫 친구가 카메라에 떠 있어요. 촬영 모드 메뉴의 ‘떠 있는 친구’에서 다른 친구나 아기로 바꿀 수 있어요. ‘사진에 같이 찍기’를 켜면 떠 있던 자리 그대로 사진에도 함께 찍히고, 끄면 화면에만 떠 있어요.")
+                Section("작은 모리") {
+                    Text("카메라 위에 떠 있는 모리를 짧게 누르면 촬영해요. 0.35초 동안 꾹 누른 뒤 끌면 위치를 옮길 수 있어요. 화면 왼쪽 위 이름을 누르면 성장 기록이 열려요.")
+                    Text("전국 시군구마다 다섯 모리가 살아요. 처음 켤 때 있는 곳의 다섯 모리 중 한 마리가 찾아오고, 위치를 쓸 수 없으면 랜덤이에요. 다른 모리는 하루 한 번 유리병 입양으로 만나요.")
+                    Text("처음엔 첫 모리가 카메라에 떠 있어요. 촬영 모드 메뉴의 ‘떠 있는 모리’에서 다른 모리나 아기로 바꿀 수 있어요. ‘사진에 같이 찍기’를 켜면 떠 있던 자리 그대로 사진에도 함께 찍히고, 끄면 화면에만 떠 있어요.")
                     Text("찍는 순간 모리는 눈을 감고, 사진이 저장되면 표정으로 반응해요. 음식은 냠냠, 빛과 디테일이 좋으면 감탄, 레벨이 오르면 방긋, 그 밖에는 방긋이나 깜짝이에요.")
                     Text("자동 모드는 Apple Vision을 이용해 기기 안에서 음식 여부를 추정해요. 잘못 분류되면 촬영 전 음식 또는 일상 모드를 직접 골라 주세요.")
                     Text("사진 보너스는 빛과 픽셀의 변화를 계산해요. 미적 감동이나 사진의 예술성을 평가하는 AI는 아직 연결하지 않았어요.")
@@ -197,8 +197,8 @@ struct SettingsScreen: View {
                 }.listRowBackground(Glass.row)
                 Section {
                     LabeledContent("지금 동네", value: Regions.resolve(districtRaw)?.title ?? (districtRaw.isEmpty ? "정해지지 않음" : districtRaw))
-                    LabeledContent("첫 친구", value: friends.starter?.character?.name ?? "아직 없음")
-                    LabeledContent("가진 친구", value: "\(friends.friends.count)마리")
+                    LabeledContent("첫 모리", value: friends.starter?.character?.name ?? "아직 없음")
+                    LabeledContent("가진 모리", value: "\(friends.friends.count)마리")
                     Button(finding ? "위치 확인 중…" : "내 위치로 다시 찾기") { Task { await findByLocation() } }.disabled(finding)
                     Menu("동네를 직접 골라서 받기") {
                         ForEach(Province.allCases) { province in
@@ -210,11 +210,11 @@ struct SettingsScreen: View {
                         }
                     }
                     Button("랜덤으로 다시 받기") { receiveRandom() }
-                    Toggle("모든 친구 열기 (교배 테스트)", isOn: $unlockAll)
+                    Toggle("모든 모리 열기 (교배 테스트)", isOn: $unlockAll)
                     Toggle("유리병 빠르게 (1분 배송 테스트)", isOn: $bottleFast)
                     if let note { Text(note).font(.footnote) }
-                } header: { Text("동네 친구") } footer: {
-                    Text("처음엔 지금 있는 시군구의 다섯 친구 중 한 마리만 와요. 더 많은 친구는 하루 한 번 유리병 입양으로 만나요. 다시 받으면 첫 친구만 바뀌고 사진과 성장 기록, 다른 친구는 그대로예요. ‘모든 친구 열기’를 켜면 교배 화면에서 \(Species.all.count)종을 모두 고를 수 있어요. 운영자 계정에만 보이고, 1분 배송과 하루 여러 번 띄우기는 서버도 운영자에게만 허락해요.")
+                } header: { Text("동네 모리") } footer: {
+                    Text("처음엔 지금 있는 시군구의 다섯 모리 중 한 마리만 와요. 더 많은 모리는 하루 한 번 유리병 입양으로 만나요. 다시 받으면 첫 모리만 바뀌고 사진과 성장 기록, 다른 모리는 그대로예요. ‘모든 모리 열기’를 켜면 교배 화면에서 \(Species.all.count)종을 모두 고를 수 있어요. 운영자 계정에만 보이고, 1분 배송과 하루 여러 번 띄우기는 서버도 운영자에게만 허락해요.")
                 }.listRowBackground(Glass.row)
         }
         .glassSheet()
@@ -239,7 +239,7 @@ struct SettingsScreen: View {
     }
 
     private var friendsLabel: String {
-        guard let first = friends.starter?.character?.name else { return "아직 친구가 없어요" }
+        guard let first = friends.starter?.character?.name else { return "아직 모리가 없어요" }
         if friends.friends.count > 1 { return "\(first) 외 \(friends.friends.count - 1)마리와 함께" }
         return "\(first)\(Self.withParticle(first)) 함께"
     }
@@ -265,7 +265,7 @@ struct SettingsScreen: View {
         districtRaw = region.id
         assignedRaw = friend.id
         friends.setStarter(friend, origin: region.title)
-        note = "\(region.title)의 다섯 친구 중 \(friend.name)"
+        note = "\(region.title)의 다섯 모리 중 \(friend.name)"
     }
 
     private func receiveRandom() {

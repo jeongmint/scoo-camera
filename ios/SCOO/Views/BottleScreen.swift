@@ -27,7 +27,7 @@ struct BottleScreen: View {
             let now = context.date
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("하루에 한 번, 친구나 아기 하나를 유리병에 담아 띄워요. 다음 날 누군가의 유리병이 떠내려오거나, 아무도 없으면 바다에서 새 친구가 와요. 보낸 아이는 가끔 편지를 보내요.\n보내지 않아도, 친구와 사진을 찍다 보면 가끔 유리병이 떠밀려 오고, 처음 가 본 동네에서 사진을 찍으면 다음 날 그 동네 친구가 와요.")
+                    Text("하루에 한 번, 모리나 아기 하나를 유리병에 담아 띄워요. 다음 날 누군가의 유리병이 떠내려오거나, 아무도 없으면 바다에서 새 모리가 와요. 보낸 아이는 가끔 편지를 보내요.\n보내지 않아도, 모리와 사진을 찍다 보면 가끔 유리병이 떠밀려 오고, 처음 가 본 동네에서 사진을 찍으면 다음 날 그 동네 모리가 와요.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Label(bottles.isOnline ? "진짜 사람들과 주고받는 중" : "이 기기 안에서 시험하는 중",
                           systemImage: bottles.isOnline ? "globe.asia.australia" : "iphone")
@@ -119,7 +119,7 @@ struct BottleScreen: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(bottle.kind == .visit ? "\(bottle.origin ?? "새 동네")에서 온 유리병" : "바다가 데려온 유리병")
                                 .font(.subheadline.weight(.medium))
-                            Text(bottle.kind == .visit ? "처음 가 본 동네의 친구가 들어 있어요" : "아직 못 만난 친구가 들어 있어요")
+                            Text(bottle.kind == .visit ? "처음 가 본 동네의 모리가 들어 있어요" : "아직 못 만난 모리가 들어 있어요")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -140,7 +140,7 @@ struct BottleScreen: View {
                         BottleGlyph().frame(width: 26, height: 40).opacity(0.5)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(bottle.origin ?? "어딘가")에서 오는 중").font(.subheadline)
-                            Text("\(bottle.arrivesAt.formatted(date: .omitted, time: .shortened))쯤 도착해요 · 처음 사진을 찍은 동네의 친구")
+                            Text("\(bottle.arrivesAt.formatted(date: .omitted, time: .shortened))쯤 도착해요 · 처음 사진을 찍은 동네의 모리")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -159,13 +159,13 @@ struct BottleScreen: View {
     private func fromSea(_ now: Date) -> some View {
         let recent = friends.friends.filter { $0.how == .sea && now.timeIntervalSince($0.since) < 3 * 86_400 }
         if !recent.isEmpty {
-            section("바다에서 온 친구") {
+            section("바다에서 온 모리") {
                 ForEach(recent) { friend in
                     HStack(spacing: 14) {
                         if let species = friend.character { SpeciesPortrait(species: species).frame(width: 52, height: 52) }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(friend.character?.name ?? "새 친구").font(.subheadline.weight(.medium))
-                            Text("띄운 유리병의 짝이 없어서 바다가 새 친구를 데려왔어요").font(.caption).foregroundStyle(.secondary)
+                            Text(friend.character?.name ?? "새 모리").font(.subheadline.weight(.medium))
+                            Text("띄운 유리병의 짝이 없어서 바다가 새 모리를 데려왔어요").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .padding(12)
@@ -191,12 +191,12 @@ struct BottleScreen: View {
         let canPart = BottleStore.canPart(friends: friends.friends.count, babies: breeds.breeds.count)
         return section("유리병 띄우기") {
             if travellers.isEmpty && breeds.breeds.isEmpty {
-                Text("띄울 친구가 없어요.").font(.footnote).foregroundStyle(.secondary)
+                Text("띄울 모리가 없어요.").font(.footnote).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(travellers) { friend in
-                            choice(id: friend.id, title: friend.character?.name ?? friend.species, note: "친구") {
+                            choice(id: friend.id, title: friend.character?.name ?? friend.species, note: "모리") {
                                 if let species = friend.character { SpeciesPortrait(species: species) }
                             }
                         }
@@ -209,7 +209,7 @@ struct BottleScreen: View {
                 }
                 if let place = here ?? Regions.resolve(districtRaw) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(place.title)에서 띄워요 · 짝이 없으면 이 동네 친구 중 하나가 와요").font(.caption)
+                        Text("\(place.title)에서 띄워요 · 짝이 없으면 이 동네 모리 중 하나가 와요").font(.caption)
                         HStack(spacing: 6) {
                             ForEach(place.candidateSpecies) { species in
                                 SpeciesPortrait(species: species).frame(width: 30, height: 30)
@@ -227,7 +227,7 @@ struct BottleScreen: View {
                         .foregroundStyle(.white)
                 }
                 .disabled(picked == nil || !allowed || !canPart || bottles.busy)
-                Text(!canPart ? "마지막 한 마리는 보낼 수 없어요. 친구가 둘 이상일 때 띄울 수 있어요."
+                Text(!canPart ? "마지막 한 마리는 보낼 수 없어요. 모리가 둘 이상일 때 띄울 수 있어요."
                      : allowed ? "띄운 아이는 내 목록에서 떠나요. 되돌릴 수 없어요. 내일 이맘때 답이 오고, 보낸 아이는 아래 '내가 보낸 아이들'에서 볼 수 있어요."
                      : "오늘은 이미 유리병을 띄웠어요. 자정이 지나면(\(BottleRules.until(BottleRules.nextSend(after: now), from: now))) 또 띄울 수 있어요.")
                     .font(.caption).foregroundStyle(allowed || !canPart ? Color.secondary : Palette.moss)
@@ -407,11 +407,11 @@ private struct AdoptedSheet: View {
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             case .character(let species):
                 SpeciesPortrait(species: species).frame(width: 200, height: 200)
-                Text("새 친구, \(species.name)").font(.title3.weight(.semibold))
+                Text("새 모리, \(species.name)").font(.title3.weight(.semibold))
                 if let newest = FriendStore.shared.friends.last(where: { $0.species == species.id }) {
                     NameEditor(fallback: species.name) { try FriendStore.shared.rename(newest.id, to: $0) }.frame(maxWidth: 300)
                 }
-                Text("내 친구가 됐어요. 카메라에 띄워 두고 함께 찍으면 자라고, 만개하면 교배할 때 부모로 고를 수 있어요.")
+                Text("내 모리가 됐어요. 카메라에 띄워 두고 함께 찍으면 자라고, 만개하면 교배할 때 부모로 고를 수 있어요.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             Button("반가워!") { dismiss() }

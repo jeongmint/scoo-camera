@@ -19,11 +19,11 @@ struct FriendBoxScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 24) {
-                    stat("함께하는 친구", "\(friends.friends.count)마리")
-                    stat("만개한 친구", "\(bloomCount)마리")
+                    stat("함께하는 모리", "\(friends.friends.count)마리")
+                    stat("만개한 모리", "\(bloomCount)마리")
                     if !breeds.breeds.isEmpty { stat("아기", "\(breeds.breeds.count)마리") }
                 }
-                Text("카메라에 띄워 둔 친구가 함께 찍은 사진만큼 자라요. 레벨 \(FriendGrowth.growingLevel)에 성장기, 레벨 \(FriendGrowth.bloomLevel)에 활짝 만개하고, 만개한 친구끼리 교배할 수 있어요.")
+                Text("카메라에 띄워 둔 모리가 함께 찍은 사진만큼 자라요. 레벨 \(FriendGrowth.growingLevel)에 성장기, 레벨 \(FriendGrowth.bloomLevel)에 활짝 만개하고, 만개한 모리끼리 교배할 수 있어요.")
                     .font(.footnote).foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
                     ForEach(friends.friends) { friend in
@@ -31,7 +31,7 @@ struct FriendBoxScreen: View {
                     }
                 }
                 if friends.friends.isEmpty {
-                    Text("아직 친구가 없어요. 카메라를 켜면 지금 있는 동네의 친구가 찾아와요.")
+                    Text("아직 모리가 없어요. 카메라를 켜면 지금 있는 동네의 모리가 찾아와요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if !breeds.breeds.isEmpty {
@@ -50,7 +50,7 @@ struct FriendBoxScreen: View {
             .padding(22)
         }
         .glassSheet()
-        .navigationTitle("친구 상자")
+        .navigationTitle("모리 상자")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $picked) { friend in
             FriendDetailSheet(friendID: friend.id).presentationDetents([.medium, .large]).glassPresentation().preferredColorScheme(.dark)
@@ -178,7 +178,7 @@ private struct FriendDetailSheet: View {
                             .background(Palette.moss.opacity(floating ? 0.45 : 1), in: Capsule()).foregroundStyle(.white)
                     }
                     .disabled(floating)
-                    Text("떠 있는 동안 찍은 사진의 EXP는 이 친구만 받아요.").font(.caption2).foregroundStyle(.secondary)
+                    Text("떠 있는 동안 찍은 사진의 EXP는 이 모리만 받아요.").font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(22)
             }
@@ -209,19 +209,19 @@ private struct FriendDetailSheet: View {
 }
 
 extension OwnedFriend {
-    /// Where and when this friend came, e.g. "성북구 · 첫 친구 · 2026. 12. 1.".
+    /// Where and when this friend came, e.g. "성북구 · 첫 모리 · 2026. 12. 1.".
     var originText: String {
         let friend = self
         let since = friend.since.formatted(date: .abbreviated, time: .omitted)
         let place = friend.origin.map { "\($0) · " } ?? ""
         switch friend.how {
         case .starter:
-            return friend.origin == nil ? "위치를 몰라 아무 동네에서 온 첫 친구 · \(since)" : "\(place)첫 친구 · \(since)"
-        case .adopted: return "\(place)유리병으로 온 친구 · \(since)"
-        case .sea: return "바다에서 온 친구 · \(since)"
-        case .event: return "계절 친구 · \(since)"
-        case .explored: return "\(place)탐험에서 만난 친구 · \(since)"
-        case .drift: return "\(place)떠밀려 온 유리병 친구 · \(since)"
+            return friend.origin == nil ? "위치를 몰라 아무 동네에서 온 첫 모리 · \(since)" : "\(place)첫 모리 · \(since)"
+        case .adopted: return "\(place)유리병으로 온 모리 · \(since)"
+        case .sea: return "바다에서 온 모리 · \(since)"
+        case .event: return "계절 모리 · \(since)"
+        case .explored: return "\(place)탐험에서 만난 모리 · \(since)"
+        case .drift: return "\(place)떠밀려 온 유리병 모리 · \(since)"
         }
     }
 }
