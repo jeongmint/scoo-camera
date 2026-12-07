@@ -11,6 +11,8 @@
 카메라가 없는 시뮬레이터에서는 앨범에서 사진 불러오기로 해 볼 수 있어요. 시뮬레이터는 기본 위치가 미국이라, 위쪽 메뉴에서 위치를 서울(위도 37.56, 경도 126.97) 등으로 바꿔 주세요. 기기 안 AI 대답은 Xcode 26 · iOS 26 · Apple Intelligence가 되는 iPhone에서만 켜져요.
 
 - **Apple Watch 앱**(`SCOOWatch`)은 iPhone 앱에 들어 있어서 iPhone 앱을 설치하면 짝지은 워치에 같이 설치돼요. 워치에서 바로 실행하려면 Xcode 위쪽 scheme을 SCOOWatch로 바꾸고 워치를 골라 Run해요. HealthKit capability가 iPhone 앱과 워치 앱 둘 다에 있어야 해요. 프로젝트는 `python3 scripts/generate_xcodeproj.py`로 다시 만들어요.
+  - 워치에 안 깔리면: ① 워치 잠금 풀고 iPhone과 같은 Wi‑Fi에 둔 채 Xcode **Window › Devices and Simulators**에 워치가 보이는지 확인해요(처음엔 'Preparing'에 오래 걸려요). ② 워치 **설정 › 개인정보 보호 및 보안 › 개발자 모드**를 켜요(워치가 Xcode에 한 번 연결된 뒤에야 메뉴가 생겨요). ③ scheme을 **SCOOWatch**, 실행 기기를 워치로 골라 Run해요. 워치가 Xcode에 등록되기 전에 만든 서명에는 워치가 빠져 있어서, iPhone 앱만 설치해서는 워치 앱이 깔리지 않아요. ④ 그다음부턴 iPhone **Watch 앱 › 일반 › 앱 자동 설치**를 켜 두거나, Watch 앱 아래쪽 '설치 가능한 앱'에서 스쿠를 설치해요.
+  - Xcode에서 iPhone 앱 Bundle Identifier를 바꿨다면 워치 앱 것도 `<그 값>.watchkitapp`로, 워치 앱의 `WKCompanionAppBundleIdentifier`도 같은 값으로 바꿔야 해요(`scripts/generate_xcodeproj.py`).
 
 ## 구성
 

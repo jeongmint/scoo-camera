@@ -112,6 +112,7 @@ widget_common = {
 }
 # Apple Watch app: a pool swim with the floating one (SCOOWatch). Its Health workouts grow Mori on the iPhone.
 watch_common = {
+    'ASSETCATALOG_COMPILER_APPICON_NAME': 'AppIcon',
     'CODE_SIGN_STYLE': 'Automatic', 'CODE_SIGN_ENTITLEMENTS': 'SCOOWatch/SCOOWatch.entitlements',
     'CURRENT_PROJECT_VERSION': '1', 'MARKETING_VERSION': '0.2.0',
     'GENERATE_INFOPLIST_FILE': 'YES', 'INFOPLIST_FILE': 'SCOOWatch/Info.plist',
