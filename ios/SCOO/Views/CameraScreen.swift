@@ -76,6 +76,11 @@ struct CameraScreen: View {
     /// 주변 친구: share a rounded position with friends and show theirs on the camera (off by default).
     @AppStorage("friendRadar") private var friendRadarOn = false
     @StateObject private var radar = FriendRadar()
+    /// 근처 친구 찾기: people nearby with it on show up with their 모리; one tap asks them to be friends.
+    @AppStorage("nearbyMeet") private var nearbyMeetOn = false
+    @StateObject private var finder = NearbyFinder()
+    @StateObject private var social = SocialStore()
+    @State private var askedNearby: Set<String> = []
 
     private enum CameraSheet: String, Identifiable {
         case album, garden, settings, map, bottles, breed
@@ -158,6 +163,14 @@ struct CameraScreen: View {
                 }
                 if talk.isOn { TalkGlow(color: talkPet.color, level: talk.level, phase: talk.phase).transition(.opacity) }
                 if radar.isOn { RadarOverlay(blips: radar.blips, heading: radar.heading, size: size, insets: insets) }
+                if nearbyMeetOn && !finder.people.isEmpty {
+                    VStack {
+                        Spacer()
+                        NearbyMoriRow(people: finder.people, friends: friendCodes, asked: askedNearby, ask: askNearby)
+                            .padding(.bottom, max(insets.bottom, 12) + 74)
+                    }
+                    .animation(.spring(duration: 0.4), value: finder.people)
+                }
                 chrome(insets: insets)
                 floatingMori(size: size, insets: insets)
                 if talk.isOn { talkBubble(size: size, insets: insets) }
@@ -224,6 +237,8 @@ struct CameraScreen: View {
             await creditSteps()
             await creditWorkouts()
         }
+        // 근처 친구 찾기 runs only while the camera is showing (not behind a sheet or in the background).
+        .task(id: nearbyKey) { await updateNearby() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bottleClock = Date(); welcomeSeasonFriends() }
             if phase == .active && sheet == nil && !importing { camera.start() }
@@ -269,7 +284,7 @@ struct CameraScreen: View {
         }
         .onChange(of: camera.errorMessage) { _, error in if let error { notify(error) } }
         .onChange(of: garden.message) { _, error in if let error { notify(error); garden.message = nil } }
-        .onDisappear { camera.stop(); toastTask?.cancel(); focusTask?.cancel(); expressionTask?.cancel(); talk.stop(); radar.stop() }
+        .onDisappear { camera.stop(); toastTask?.cancel(); focusTask?.cancel(); expressionTask?.cancel(); talk.stop(); radar.stop(); finder.stop() }
         .onChange(of: talk.problem) { _, problem in if let problem { notify(problem); talk.problem = nil } }
         .onChange(of: companionRaw) { _, _ in talk.update(talkPet) }
         // The first talk of the day is rewarded once something was actually heard (not on a refused microphone).
@@ -455,8 +470,9 @@ struct CameraScreen: View {
                     Section {
                         Toggle(isOn: $showGrid) { Label("격자", systemImage: "square.grid.3x3") }
                         Toggle(isOn: $friendRadarOn) { Label("주변 친구 보기", systemImage: "location") }
+                        Toggle(isOn: $nearbyMeetOn) { Label("근처 친구 찾기", systemImage: "dot.radiowaves.left.and.right") }
                     } footer: {
-                        Text("주변 친구 보기를 켜면 친구에게만 내 대략 위치가 보여요.")
+                        Text("주변 친구 보기: 친구에게만 내 대략 위치가 보여요. 근처 친구 찾기: 켜 둔 동안 같이 켠 근처 사람에게 내 닉네임과 모리가 보여요.")
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -748,6 +764,46 @@ struct CameraScreen: View {
             try? await Task.sleep(for: .seconds(4))
             notify("오늘 처음 이야기했어요 · \(name) +\(exp) EXP")
         }
+    }
+
+    // MARK: Nearby (근처 친구 찾기)
+
+    /// Changes whenever finding should start, stop or tell a different 모리.
+    private var nearbyKey: String {
+        guard nearbyMeetOn, scenePhase == .active, sheet == nil else { return "off" }
+        return "\(floater?.tag ?? "")|\(heroName)|\(heroGrowth.level)"
+    }
+
+    /// The kind of the floating 모리 (a baby shows as the kind it takes its shape from).
+    private var moriKind: String? {
+        switch floater {
+        case .friend(let friend): return friend.species
+        case .baby(let baby): return baby.mother?.id ?? baby.parentA
+        case nil: return nil
+        }
+    }
+
+    private var friendCodes: Set<String> {
+        Set(social.friends.filter { $0.status == "friend" }.compactMap(\.friend_code))
+            .union(social.friends.filter { $0.status == "sent" }.compactMap(\.friend_code))
+    }
+
+    private func updateNearby() async {
+        guard nearbyKey != "off" else { finder.stop(); return }
+        if social.profile == nil { await social.refresh() }
+        guard let code = social.profile?.friend_code else {
+            notify("서버에 연결하면 근처 친구를 찾을 수 있어요.")
+            nearbyMeetOn = false
+            return
+        }
+        finder.start(name: social.profile?.nickname ?? "스쿠 친구", code: code, mori: moriKind,
+                     moriName: floater == nil ? nil : heroName, level: floater == nil ? nil : heroGrowth.level)
+    }
+
+    private func askNearby(_ person: NearbyFinder.Person) {
+        askedNearby.insert(person.code)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        Task { notify(await social.add(code: person.code)) }
     }
 
     // MARK: Weather (날씨 효과)
