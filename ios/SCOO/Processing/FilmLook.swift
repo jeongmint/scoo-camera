@@ -73,21 +73,21 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Very fine on every look (peaks of a few levels out of 255); the looks differ in where, how big and how colorful.
+    /// Barely there on every look (a level or two out of 255, like dithering); the looks differ in where, how big and how colorful.
     var grain: Grain {
         switch self {
         // Fine and nearly gray, in the shadows: the reference.
-        case .eternal: return Grain(amount: 0.012, size: 1.2, color: 0.15, zone: .shadows, tint: (1, 1, 1.1))
+        case .eternal: return Grain(amount: 0.005, size: 1.2, color: 0.15, zone: .shadows, tint: (1, 1, 1.1))
         // Night street compact: a little color in the noise, mostly where it is dark.
-        case .vibey: return Grain(amount: 0.014, size: 1.3, color: 0.3, zone: .shadows, tint: (1, 1, 1.15))
+        case .vibey: return Grain(amount: 0.006, size: 1.3, color: 0.3, zone: .shadows, tint: (1, 1, 1.15))
         // Clear daylight: finest and faintest.
-        case .airy: return Grain(amount: 0.008, size: 1, color: 0.08, zone: .everywhere)
+        case .airy: return Grain(amount: 0.003, size: 1, color: 0.08, zone: .everywhere)
         // Painted and smoothed: almost none.
-        case .toasty: return Grain(amount: 0.004, size: 1, color: 0, zone: .shadows)
+        case .toasty: return Grain(amount: 0.002, size: 1, color: 0, zone: .shadows)
         // Soft: bigger, gentle grain in the middle tones.
-        case .mellow: return Grain(amount: 0.012, size: 2, color: 0.1, zone: .midtones)
+        case .mellow: return Grain(amount: 0.004, size: 2, color: 0.1, zone: .midtones)
         // Old yellowish compact: warm grain in the middle tones.
-        case .plush: return Grain(amount: 0.013, size: 1.4, color: 0.2, zone: .midtones, tint: (1.15, 1.05, 0.8))
+        case .plush: return Grain(amount: 0.005, size: 1.4, color: 0.2, zone: .midtones, tint: (1.15, 1.05, 0.8))
         }
     }
 

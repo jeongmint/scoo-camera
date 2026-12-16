@@ -19,7 +19,7 @@ final class FilmGrainTests: XCTestCase {
         }
     }
 
-    /// On a dark gray (where grain shows most), no look moves a pixel more than a few levels out of 255.
+    /// On a dark gray (where grain shows most), no look moves a pixel more than a couple of levels out of 255.
     func testGrainStaysVeryFine() {
         let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
         let context = CIContext()
@@ -32,7 +32,7 @@ final class FilmGrainTests: XCTestCase {
             context.render(out, toBitmap: &pixels, rowBytes: 64 * 4, bounds: extent, format: .RGBA8, colorSpace: srgb)
             let base = 51.0
             let worst = stride(from: 0, to: pixels.count, by: 4).map { abs(Double(pixels[$0 + 1]) - base) }.max() ?? 0
-            XCTAssertLessThanOrEqual(worst, 8, "\(look.rawValue): 입자는 아주 미세해야 해요")
+            XCTAssertLessThanOrEqual(worst, 4, "\(look.rawValue): 입자는 아주 미세해야 해요")
         }
     }
 }
