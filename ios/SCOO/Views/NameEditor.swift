@@ -14,6 +14,8 @@ struct NameEditor: View {
     @State private var note: String?
     @State private var noteIsProblem = false
     @FocusState private var focused: Bool
+    /// What was last saved here, so leaving does not save it twice.
+    @State private var saved: String?
 
     private var problem: NameFilter.Problem? {
         NameFilter.clean(text).isEmpty ? nil : NameFilter.problem(text)
@@ -42,6 +44,14 @@ struct NameEditor: View {
             }
         }
         .onAppear { text = current ?? "" }
+        // Typed a name and then closed the sheet (반가워!, swipe down, back) without pressing 이름 정하기: keep it anyway.
+        .onDisappear(perform: keepTyped)
+    }
+
+    private func keepTyped() {
+        let clean = NameFilter.clean(text)
+        guard !clean.isEmpty, problem == nil, clean != (saved ?? current ?? "") else { return }
+        try? save(clean)
     }
 
     private func commit() {
@@ -49,6 +59,7 @@ struct NameEditor: View {
         do {
             let clean = NameFilter.clean(text)
             try save(clean.isEmpty ? nil : clean)
+            saved = clean
             note = clean.isEmpty ? "원래 이름 ‘\(fallback)’ 그대로예요." : "이름을 정했어요: \(clean)"
             noteIsProblem = false
             focused = false
