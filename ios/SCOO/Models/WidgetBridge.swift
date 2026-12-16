@@ -71,7 +71,9 @@ enum WidgetBridge {
         }
         guard WidgetShared.container != nil else { return }
         let calendar = Calendar.current
-        let friend = Species.find(UserDefaults.standard.string(forKey: "assignedCompanion") ?? "")
+        // The first friend, with the name the user gave it (older installs only kept its kind).
+        let first = FriendStore.shared.starter
+        let friend = first?.character ?? Species.find(UserDefaults.standard.string(forKey: "assignedCompanion") ?? "")
         // The character picked in 같이 찍기 floats in Mori's place in the app, so it leads the widget too.
         // (FriendStore clears the pick when that character leaves.)
         let raw = UserDefaults.standard.string(forKey: "companion") ?? ""
@@ -81,7 +83,8 @@ enum WidgetBridge {
         let picked = current?.species
         // Everyone grows by themselves.
         let growth = GrowthRules.growth(for: floatingBaby?.xp(moments: garden.moments) ?? current?.friend?.xp ?? garden.experience)
-        let sidekick = picked == friend ? nil : friend
+        let firstFloats = first.map { $0.id == current?.friend?.id } ?? (picked == friend)
+        let sidekick = firstFloats ? nil : friend
         // The floating baby is already the big picture, so the baby line shows another one.
         let baby = BreedStore.shared.breeds.first { $0.id != floatingBaby?.id }
         let bottles = bottleState()
@@ -89,7 +92,7 @@ enum WidgetBridge {
             name: floatingBaby?.name ?? current?.friend?.name ?? garden.name, level: growth.level, progress: growth.progress, moments: garden.moments,
             todayCount: garden.photos.filter { calendar.isDateInToday($0.date) }.count,
             today: calendar.startOfDay(for: Date()),
-            friendName: sidekick?.name,
+            friendName: sidekick.map { first?.name ?? $0.name },
             baby: baby.map { item in
                 let xp = item.xp(moments: garden.moments)
                 return WidgetSnapshot.Baby(title: item.title, photosLeft: item.photosLeft(moments: garden.moments),

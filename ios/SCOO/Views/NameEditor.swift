@@ -51,7 +51,8 @@ struct NameEditor: View {
     private func keepTyped() {
         let clean = NameFilter.clean(text)
         guard !clean.isEmpty, problem == nil, clean != (saved ?? current ?? "") else { return }
-        try? save(clean)
+        guard (try? save(clean)) != nil else { return }
+        WidgetBridge.refresh()
     }
 
     private func commit() {
@@ -60,6 +61,8 @@ struct NameEditor: View {
             let clean = NameFilter.clean(text)
             try save(clean.isEmpty ? nil : clean)
             saved = clean
+            // The widget and the watch show the name too.
+            WidgetBridge.refresh()
             note = clean.isEmpty ? "원래 이름 ‘\(fallback)’ 그대로예요." : "이름을 정했어요: \(clean)"
             noteIsProblem = false
             focused = false
