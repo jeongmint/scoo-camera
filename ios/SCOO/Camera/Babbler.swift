@@ -41,7 +41,9 @@ final class Babbler {
             } catch {
                 done(); return
             }
-            self.player.scheduleBuffer(buffer, at: nil, options: [])
+            // With completionHandler spelled out: inside a Task, the short form picks the async overload, which waits
+            // until the whole buffer has played.
+            self.player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
             self.player.play()
             let began = ContinuousClock.now
             for blip in speech.blips {
