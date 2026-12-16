@@ -9,7 +9,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var camera = CameraService()
     @AppStorage("dateStamp") private var dateStamp = true
-    @AppStorage("autoSave") private var autoSave = false
+    @AppStorage("autoSave") private var autoSave = true
     @AppStorage("moriX") private var savedMoriX = MoriPlacement.initial.x
     @AppStorage("moriY") private var savedMoriY = MoriPlacement.initial.y
     @AppStorage("moriMoveHintSeen") private var moveHintSeen = false
@@ -934,6 +934,7 @@ struct CameraScreen: View {
             notify("움직이는 순간도 냠! · +\(gain) EXP")
             if autoSave, let stored = garden.snapshot.photos.first, let url = garden.videoURL(for: stored) {
                 do { try await PhotoLibraryWriter.saveVideo(url) }
+                catch is PhotoLibraryWriter.NotAllowed { photosNotAllowed() }
                 catch { notify("앱에는 저장했어요. \(error.localizedDescription)") }
             }
         } catch {
@@ -1071,10 +1072,17 @@ struct CameraScreen: View {
             }
             if autoSave {
                 do { try await PhotoLibraryWriter.save(result.jpeg, date: takenAt, location: savePlace ? place : nil) }
+                catch is PhotoLibraryWriter.NotAllowed { photosNotAllowed() }
                 catch { notify("앱에는 저장했어요. \(error.localizedDescription)") }
             }
             if let place { await explore(place) }
         } catch { calmDown(); notify("저장하지 못했어요. \(error.localizedDescription)") }
+    }
+
+    /// Saving to Photos is on by default; if the user says no, say so once and turn it off instead of every photo.
+    private func photosNotAllowed() {
+        autoSave = false
+        notify("사진 앱 저장 권한이 없어서 자동 저장을 껐어요. 앱 앨범에는 그대로 있어요. 설정에서 다시 켤 수 있어요.")
     }
 
     /// 동네 탐험: the first photo in a 시군구 not visited yet stamps it in the collection.

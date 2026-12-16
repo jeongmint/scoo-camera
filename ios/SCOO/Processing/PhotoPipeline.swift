@@ -185,11 +185,16 @@ enum PhotoMetadata {
 }
 
 enum PhotoLibraryWriter {
+    /// Adding to Photos is not allowed (the user said no, or it is restricted).
+    struct NotAllowed: LocalizedError {
+        var errorDescription: String? { "사진 앱 저장 권한이 꺼져 있어요. 설정 > SCOO > 사진에서 허용해 주세요. 앱 안의 사진은 그대로 보관돼요." }
+    }
+
     /// `date` and `location` go to the Photos app (not into the file), so the photo lands on the right day and place.
     static func save(_ data: Data, date: Date? = nil, location: PhotoLocation? = nil) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            throw SCOOError.message("사진 앱 저장 권한이 꺼져 있어요. 설정 > SCOO > 사진에서 허용해 주세요. 앱 안의 사진은 그대로 보관돼요.")
+            throw NotAllowed()
         }
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
@@ -202,7 +207,7 @@ enum PhotoLibraryWriter {
     static func saveVideo(_ url: URL) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            throw SCOOError.message("사진 앱 저장 권한이 꺼져 있어요. 설정 > SCOO > 사진에서 허용해 주세요. 앱 안의 영상은 그대로 보관돼요.")
+            throw NotAllowed()
         }
         try await PHPhotoLibrary.shared().performChanges {
             let options = PHAssetResourceCreationOptions()

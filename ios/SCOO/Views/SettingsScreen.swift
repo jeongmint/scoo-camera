@@ -9,7 +9,7 @@ struct SettingsScreen: View {
     @AppStorage("workoutGrowth") private var workoutGrowth = true
     @AppStorage("weatherEffects") private var weatherEffects = true
     @AppStorage("weatherPreview") private var weatherPreview = "auto"
-    @AppStorage("autoSave") private var autoSave = false
+    @AppStorage("autoSave") private var autoSave = true
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @ObservedObject private var friends = FriendStore.shared
     @AppStorage("district") private var districtRaw = ""
@@ -120,7 +120,7 @@ struct SettingsScreen: View {
             } footer: { Text("사진 오른쪽 아래에 찍은 날짜를 새겨요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("사진 앱에도 자동 저장", isOn: $autoSave)
-            } footer: { Text("앱 앨범에는 항상 저장해요. 켜면 다음 촬영 후 사진 추가 권한을 물어봐요.") }.listRowBackground(Glass.row)
+            } footer: { Text("앱 앨범에는 항상 저장해요. 기본으로 켜져 있고, 처음 저장할 때 사진 추가 권한을 한 번 물어봐요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("찍은 자리를 지도에 남기기", isOn: $savePlace)
             } footer: { Text("위치는 이 iPhone 안에만 저장돼 지도 방명록에 보여요.") }.listRowBackground(Glass.row)
