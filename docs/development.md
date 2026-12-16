@@ -4,7 +4,8 @@
 
 ## 빌드 설정
 
-- **무료 개발자 계정**으로 빌드돼요. Apple 로그인과 원격 푸시는 유료 계정(Apple Developer Program)이 필요해서 꺼 두었어요. 가입한 뒤 `python3 scripts/generate_xcodeproj.py --paid-team`으로 프로젝트를 다시 만들면 켜져요.
+- **무료 개발자 계정**으로 빌드돼요. Apple 로그인과 원격 푸시는 유료 계정(Apple Developer Program)이 필요해서 꺼 두었어요. 가입한 뒤 `python3 scripts/generate_xcodeproj.py --paid-team --team <팀 ID>`로 프로젝트를 다시 만들면 켜져요. `--team`을 주면 다시 만들어도 세 타깃의 Team이 유지돼요(팀 ID는 developer.apple.com › Account › Membership details의 10자리).
+- **TestFlight**(유료 계정): App Store Connect에서 앱을 만들고(번들 ID `com.jeongmint.scoo`) → Xcode에서 scheme SCOO, 기기 'Any iOS Device'로 Product › Archive → Organizer › Distribute App › App Store Connect로 올려요. 처리되면 TestFlight 내부 테스트에 나를 넣고 iPhone TestFlight 앱에서 설치해요. 워치 앱은 iPhone Watch 앱에서 깔려요(Xcode에 워치를 연결할 필요 없어요).
 - **위젯**은 App Groups `group.com.jeongmint.scoo`를 써요. Bundle ID를 바꿨다면 `ios/SCOO/Resources/SCOO.entitlements`, `ios/SCOOWidget/SCOOWidget.entitlements`, `ios/SCOOShared/WidgetShared.swift`의 `appGroup` 세 곳을 같이 바꿔요.
 - 서버 공개 키(publishable)는 생성기에 들어 있어요. **secret / service_role 키와 OpenAI 키는 앱이나 저장소에 넣지 않아요.** OpenAI 키는 Supabase 함수 비밀값(`OPENAI_API_KEY`)에만 있어요.
 

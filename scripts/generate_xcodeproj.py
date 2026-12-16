@@ -6,6 +6,9 @@ import sys
 # Free (personal) Apple teams cannot sign Sign in with Apple or push notifications. The committed project
 # builds with a free team; run with --paid-team once the account is in the Apple Developer Program.
 PAID_TEAM = '--paid-team' in sys.argv[1:]
+# --team ABCDE12345: the Apple team ID (Xcode Settings › Accounts, or developer.apple.com › Membership details), so
+# every target keeps its team when the project is regenerated. Not a secret: it is in every app the team signs.
+TEAM = sys.argv[sys.argv.index('--team') + 1] if '--team' in sys.argv[1:-1] else ''
 
 ROOT = Path(__file__).resolve().parents[1]
 IOS = ROOT / 'ios'
@@ -88,6 +91,8 @@ project_common = {
     'IPHONEOS_DEPLOYMENT_TARGET': '17.0', 'SDKROOT': 'iphoneos', 'SWIFT_VERSION': '5.0',
     'ENABLE_USER_SCRIPT_SANDBOXING': 'YES', 'SWIFT_STRICT_CONCURRENCY': 'minimal',
 }
+if TEAM:
+    project_common['DEVELOPMENT_TEAM'] = TEAM
 app_common = {
     'ASSETCATALOG_COMPILER_APPICON_NAME': 'AppIcon', 'CODE_SIGN_STYLE': 'Automatic',
     'CURRENT_PROJECT_VERSION': '1', 'GENERATE_INFOPLIST_FILE': 'NO', 'INFOPLIST_FILE': 'SCOO/Resources/Info.plist',
