@@ -73,20 +73,21 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Very fine on every look (peaks of a few levels out of 255); the looks differ in where, how big and how colorful.
     var grain: Grain {
         switch self {
         // Fine and nearly gray, in the shadows: the reference.
-        case .eternal: return Grain(amount: 0.035, size: 1.3, color: 0.2, zone: .shadows, tint: (1, 1, 1.1))
-        // Night street compact: colored high-ISO noise, mostly where it is dark.
-        case .vibey: return Grain(amount: 0.045, size: 1.4, color: 0.45, zone: .shadows, tint: (1, 1, 1.15))
-        // Clear daylight: very fine and faint.
-        case .airy: return Grain(amount: 0.022, size: 1, color: 0.1, zone: .everywhere)
+        case .eternal: return Grain(amount: 0.012, size: 1.2, color: 0.15, zone: .shadows, tint: (1, 1, 1.1))
+        // Night street compact: a little color in the noise, mostly where it is dark.
+        case .vibey: return Grain(amount: 0.014, size: 1.3, color: 0.3, zone: .shadows, tint: (1, 1, 1.15))
+        // Clear daylight: finest and faintest.
+        case .airy: return Grain(amount: 0.008, size: 1, color: 0.08, zone: .everywhere)
         // Painted and smoothed: almost none.
-        case .toasty: return Grain(amount: 0.012, size: 1, color: 0, zone: .shadows)
-        // Soft: big, gentle grain in the middle tones.
-        case .mellow: return Grain(amount: 0.04, size: 2.6, color: 0.15, zone: .midtones)
+        case .toasty: return Grain(amount: 0.004, size: 1, color: 0, zone: .shadows)
+        // Soft: bigger, gentle grain in the middle tones.
+        case .mellow: return Grain(amount: 0.012, size: 2, color: 0.1, zone: .midtones)
         // Old yellowish compact: warm grain in the middle tones.
-        case .plush: return Grain(amount: 0.045, size: 1.6, color: 0.3, zone: .midtones, tint: (1.15, 1.05, 0.8))
+        case .plush: return Grain(amount: 0.013, size: 1.4, color: 0.2, zone: .midtones, tint: (1.15, 1.05, 0.8))
         }
     }
 
@@ -95,8 +96,11 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
     private var painterly: Bool { self == .toasty }
 
     /// Adds `grain` on top of `image`: random noise grown to the grain size, partly gray, tinted, and kept to its zone.
+    /// Core Image works in linear light, where the same step is many times bigger in the dark and middle tones than it
+    /// looks; so the grain is added to the gamma-encoded picture (how it is seen, as on film) and turned back after.
     static func addGrain(_ grain: Grain, to image: CIImage, pixelScale: CGFloat, extent: CGRect) -> CIImage {
         guard grain.amount > 0, let random = CIFilter.randomGenerator().outputImage else { return image }
+        let seen = image.applyingFilter("CILinearToSRGBToneCurve")
         let scale = max(1, CGFloat(grain.size) * pixelScale)
         // Grown noise is blended between samples, which lowers its spread to about 2/3: bring it back.
         let spread: CGFloat = scale > 1.05 ? 1.5 : 1
@@ -111,21 +115,22 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
             "inputBiasVector": CIVector(x: -a * grain.tint.r, y: -a * grain.tint.g, z: -a * grain.tint.b, w: 0)
         ]).cropped(to: extent)
-        let noisy = grainImage.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: image])
+        let noisy = grainImage.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: seen])
         let curve: [CGFloat]
         switch grain.zone {
-        case .everywhere: return noisy.cropped(to: extent)
+        case .everywhere: return noisy.applyingFilter("CISRGBToneCurveToLinear").cropped(to: extent)
         case .shadows: curve = [1, 0.85, 0.5, 0.2, 0.05]
         case .midtones: curve = [0.3, 0.8, 1, 0.8, 0.3]
         }
-        // How much grain each brightness gets (0, ¼, ½, ¾, 1 → curve).
-        let mask = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+        // How much grain each brightness (as seen) gets (0, ¼, ½, ¾, 1 → curve).
+        let mask = seen.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
             .applyingFilter("CIToneCurve", parameters: [
                 "inputPoint0": CIVector(x: 0, y: curve[0]), "inputPoint1": CIVector(x: 0.25, y: curve[1]),
                 "inputPoint2": CIVector(x: 0.5, y: curve[2]), "inputPoint3": CIVector(x: 0.75, y: curve[3]),
                 "inputPoint4": CIVector(x: 1, y: curve[4]),
             ])
-        return noisy.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: mask])
+        return noisy.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: seen, kCIInputMaskImageKey: mask])
+            .applyingFilter("CISRGBToneCurveToLinear")
             .cropped(to: extent)
     }
 
