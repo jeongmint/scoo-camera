@@ -42,6 +42,18 @@ final class RegionTests: XCTestCase {
         XCTAssertNil(Regions.match(in: ["강남대로", "서울특별시"]))
     }
 
+    /// The geocoder failed or named no 시군구: the position still finds the place (the first 모리 waits for this).
+    func testPositionFindsThePlaceWithoutTheGeocoder() {
+        // 마포구청 근처, no geocoder answer (offline).
+        XCTAssertEqual(Regions.place(texts: [], latitude: 37.566, longitude: 126.901)?.id, "서울 마포구")
+        // The geocoder named only the 시도.
+        XCTAssertEqual(Regions.place(texts: ["서울특별시"], latitude: 37.517, longitude: 127.047)?.province, .seoul)
+        // A clear answer wins over the position.
+        XCTAssertEqual(Regions.place(texts: ["서울특별시", "강남구"], latitude: 37.566, longitude: 126.901)?.id, "서울 강남구")
+        // Far from Korea: nothing.
+        XCTAssertNil(Regions.place(texts: [], latitude: 35.68, longitude: 139.76))
+    }
+
     func testStoredSeoulNamesStillResolve() {
         XCTAssertEqual(Regions.resolve("마포구")?.id, "서울 마포구")
         XCTAssertEqual(Regions.resolve("서울 마포구")?.id, "서울 마포구")

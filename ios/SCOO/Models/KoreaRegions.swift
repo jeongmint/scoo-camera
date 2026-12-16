@@ -129,13 +129,43 @@ enum Regions {
         all.randomElement(using: &generator)!.drawStarter(using: &generator)
     }
 
-    /// Finds the 시군구 in the strings a reverse geocoder returns (province, city, district, address …).
-    static func match(in texts: [String]) -> Region? {
-        let tokens = Set(texts.flatMap { $0.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init) })
-        let province = Province.allCases.first { province in
+    private static func tokens(_ texts: [String]) -> Set<String> {
+        Set(texts.flatMap { $0.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init) })
+    }
+
+    /// The 시도 named in a geocoder's answer, if any.
+    static func province(in texts: [String]) -> Province? {
+        let tokens = tokens(texts)
+        return Province.allCases.first { province in
             province.names.contains { name in tokens.contains(name) || texts.contains { $0.contains(name) } }
         }
-        if let province {
+    }
+
+    /// The 시군구 whose office is nearest to a position (within `province` if given), if one is within `maxKm`.
+    /// Works without the network: the table knows roughly where every 시군구 is.
+    static func nearest(latitude: Double, longitude: Double, in province: Province? = nil, maxKm: Double = 30) -> Region? {
+        let pool = province.map(of) ?? all
+        func km(_ region: Region) -> Double {
+            let dLat = (region.latitude - latitude) * 111
+            let dLng = (region.longitude - longitude) * 111 * cos(latitude * .pi / 180)
+            return (dLat * dLat + dLng * dLng).squareRoot()
+        }
+        guard let best = pool.min(by: { km($0) < km($1) }), km(best) <= maxKm else { return nil }
+        return best
+    }
+
+    /// Where the user is: the 시군구 the geocoder named, else the nearest one in the 시도 it named, else (no answer,
+    /// e.g. offline) the nearest one if it is close enough to be in Korea.
+    static func place(texts: [String], latitude: Double, longitude: Double) -> Region? {
+        if let region = match(in: texts) { return region }
+        if let province = province(in: texts) { return nearest(latitude: latitude, longitude: longitude, in: province, maxKm: 80) }
+        return nearest(latitude: latitude, longitude: longitude)
+    }
+
+    /// Finds the 시군구 in the strings a reverse geocoder returns (province, city, district, address …).
+    static func match(in texts: [String]) -> Region? {
+        let tokens = tokens(texts)
+        if let province = province(in: texts) {
             let candidates = of(province)
             if candidates.count == 1 { return candidates[0] }
             return candidates.first { tokens.contains($0.name) }

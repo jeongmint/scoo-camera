@@ -68,6 +68,9 @@ struct CameraScreen: View {
     @State private var pipeline = PhotoPipeline()
     /// A friend met on the first photo in a new district (동네 탐험).
     @State private var newFriend: NewFriend?
+    /// The first meeting: looking for the 시군구 first, then the 모리 comes. Trouble asks what to do instead of
+    /// bringing one from a random place.
+    @State private var firstMeeting: FirstMeeting?
     /// Set when the first friend arrives, until the first photo with it is taken (첫 친구와 첫 사진).
     @AppStorage("firstShotPending") private var firstShotPending = false
     @State private var expression: MoriExpression = .normal
@@ -248,6 +251,8 @@ struct CameraScreen: View {
         .task(id: nearbyKey) { await updateNearby() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bottleClock = Date(); welcomeSeasonFriends() }
+            // Back from Settings (location allowed) or another try: look for the place again.
+            if phase == .active, case .trouble = firstMeeting { Task { await meetFriend() } }
             if phase == .active && sheet == nil && !importing { camera.start() }
             else { camera.stop(); focusTask?.cancel(); talk.stop(); radar.stop() }
             if phase == .active && sheet == nil && friendRadarOn { radar.start() }
@@ -313,6 +318,24 @@ struct CameraScreen: View {
         .onChange(of: garden.ready) { _, _ in refreshBabies(); mergeMori() }
         .onChange(of: sheet == nil) { _, closed in if closed { refreshBabies() } }
         .sheet(item: $newFriend) { meeting in NewFriendSheet(meeting: meeting) }
+        .sheet(isPresented: Binding(get: { firstMeeting?.trouble != nil }, set: { _ in })) {
+            if let failure = firstMeeting?.trouble {
+                FirstMeetingTrouble(failure: failure, retry: { Task { await meetFriend() } }, anywhere: meetAnywhere)
+                    .presentationDetents([.medium]).interactiveDismissDisabled()
+            }
+        }
+        .overlay(alignment: .top) {
+            if firstMeeting == .looking {
+                HStack(spacing: 8) {
+                    ProgressView().tint(.white).scaleEffect(0.8)
+                    Text("어느 동네인지 찾는 중… 그 동네 모리가 와요").font(.system(size: 12, weight: .medium))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
+                .padding(.top, 70).allowsHitTesting(false).transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: firstMeeting)
         .sheet(item: $sheet, onDismiss: {
             if scenePhase == .active && !importing { camera.start() }
         }) { value in
@@ -740,22 +763,37 @@ struct CameraScreen: View {
         }
     }
 
-    /// First launch: one of the 5 characters of the 시군구 the user is in, at random.
-    /// Without a usable position (permission, signal, outside Korea) a random place's 5 are used.
+    /// First launch: one of the 5 characters of the 시군구 the user is in, at random. The place comes first: the 모리
+    /// waits until the 시군구 is found. Without it (permission, no signal, outside Korea) the user chooses: allow
+    /// location, try again, or a 모리 from anywhere.
     private func meetFriend() async {
         // Once per install: sending the first friend away later does not start the first meeting again.
-        guard !friends.hasMetStarter else { return }
-        var generator = SystemRandomNumberGenerator()
+        guard !friends.hasMetStarter, firstMeeting != .looking else { return }
+        firstMeeting = .looking
         switch await locator.currentRegion() {
         case .success(let region):
+            firstMeeting = nil
+            guard !friends.hasMetStarter else { return }
+            var generator = SystemRandomNumberGenerator()
             let friend = region.drawStarter(using: &generator)
             start(with: friend, region: region)
             newFriend = NewFriend(species: friend, region: region, kind: .starter)
         case .failure(let failure):
-            let friend = Regions.randomStarter(using: &generator)
-            start(with: friend, region: nil)
-            newFriend = NewFriend(species: friend, region: nil, kind: .starter,
-                                  note: "\(failure.reason) 이번엔 아무 동네에서나 한 모리가 왔어요.")
+            firstMeeting = .trouble(failure)
+        }
+    }
+
+    /// The user chose a 모리 from anywhere instead of waiting for the place.
+    private func meetAnywhere() {
+        firstMeeting = nil
+        guard !friends.hasMetStarter else { return }
+        var generator = SystemRandomNumberGenerator()
+        let friend = Regions.randomStarter(using: &generator)
+        start(with: friend, region: nil)
+        // After the question sheet has gone (one sheet at a time).
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            newFriend = NewFriend(species: friend, region: nil, kind: .starter, note: "동네를 몰라서 아무 동네에서 한 모리가 왔어요.")
         }
     }
 
