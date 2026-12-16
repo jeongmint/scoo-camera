@@ -68,9 +68,12 @@ final class PetTalkSession: NSObject, ObservableObject {
             return
         }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
-            try session.setActive(true)
+            // Off the main thread: switching the audio session can take a moment and would hitch the camera.
+            try await Task.detached(priority: .userInitiated) {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
+                try session.setActive(true)
+            }.value
         } catch {
             problem = "마이크를 켜지 못했어요."
             phase = .off
@@ -96,7 +99,10 @@ final class PetTalkSession: NSObject, ObservableObject {
         level = 0
         heard = ""
         mood = .normal
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Off the main thread (see start).
+        Task.detached(priority: .utility) {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private static func allowed() async -> Bool {
