@@ -131,9 +131,9 @@ struct SwimmingView: View {
                                 y: resting ? sin(t * 0.8) * 2 - height * 0.12 : sin(t * 3 * tempo) * 3 - 4)
                         .animation(.spring(duration: 0.6), value: swim.laps)
                         .animation(.easeInOut(duration: 1.2), value: resting)
-                    // The water over Mori's lower half, with a moving surface.
-                    Water(phase: t * 2, level: 0.55).fill(.teal.opacity(0.35))
-                    Water(phase: t * 2, level: 0.55, surfaceOnly: true).stroke(.white.opacity(0.7), lineWidth: 1.5)
+                    // The water over Mori's lower part (below the face), with a moving surface.
+                    Water(phase: t * 2, level: 0.7).fill(.teal.opacity(0.35))
+                    Water(phase: t * 2, level: 0.7, surfaceOnly: true).stroke(.white.opacity(0.7), lineWidth: 1.5)
                     Text(resting ? SwimCheer.restLine(meters: swim.meters) : SwimCheer.line(meters: swim.meters))
                         .font(.caption2).foregroundStyle(.teal)
                         .padding(.horizontal, 6).background(.black.opacity(0.55), in: Capsule())
