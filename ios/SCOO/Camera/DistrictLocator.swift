@@ -102,7 +102,7 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
                 try? await Task.sleep(for: .seconds(timeout))
                 guard !Task.isCancelled, let self else { return }
                 // Only fresh positions count: an old one (before a move) must not beat a newer, rougher one.
-                self.finishLocate(Self.pick([self.best, self.manager.location].compactMap { $0 }, now: Date()))
+                self.finishLocate(DistrictLocator.pick([self.best, self.manager.location].compactMap { $0 }, now: Date()))
             }
         }
     }
@@ -140,7 +140,7 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
 
     /// The position to use from these: fresh and accurate enough, newest first, then most accurate. Nil if none is.
     nonisolated static func pick(_ candidates: [CLLocation], now: Date) -> CLLocation? {
-        candidates.filter { isUsable($0, now: now) }.reduce(nil) { kept, next in better(next, than: kept) ? next : kept }
+        candidates.filter { isUsable($0, now: now) }.reduce(CLLocation?.none) { kept, next in better(next, than: kept) ? next : kept }
     }
 
     private func received(_ location: CLLocation) {
