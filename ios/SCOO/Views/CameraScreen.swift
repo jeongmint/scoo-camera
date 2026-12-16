@@ -56,6 +56,8 @@ struct CameraScreen: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var focusPoint: CGPoint?
+    /// The zoom when the current pinch started; nil while not pinching.
+    @State private var pinchBase: CGFloat?
     @State private var sheet: CameraSheet?
     @State private var selectedItem: PhotosPickerItem?
     @State private var importing = false
@@ -364,6 +366,29 @@ struct CameraScreen: View {
         .frame(width: size.width, height: size.height).clipped()
         .contentShape(Rectangle())
         .onTapGesture { point in focus(at: point, viewport: size) }
+        // Two fingers: pinch to zoom, from wherever the zoom was when the pinch started (1×…3×, as the menu).
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { value in
+                    guard camera.isRunning, !blocked else { return }
+                    let base = pinchBase ?? camera.zoom
+                    if pinchBase == nil { pinchBase = base }
+                    camera.setZoom(base * value.magnification)
+                }
+                .onEnded { _ in pinchBase = nil }
+        )
+        .overlay(alignment: .top) {
+            if pinchBase != nil {
+                Text(String(format: "%.1f×", camera.zoom))
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .padding(.top, size.height * 0.3)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: pinchBase == nil)
     }
 
     private func chrome(insets: EdgeInsets) -> some View {
