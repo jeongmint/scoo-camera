@@ -5,7 +5,8 @@ import WatchKit
 /// counts laps. Saved to Health at the end.
 @MainActor
 final class SwimSession: NSObject, ObservableObject {
-    enum Phase { case idle, swimming, saving, done }
+    /// `starting`: asking Health and getting the recording ready; the start button is locked until it ends.
+    enum Phase { case idle, starting, swimming, saving, done }
 
     struct Summary: Equatable {
         var meters: Int
@@ -48,7 +49,10 @@ final class SwimSession: NSObject, ObservableObject {
     /// Starts a pool swim with the pool's lane length (25 or 50 m).
     func start(lapLength: Double) async {
         guard phase == .idle || phase == .done, HKHealthStore.isHealthDataAvailable() else { return }
+        // Locked at once: a second tap while Health is still asking must not start another swim.
+        phase = .starting
         problem = nil
+        var started: (session: HKWorkoutSession, builder: HKLiveWorkoutBuilder)?
         do {
             try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
             let config = HKWorkoutConfiguration()
@@ -60,6 +64,7 @@ final class SwimSession: NSObject, ObservableObject {
             builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
             session.delegate = self
             builder.delegate = self
+            started = (session, builder)
             self.session = session
             self.builder = builder
             meters = 0
@@ -80,6 +85,13 @@ final class SwimSession: NSObject, ObservableObject {
             // Touches off in the water; turning the Digital Crown unlocks it.
             WKInterfaceDevice.current().enableWaterLock()
         } catch {
+            // Let go of a half-started swim first, so its late callbacks find nothing to change and the next tap works.
+            session = nil
+            builder = nil
+            if let started {
+                started.builder.discardWorkout()
+                started.session.end()
+            }
             problem = "수영을 시작하지 못했어요. 건강 권한을 확인해 주세요."
             phase = .idle
         }
@@ -134,14 +146,22 @@ final class SwimSession: NSObject, ObservableObject {
 }
 
 extension SwimSession: HKWorkoutSessionDelegate {
+    // Callbacks from an earlier (or abandoned) session are ignored: only the current one changes the swim.
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
         guard toState == .ended else { return }
-        Task { @MainActor in await self.finish(at: date) }
+        Task { @MainActor in
+            guard workoutSession === self.session else { return }
+            await self.finish(at: date)
+        }
     }
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         Task { @MainActor in
+            guard workoutSession === self.session else { return }
+            self.builder?.discardWorkout()
+            self.session = nil
+            self.builder = nil
             self.problem = "수영 기록이 멈췄어요."
             self.phase = .idle
         }
@@ -150,12 +170,18 @@ extension SwimSession: HKWorkoutSessionDelegate {
 
 extension SwimSession: HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
-        Task { @MainActor in self.collected(workoutBuilder) }
+        Task { @MainActor in
+            guard workoutBuilder === self.builder else { return }
+            self.collected(workoutBuilder)
+        }
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
         guard let event = workoutBuilder.workoutEvents.last, event.type == .lap else { return }
         let date = event.dateInterval.end
-        Task { @MainActor in self.lapEvent(at: date) }
+        Task { @MainActor in
+            guard workoutBuilder === self.builder else { return }
+            self.lapEvent(at: date)
+        }
     }
 }

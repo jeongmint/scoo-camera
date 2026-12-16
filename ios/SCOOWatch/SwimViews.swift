@@ -6,7 +6,7 @@ struct SwimRootView: View {
 
     var body: some View {
         switch swim.phase {
-        case .idle: SwimStartView()
+        case .idle, .starting: SwimStartView()
         case .swimming, .saving: SwimmingView()
         case .done: SwimSummaryView()
         }
@@ -51,9 +51,14 @@ struct SwimStartView: View {
                 Button {
                     Task { await swim.start(lapLength: lapMeters) }
                 } label: {
-                    Label("\(PoolLength.label(lapMeters)) 같이 수영", systemImage: "figure.pool.swim")
+                    if swim.phase == .starting {
+                        Label("준비 중…", systemImage: "hourglass")
+                    } else {
+                        Label("\(PoolLength.label(lapMeters)) 같이 수영", systemImage: "figure.pool.swim")
+                    }
                 }
                 .tint(.teal)
+                .disabled(swim.phase == .starting)
                 if let problem = swim.problem {
                     Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
