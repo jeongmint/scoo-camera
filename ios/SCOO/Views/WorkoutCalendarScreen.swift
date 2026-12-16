@@ -179,9 +179,16 @@ struct WorkoutCalendarScreen: View {
             : calendar.dateInterval(of: .month, for: next)?.start ?? next
     }
 
+    /// Loads the month on screen. Health answers can come late and out of order when months are flipped quickly,
+    /// so an answer counts only if its task is still current and the screen still shows that month.
     private func load() async {
+        let asked = month
+        // Nothing from another month stays on screen while this one loads.
+        entries.removeAll { !calendar.isDate($0.start, equalTo: asked, toGranularity: .month) }
         loading = true
-        entries = await WorkoutHistory.month(containing: month, calendar: calendar)
+        let found = await WorkoutHistory.month(containing: asked, calendar: calendar)
+        guard !Task.isCancelled, calendar.isDate(asked, equalTo: month, toGranularity: .month) else { return }
+        entries = found
         loading = false
     }
 }
