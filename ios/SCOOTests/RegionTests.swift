@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 @testable import SCOO
 
 final class RegionTests: XCTestCase {
@@ -67,5 +68,27 @@ final class RegionTests: XCTestCase {
         XCTAssertTrue(Regions.find("제주 서귀포시")!.candidates.contains("tangerine"))
         let counts = Dictionary(grouping: Regions.all.flatMap(\.candidates), by: { $0 }).mapValues(\.count)
         XCTAssertEqual(counts.count, 37, "every regular character can be someone's first friend somewhere")
+    }
+
+    func testAnOldPositionDoesNotBeatAFreshOne() {
+        let now = Date()
+        func fix(_ lat: Double, _ lon: Double, accuracy: Double, age: TimeInterval) -> CLLocation {
+            CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), altitude: 0,
+                       horizontalAccuracy: accuracy, verticalAccuracy: -1, timestamp: now.addingTimeInterval(-age))
+        }
+        // Accurate but from before the move (마포, 10 minutes ago), then rough but fresh (강남, now).
+        let old = fix(37.566, 126.901, accuracy: 30, age: 600)
+        let fresh = fix(37.497, 127.027, accuracy: 1_500, age: 2)
+        XCTAssertFalse(DistrictLocator.isUsable(old, now: now), "오래된 위치는 후보가 아니에요")
+        XCTAssertEqual(DistrictLocator.pick([old, fresh], now: now), fresh)
+        XCTAssertNil(DistrictLocator.pick([old], now: now), "오래된 위치뿐이면 고르지 않아요")
+
+        // Both fresh: a clearly newer one wins, close in time the more accurate one does.
+        let earlier = fix(37.566, 126.901, accuracy: 50, age: 90)
+        XCTAssertEqual(DistrictLocator.pick([earlier, fresh], now: now), fresh)
+        let rougherNow = fix(37.497, 127.027, accuracy: 900, age: 5)
+        XCTAssertEqual(DistrictLocator.pick([rougherNow, fresh], now: now), rougherNow)
+        // Too rough to tell a 시군구, or invalid.
+        XCTAssertNil(DistrictLocator.pick([fix(37.5, 127, accuracy: 20_000, age: 1), fix(37.5, 127, accuracy: -1, age: 1)], now: now))
     }
 }

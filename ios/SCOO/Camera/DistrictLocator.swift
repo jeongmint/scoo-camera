@@ -101,8 +101,8 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
             positionTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(timeout))
                 guard !Task.isCancelled, let self else { return }
-                let recent = self.manager.location.flatMap { -$0.timestamp.timeIntervalSinceNow < 600 ? $0 : nil }
-                self.finishLocate(self.best ?? recent)
+                // Only fresh positions count: an old one (before a move) must not beat a newer, rougher one.
+                self.finishLocate(Self.pick([self.best, self.manager.location].compactMap { $0 }, now: Date()))
             }
         }
     }
@@ -118,9 +118,34 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
         waiting.forEach { $0.resume(returning: location) }
     }
 
+    /// Positions older than this are not where the user is now (they may have moved since).
+    nonisolated static let freshness: TimeInterval = 120
+    /// Rougher than this cannot tell a 시군구.
+    nonisolated static let roughest: CLLocationAccuracy = 5_000
+
+    /// Whether a position can stand for where the user is now.
+    nonisolated static func isUsable(_ location: CLLocation, now: Date) -> Bool {
+        location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= roughest
+            && now.timeIntervalSince(location.timestamp) <= freshness
+    }
+
+    /// Which of two usable positions to keep: one clearly newer (30 s or more) wins, as the user may have moved;
+    /// otherwise the more accurate one.
+    nonisolated static func better(_ new: CLLocation, than old: CLLocation?) -> Bool {
+        guard let old else { return true }
+        if new.timestamp.timeIntervalSince(old.timestamp) >= 30 { return true }
+        if old.timestamp.timeIntervalSince(new.timestamp) >= 30 { return false }
+        return new.horizontalAccuracy < old.horizontalAccuracy
+    }
+
+    /// The position to use from these: fresh and accurate enough, newest first, then most accurate. Nil if none is.
+    nonisolated static func pick(_ candidates: [CLLocation], now: Date) -> CLLocation? {
+        candidates.filter { isUsable($0, now: now) }.reduce(nil) { kept, next in better(next, than: kept) ? next : kept }
+    }
+
     private func received(_ location: CLLocation) {
-        guard !waiters.isEmpty, location.horizontalAccuracy >= 0 else { return }
-        if best.map({ location.horizontalAccuracy < $0.horizontalAccuracy }) ?? true { best = location }
+        guard !waiters.isEmpty, Self.isUsable(location, now: Date()) else { return }
+        if Self.better(location, than: best) { best = location }
         // Good enough for a 시군구 (and a map pin): stop here.
         if location.horizontalAccuracy <= 1_000, -location.timestamp.timeIntervalSinceNow < 60 { finishLocate(location) }
     }
