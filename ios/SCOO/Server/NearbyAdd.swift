@@ -2,15 +2,20 @@ import SwiftUI
 import MultipeerConnectivity
 import UIKit
 
-/// 근처에서 바로 친구 추가: like AirDrop, phones that have this screen open at the same time find each other
-/// over Bluetooth / Wi-Fi without the internet, and show each other's name and friend code.
-/// Nothing is shared while the screen is closed.
+/// 근처에서 바로 친구 추가: like AirDrop, phones that have this screen open at the same time (or the camera with
+/// 근처 친구 찾기 on) find each other over Bluetooth / Wi-Fi without the internet, and show each other's name,
+/// friend code and main 모리. Nothing is shared while neither is open.
 @MainActor
 final class NearbyFinder: NSObject, ObservableObject {
     struct Person: Identifiable, Equatable {
         let id: String
         let name: String
         let code: String
+        /// The 모리 they raise (the one floating on their camera): its kind, its name and level. Older apps leave it out.
+        var mori: String? = nil
+        var moriName: String? = nil
+        var level: Int? = nil
+        var species: Species? { mori.flatMap(Species.find) }
     }
 
     @Published private(set) var people: [Person] = []
@@ -20,12 +25,15 @@ final class NearbyFinder: NSObject, ObservableObject {
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
 
-    func start(name: String, code: String) {
+    func start(name: String, code: String, mori: String? = nil, moriName: String? = nil, level: Int? = nil) {
         stop()
         let peer = MCPeerID(displayName: String(name.prefix(30)))
         me = peer
-        advertiser = MCNearbyServiceAdvertiser(peer: peer, discoveryInfo: ["code": code, "name": String(name.prefix(30))],
-                                               serviceType: Self.service)
+        var info = ["code": code, "name": String(name.prefix(30))]
+        if let mori { info["mori"] = String(mori.prefix(30)) }
+        if let moriName { info["moriName"] = String(moriName.prefix(12)) }
+        if let level { info["level"] = String(level) }
+        advertiser = MCNearbyServiceAdvertiser(peer: peer, discoveryInfo: info, serviceType: Self.service)
         browser = MCNearbyServiceBrowser(peer: peer, serviceType: Self.service)
         advertiser?.delegate = self
         browser?.delegate = self
@@ -43,7 +51,8 @@ final class NearbyFinder: NSObject, ObservableObject {
 
     fileprivate func found(_ id: String, info: [String: String]?) {
         guard let code = info?["code"], code.count == 6 else { return }
-        let person = Person(id: id, name: info?["name"] ?? "스쿠 친구", code: code)
+        let person = Person(id: id, name: info?["name"] ?? "스쿠 친구", code: code, mori: info?["mori"],
+                            moriName: info?["moriName"], level: info?["level"].flatMap(Int.init))
         people.removeAll { $0.id == id }
         people.append(person)
     }
