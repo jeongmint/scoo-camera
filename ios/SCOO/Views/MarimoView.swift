@@ -134,7 +134,9 @@ struct GardenScreen: View {
     @State private var renaming = false
     @State private var name = ""
     @State private var nameProblem: String?
-    @State private var line = "오늘은 어떤 순간을 먹을까?"
+    @State private var line = WorkoutAfterglow().current().map(WorkoutAfterglow.line) ?? "오늘은 어떤 순간을 먹을까?"
+    /// Wet or sweaty after a workout (read once when the screen opens).
+    @State private var afterglow = WorkoutAfterglow().current()
     @State private var film: RenderedFilm?
     @State private var walking = WalkMode.isActive
     @State private var walkMessage: String?
@@ -320,10 +322,11 @@ struct GardenScreen: View {
     @ViewBuilder private var portrait: some View {
         switch floater {
         case .friend(let friend):
-            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit, fit: .of(asset: species.assetName)).scaleEffect(friend.stage.scale)
+            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit, fit: .of(asset: species.assetName)).afterglow(afterglow).scaleEffect(friend.stage.scale)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy) }
         case .baby(let baby):
             BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(outfit, fit: babyFit(baby, moments: moments))
+                .afterglow(afterglow)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
         case nil:
             Image("Daisy").resizable().scaledToFit().frame(width: 150)

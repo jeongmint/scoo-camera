@@ -128,6 +128,8 @@ final class DailyActivity {
     /// Today's workouts → EXP for the floating one, if anything new.
     func creditWorkouts(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (summary: WorkoutSummary, exp: Int)? {
         guard garden.snapshot.moments >= 3, let summary = await workoutsToday(now: now) else { return nil }
+        // Wet or sweaty for a while after it (shown even when no EXP is left today).
+        if let end = summary.lastEnd { WorkoutAfterglow(defaults: defaults).record(end: end, swim: summary.lastSwim) }
         let exp = claimWorkout(minutes: summary.minutes, now: now)
         guard exp > 0, let grower = garden.reward(exp, floating: raw) else { return nil }
         // For the 모리랑 운동한 날 calendar.
@@ -161,9 +163,13 @@ struct WorkoutSummary: Equatable {
     var kind: String
     /// Meters swum today (0 without a swim).
     var swimMeters: Int
+    /// When the latest workout ended, and whether it was a swim (Mori wet or sweaty after it).
+    var lastEnd: Date?
+    var lastSwim = false
 
-    init(minutes: Int, kind: String, swimMeters: Int) {
+    init(minutes: Int, kind: String, swimMeters: Int, lastEnd: Date? = nil, lastSwim: Bool = false) {
         self.minutes = minutes; self.kind = kind; self.swimMeters = swimMeters
+        self.lastEnd = lastEnd; self.lastSwim = lastSwim
     }
 
     init?(_ workouts: [HKWorkout]) {
@@ -171,6 +177,9 @@ struct WorkoutSummary: Equatable {
         minutes = Int(workouts.reduce(0) { $0 + $1.duration } / 60)
         let longest = workouts.max { $0.duration < $1.duration }!
         kind = WorkoutSummary.name(longest.workoutActivityType)
+        let latest = workouts.max { $0.endDate < $1.endDate }!
+        lastEnd = latest.endDate
+        lastSwim = latest.workoutActivityType == .swimming
         let swimType = HKQuantityType(.distanceSwimming)
         swimMeters = Int(workouts.filter { $0.workoutActivityType == .swimming }.reduce(0.0) {
             $0 + ($1.statistics(for: swimType)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0)

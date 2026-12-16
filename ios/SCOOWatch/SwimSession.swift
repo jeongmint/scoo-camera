@@ -25,6 +25,10 @@ final class SwimSession: NSObject, ObservableObject {
     @Published private(set) var heartRate: Int?
     private var averageHeartRate: Int?
     @Published private(set) var startDate: Date?
+    /// When the last lap ended and how long it took: Mori turns at each wall, swims at your pace, rests when you do.
+    @Published private(set) var lastLapDate: Date?
+    @Published private(set) var lastLapSeconds: TimeInterval?
+    private(set) var lapLength: Double = 25
     @Published private(set) var summary: Summary?
     @Published private(set) var problem: String?
 
@@ -60,6 +64,9 @@ final class SwimSession: NSObject, ObservableObject {
             self.builder = builder
             meters = 0
             laps = 0
+            self.lapLength = lapLength
+            lastLapDate = nil
+            lastLapSeconds = nil
             calories = 0
             heartRate = nil
             averageHeartRate = nil
@@ -118,8 +125,10 @@ final class SwimSession: NSObject, ObservableObject {
         if SwimCheer.crossedHundred(from: before, to: meters) { WKInterfaceDevice.current().play(.success) }
     }
 
-    private func lapEvent() {
+    private func lapEvent(at date: Date) {
         laps += 1
+        lastLapSeconds = date.timeIntervalSince(lastLapDate ?? startDate ?? date)
+        lastLapDate = date
         WKInterfaceDevice.current().play(.click)
     }
 }
@@ -145,7 +154,8 @@ extension SwimSession: HKLiveWorkoutBuilderDelegate {
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
-        guard workoutBuilder.workoutEvents.last?.type == .lap else { return }
-        Task { @MainActor in self.lapEvent() }
+        guard let event = workoutBuilder.workoutEvents.last, event.type == .lap else { return }
+        let date = event.dateInterval.end
+        Task { @MainActor in self.lapEvent(at: date) }
     }
 }

@@ -51,6 +51,8 @@ struct CameraScreen: View {
     @State private var growthPop: GrowthPop?
     @State private var growthPopTask: Task<Void, Never>?
     @State private var toast: String?
+    /// Mori wet or sweaty after a workout.
+    @State private var afterglow: WorkoutAfterglow.Kind?
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var focusPoint: CGPoint?
@@ -235,7 +237,10 @@ struct CameraScreen: View {
         .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
+            afterglow = WorkoutAfterglow().current()
             await creditWorkouts()
+            // Wet after a swim, sweaty after anything else, for a few hours (dries up while the app stays open too).
+            afterglow = WorkoutAfterglow().current()
         }
         // 근처 친구 찾기 runs only while the camera is showing (not behind a sheet or in the background).
         .task(id: nearbyKey) { await updateNearby() }
@@ -616,11 +621,13 @@ struct CameraScreen: View {
                 if let companion {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
                         Image(companion.assetName).resizable().scaledToFit().dressed(outfit, fit: .of(asset: companion.assetName))
+                            .afterglow(afterglow)
                     }
                 } else if let baby = floater?.baby {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
                         BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
                             .dressed(outfit, fit: babyFit(baby, moments: garden.snapshot.moments))
+                            .afterglow(afterglow)
                     }
                 } else {
                     // Only until the first friend arrives (bottles never take the last one): the bloom daisy.

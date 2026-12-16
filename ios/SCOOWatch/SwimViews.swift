@@ -97,27 +97,50 @@ enum PoolLength {
 }
 
 /// Glance-only in the water: water lock stops touches and the crown scrolling, so everything fits one screen.
-/// Mori big in its bubbles, meters and laps, then time, pace, calories and heart rate. 끝내기 shows once unlocked.
+/// Mori swimming with you: half in the water, crossing the lane and turning at the wall on each of your laps, kicking at
+/// your pace, floating on its back when you rest. Then meters and laps, time, pace, calories and heart rate.
+/// 끝내기 shows once unlocked.
 struct SwimmingView: View {
     @EnvironmentObject private var swim: SwimSession
+    @Environment(\.isLuminanceReduced) private var dimmed
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let seconds = context.date.timeIntervalSince(swim.startDate ?? context.date)
+        // Smooth while the screen is up; once a second with the wrist down (always on).
+        TimelineView(.animation(minimumInterval: dimmed ? 1 : 0.1, paused: false)) { context in
+            let now = context.date
+            let t = now.timeIntervalSinceReferenceDate
+            let seconds = now.timeIntervalSince(swim.startDate ?? now)
             let locked = WKInterfaceDevice.current().isWaterLockEnabled
+            let typical = SwimCheer.typicalLap(lastLapSeconds: swim.lastLapSeconds, lapLength: swim.lapLength)
+            let idle = now.timeIntervalSince(swim.lastLapDate ?? swim.startDate ?? now)
+            let resting = SwimCheer.isResting(idle: idle, typicalLap: typical)
+            let tempo = SwimCheer.tempo(lapSeconds: swim.lastLapSeconds, lapLength: swim.lapLength)
+            // Each lap Mori crosses the lane, then turns at the wall (the lap) and comes back.
+            let facing: CGFloat = swim.laps % 2 == 0 ? 1 : -1
+            let across = min(1, idle / typical)
+            let height: CGFloat = locked ? 92 : 64
             VStack(spacing: 3) {
                 ZStack(alignment: .bottom) {
-                    Bubbles(time: t)
+                    Bubbles(time: t, speed: resting ? 0.4 : tempo, count: resting ? 3 : (tempo > 1.2 ? 10 : 7))
                     MoriPicture()
-                        .frame(height: locked ? 84 : 58)
-                        .offset(y: sin(t * 1.6) * 5 - 6)
-                        .rotationEffect(.degrees(sin(t * 0.9) * 6))
-                    Text(SwimCheer.line(meters: swim.meters)).font(.caption2).foregroundStyle(.teal)
+                        .frame(height: height - 8)
+                        .scaleEffect(x: facing * (resting ? 0.85 : 1), y: resting ? 0.85 : 1)
+                        // Leaning into the stroke; on its back, a little higher in the water, while resting.
+                        .rotationEffect(.degrees(resting ? -80 * facing : 8 * facing + sin(t * 3 * tempo) * 5))
+                        .offset(x: resting ? 0 : (across - 0.5) * 44 * facing,
+                                y: resting ? sin(t * 0.8) * 2 - height * 0.12 : sin(t * 3 * tempo) * 3 - 4)
+                        .animation(.spring(duration: 0.6), value: swim.laps)
+                        .animation(.easeInOut(duration: 1.2), value: resting)
+                    // The water over Mori's lower half, with a moving surface.
+                    Water(phase: t * 2, level: 0.55).fill(.teal.opacity(0.35))
+                    Water(phase: t * 2, level: 0.55, surfaceOnly: true).stroke(.white.opacity(0.7), lineWidth: 1.5)
+                    Text(resting ? SwimCheer.restLine(meters: swim.meters) : SwimCheer.line(meters: swim.meters))
+                        .font(.caption2).foregroundStyle(.teal)
                         .padding(.horizontal, 6).background(.black.opacity(0.55), in: Capsule())
                 }
-                .frame(height: locked ? 92 : 64)
-                .animation(.easeInOut(duration: 1), value: Int(t))
+                .frame(height: height)
+                .clipped()
+                .animation(dimmed ? .easeInOut(duration: 1) : nil, value: Int(t))
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(swim.meters.formatted())m").font(.system(size: 30, weight: .semibold, design: .rounded))
                     Text("\(swim.laps)랩").font(.footnote).foregroundStyle(.secondary)
@@ -145,6 +168,30 @@ struct SwimmingView: View {
     }
 }
 
+/// Water from `level` (0 top … 1 bottom) down, its surface a gentle wave; or just the surface line.
+private struct Water: Shape {
+    var phase: Double
+    var level: CGFloat
+    var surfaceOnly = false
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let top = rect.minY + rect.height * level
+        let points = stride(from: rect.minX, through: rect.maxX + 4, by: 4).map { x in
+            CGPoint(x: x, y: top + sin(Double(x) / 14 + phase) * 2.5)
+        }
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        points.dropFirst().forEach { path.addLine(to: $0) }
+        if !surfaceOnly {
+            path.addLine(to: CGPoint(x: rect.maxX + 4, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
 /// One small number with its symbol, for the swim screen.
 private struct Metric: View {
     let symbol: String
@@ -163,13 +210,16 @@ private struct Metric: View {
     }
 }
 
+/// Bubbles rising; more and faster when you swim fast, a few lazy ones while resting.
 private struct Bubbles: View {
     let time: TimeInterval
+    var speed: Double = 1
+    var count = 7
 
     var body: some View {
         Canvas { context, size in
-            for index in 0..<7 {
-                let speed = 12.0 + Double(index) * 3
+            for index in 0..<count {
+                let speed = (12.0 + Double(index) * 3) * speed
                 let y = size.height - (time * speed + Double(index) * 23).truncatingRemainder(dividingBy: size.height)
                 let x = size.width * (0.15 + 0.7 * Double((index * 37) % 10) / 10) + sin(time + Double(index)) * 4
                 let r = 2.0 + Double(index % 3)

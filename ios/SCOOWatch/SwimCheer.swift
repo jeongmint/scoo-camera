@@ -6,6 +6,27 @@ enum SwimCheer {
 
     static func line(meters: Int) -> String { lines[(max(0, meters) / 100) % lines.count] }
 
+    /// While resting at the wall.
+    static let restLines = ["쉬어 가자~", "둥둥…", "숨 고르는 중", "물 위에 누웠어"]
+
+    static func restLine(meters: Int) -> String { restLines[(max(0, meters) / 100) % restLines.count] }
+
+    /// How long a lap usually takes: the last one, or 2:00 per 100 m before the first.
+    static func typicalLap(lastLapSeconds: TimeInterval?, lapLength: Double) -> TimeInterval {
+        if let seconds = lastLapSeconds, seconds > 0 { return seconds }
+        return max(10, lapLength) * 1.2
+    }
+
+    /// Resting: no lap for twice the usual lap time, and at least a minute.
+    static func isResting(idle: TimeInterval, typicalLap: TimeInterval) -> Bool { idle > max(60, typicalLap * 2) }
+
+    /// How fast Mori kicks: 1 at 2:30 per 100 m, faster when you are (0.6…1.8).
+    static func tempo(lapSeconds: TimeInterval?, lapLength: Double) -> Double {
+        guard let seconds = lapSeconds, seconds > 0, lapLength > 0 else { return 1 }
+        let per100 = seconds / lapLength * 100
+        return min(1.8, max(0.6, 150 / per100))
+    }
+
     static func crossedHundred(from before: Int, to after: Int) -> Bool { after / 100 > before / 100 }
 
     /// Pace per 100 m, "2:01", or "--:--" before the first meters.

@@ -133,3 +133,38 @@ struct WorkoutGrowthLog {
 
     func credits(on date: Date) -> [Credit] { all()[Self.dayKey(date, calendar: calendar)] ?? [] }
 }
+
+/// After a workout Mori stays wet (a swim) or sweaty (anything else) for a few hours: drops on Mori and a line.
+struct WorkoutAfterglow {
+    enum Kind: String { case wet, sweaty }
+
+    /// How long Mori stays wet or sweaty after the workout ends.
+    static let duration: TimeInterval = 3 * 3600
+    private static let key = "workoutAfterglow"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// Remembers the latest workout's end (an older one never replaces a newer one).
+    func record(end: Date, swim: Bool) {
+        if let stored = defaults.dictionary(forKey: Self.key), let old = stored["end"] as? Double,
+           old > end.timeIntervalSince1970 { return }
+        defaults.set(["end": end.timeIntervalSince1970, "kind": swim ? Kind.wet.rawValue : Kind.sweaty.rawValue], forKey: Self.key)
+    }
+
+    /// wet / sweaty within `duration` of the last workout's end, else nil.
+    func current(now: Date = Date()) -> Kind? {
+        guard let stored = defaults.dictionary(forKey: Self.key), let end = stored["end"] as? Double,
+              let kind = (stored["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
+        let since = now.timeIntervalSince1970 - end
+        return since >= 0 && since < Self.duration ? kind : nil
+    }
+
+    /// What Mori says on its screen meanwhile.
+    static func line(_ kind: Kind) -> String {
+        switch kind {
+        case .wet: return "수영하고 와서 아직 촉촉해… 조금 졸려"
+        case .sweaty: return "같이 운동해서 땀났어! 개운해"
+        }
+    }
+}
