@@ -289,8 +289,10 @@ struct CameraScreen: View {
                     let spot = CompanionSpot(center: CGPoint(x: savedMoriX, y: savedMoriY), width: CompanionSpot.defaultWidth)
                     // Imported photos land on the map where they were taken, if they carry GPS.
                     let place = savePlace ? PhotoLocation.fromImageData(data) : nil
+                    // The photo's own moment and the time zone it was taken in (a trip abroad keeps that place's day).
+                    let taken = PhotoMetadata.taken(data)
                     await process(data, mode: capturedMode, stamp: stamp, aspect: nil, sticker: together, spot: spot, place: place,
-                                  takenAt: PhotoMetadata.takenAt(data) ?? Date())
+                                  takenAt: taken?.date ?? Date(), takenZone: taken?.zone ?? .current)
                 } catch { processing = false; calmDown(); notify(error.localizedDescription) }
                 selectedItem = nil
             }
@@ -1058,7 +1060,7 @@ struct CameraScreen: View {
     }
 
     private func process(_ data: Data, mode: CaptureMode, stamp: Bool, aspect: CGFloat?, sticker: UIImage?, spot: CompanionSpot,
-                         place: PhotoLocation?, takenAt: Date = Date()) async {
+                         place: PhotoLocation?, takenAt: Date = Date(), takenZone: TimeZone = .current) async {
         defer { processing = false }
         do {
             // The floating friend grows (even when it is not drawn into the photo).
@@ -1066,7 +1068,7 @@ struct CameraScreen: View {
             let oldLevel = heroGrowth.level
             let oldXP = heroXP
             let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, grain: filmGrain, aspectRatio: aspect, sticker: sticker, spot: spot,
-                                                    takenAt: takenAt)
+                                                    takenAt: takenAt, takenZone: takenZone)
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
             let gain = try await garden.add(result, filter: look, mode: mode, location: place, extra: missionHit ? DailyMission.bonus : 0,

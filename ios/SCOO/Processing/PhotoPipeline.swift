@@ -11,8 +11,11 @@ actor PhotoPipeline {
 
     /// `takenAt`: when the photo was taken (an imported photo's own date); printed by `dateStamp` and written into
     /// the JPEG's metadata so the Photos app shows the right day.
+    /// `takenZone`: the time zone where it was taken (an imported photo's own EXIF offset), so the printed date and
+    /// the file's local time are that place's, e.g. a Tokyo photo from 00:30 on 1월 1일 stays on 1월 1일.
     func process(data: Data, look: FilmLook, mode: CaptureMode, dateStamp: Bool, grain: Bool = true, aspectRatio: CGFloat? = nil,
-                 sticker: UIImage? = nil, spot: CompanionSpot? = nil, takenAt: Date = Date()) throws -> ProcessedPhoto {
+                 sticker: UIImage? = nil, spot: CompanionSpot? = nil, takenAt: Date = Date(),
+                 takenZone: TimeZone = .current) throws -> ProcessedPhoto {
         guard let uiImage = UIImage(data: data) else { throw SCOOError.message("사진을 열 수 없어요.") }
         // UIKit normalizes all EXIF orientations before cropping or Vision analysis.
         let size = uiImage.size
@@ -49,9 +52,9 @@ actor PhotoPipeline {
         }
         var image = UIImage(cgImage: rendered)
         if dateStamp {
-            image = DateStamp.draw(on: image, date: takenAt, format: format)
+            image = DateStamp.draw(on: image, date: takenAt, zone: takenZone, format: format)
         }
-        guard let jpeg = PhotoMetadata.jpeg(image, takenAt: takenAt) else { throw SCOOError.message("JPEG를 만들지 못했어요.") }
+        guard let jpeg = PhotoMetadata.jpeg(image, takenAt: takenAt, zone: takenZone) else { throw SCOOError.message("JPEG를 만들지 못했어요.") }
         return ProcessedPhoto(jpeg: jpeg, isFood: classification.0, bonus: bonus, classificationNote: classification.1, labels: classification.2)
     }
 
@@ -115,20 +118,22 @@ actor PhotoPipeline {
 enum DateStamp {
     static let color = UIColor(red: 1, green: 0.55, blue: 0.13, alpha: 0.96)
 
-    static func text(_ date: Date) -> String {
+    /// The day as it was where the photo was taken (`zone`).
+    static func text(_ date: Date, zone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy . MM . dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
         return formatter.string(from: date)
     }
 
-    static func draw(on image: UIImage, date: Date, format: UIGraphicsImageRendererFormat) -> UIImage {
+    static func draw(on image: UIImage, date: Date, zone: TimeZone = .current, format: UIGraphicsImageRendererFormat) -> UIImage {
         // Measured on 4:3 compact-camera photos: digits about 2.4% of the width tall, ending 6% from the right
         // and 9% from the bottom. A short side keeps the same size, so tall phone photos read the same.
         let short = min(image.size.width, image.size.height)
         let font = UIFont.monospacedDigitSystemFont(ofSize: short * 0.042, weight: .regular)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: short * 0.002]
-        let text = Self.text(date) as NSString
+        let text = Self.text(date, zone: zone) as NSString
         let size = text.size(withAttributes: attributes)
         return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
             image.draw(at: .zero)
@@ -142,15 +147,17 @@ enum DateStamp {
 /// Location is not written into the file (a shared photo would carry it); `PhotoLibraryWriter` gives it to
 /// the Photos app separately when the user keeps places.
 enum PhotoMetadata {
-    static func jpeg(_ image: UIImage, takenAt: Date, quality: CGFloat = 0.92) -> Data? {
+    /// `zone`: where it was taken; the EXIF local time and its offset are written for that place.
+    static func jpeg(_ image: UIImage, takenAt: Date, zone: TimeZone = .current, quality: CGFloat = 0.92) -> Data? {
         guard let cgImage = image.cgImage else { return image.jpegData(compressionQuality: quality) }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
         let stamp = formatter.string(from: takenAt)
-        let offset = TimeZone.current.secondsFromGMT(for: takenAt)
+        let offset = zone.secondsFromGMT(for: takenAt)
         let zone = String(format: "%@%02d:%02d", offset >= 0 ? "+" : "-", abs(offset) / 3600, abs(offset) % 3600 / 60)
         let properties: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
@@ -171,16 +178,43 @@ enum PhotoMetadata {
     }
 
     /// When an imported photo was taken, from its own metadata.
-    static func takenAt(_ data: Data) -> Date? {
+    static func takenAt(_ data: Data) -> Date? { taken(data)?.date }
+
+    /// When and in which time zone an imported photo was taken. The EXIF time is the local time where it was taken;
+    /// with its offset (OffsetTimeOriginal) it becomes the right moment, and the zone keeps that place's day.
+    /// Without an offset it is read as this iPhone's time (zone nil).
+    static func taken(_ data: Data) -> (date: Date, zone: TimeZone?)? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
-        guard let text = (exif?[kCGImagePropertyExifDateTimeOriginal] ?? tiff?[kCGImagePropertyTIFFDateTime]) as? String else { return nil }
+        let original = exif?[kCGImagePropertyExifDateTimeOriginal] as? String
+        guard let text = original ?? tiff?[kCGImagePropertyTIFFDateTime] as? String else { return nil }
+        // The offset that belongs to the time that was read.
+        let offsetText = (original != nil ? exif?[kCGImagePropertyExifOffsetTimeOriginal] : exif?[kCGImagePropertyExifOffsetTime]) as? String
+        return parse(text, offset: offsetText)
+    }
+
+    /// "2026:01:01 00:30:00" with "+09:00" → that moment, and a +9 zone.
+    static func parse(_ text: String, offset: String?) -> (date: Date, zone: TimeZone?)? {
+        let zone = offset.flatMap(Self.zone(fromOffset:))
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.date(from: text)
+        formatter.timeZone = zone ?? .current
+        guard let date = formatter.date(from: text.trimmingCharacters(in: .whitespaces)) else { return nil }
+        return (date, zone)
+    }
+
+    /// "+09:00", "-03:30" → a fixed zone; anything else → nil.
+    static func zone(fromOffset text: String) -> TimeZone? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let sign = trimmed.first, sign == "+" || sign == "-" else { return nil }
+        let parts = trimmed.dropFirst().split(separator: ":")
+        guard parts.count == 2, let hours = Int(parts[0]), let minutes = Int(parts[1]),
+              (0...14).contains(hours), (0..<60).contains(minutes) else { return nil }
+        let seconds = (hours * 3600 + minutes * 60) * (sign == "-" ? -1 : 1)
+        return TimeZone(secondsFromGMT: seconds)
     }
 }
 
