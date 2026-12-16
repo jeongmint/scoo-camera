@@ -23,24 +23,27 @@ final class Babbler {
     /// `pitch` is the 모리's voice pitch from `TalkPet` (about 1...1.5).
     func say(_ text: String, pitch: Float, beat: @escaping (Double) -> Void, done: @escaping () -> Void) {
         stop()
-        let speech = Self.render(Self.syllables(in: text), pitch: Double(pitch))
-        guard speech.duration > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(speech.samples.count)) else {
-            done(); return
-        }
-        buffer.frameLength = buffer.frameCapacity
-        speech.samples.withUnsafeBufferPointer { source in
-            buffer.floatChannelData![0].update(from: source.baseAddress!, count: source.count)
-        }
-        do {
-            if !engine.isRunning { try engine.start() }
-        } catch {
-            done(); return
-        }
-        player.scheduleBuffer(buffer, at: nil, options: [])
-        player.play()
-        let began = ContinuousClock.now
+        let syllables = Self.syllables(in: text)
         job = Task { [weak self] in
+            // Synthesizing the voice is a lot of math: do it off the main thread so the camera never hitches.
+            let speech = await Task.detached(priority: .userInitiated) { Babbler.render(syllables, pitch: Double(pitch)) }.value
+            guard !Task.isCancelled, let self else { return }
+            guard speech.duration > 0,
+                  let buffer = AVAudioPCMBuffer(pcmFormat: self.format, frameCapacity: AVAudioFrameCount(speech.samples.count)) else {
+                done(); return
+            }
+            buffer.frameLength = buffer.frameCapacity
+            speech.samples.withUnsafeBufferPointer { source in
+                buffer.floatChannelData![0].update(from: source.baseAddress!, count: source.count)
+            }
+            do {
+                if !self.engine.isRunning { try self.engine.start() }
+            } catch {
+                done(); return
+            }
+            self.player.scheduleBuffer(buffer, at: nil, options: [])
+            self.player.play()
+            let began = ContinuousClock.now
             for blip in speech.blips {
                 try? await Task.sleep(until: began + .milliseconds(Int(blip.time * 1000)), clock: .continuous)
                 guard !Task.isCancelled else { return }
@@ -48,7 +51,7 @@ final class Babbler {
             }
             try? await Task.sleep(until: began + .milliseconds(Int(speech.duration * 1000) + 60), clock: .continuous)
             guard !Task.isCancelled else { return }
-            self?.player.stop()
+            self.player.stop()
             done()
         }
     }
