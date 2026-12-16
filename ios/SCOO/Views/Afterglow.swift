@@ -23,17 +23,18 @@ struct AfterglowDrops: View {
             Canvas { canvas, size in
                 for (index, drop) in drops.enumerated() {
                     // Each drop slides down, fades, and starts again, out of step with the others.
-                    let period = kind == .wet ? 2.6 : 3.4
-                    let phase = ((t + Double(index) * 0.73) / period).truncatingRemainder(dividingBy: 1)
-                    let width = size.width * drop.size
+                    let period: Double = kind == .wet ? 2.6 : 3.4
+                    let phase: Double = ((t + Double(index) * 0.73) / period).truncatingRemainder(dividingBy: 1)
+                    let width: CGFloat = size.width * drop.size
                     let rect = CGRect(x: size.width * drop.x - width / 2,
-                                      y: size.height * (drop.y + drop.run * phase),
+                                      y: size.height * (drop.y + drop.run * CGFloat(phase)),
                                       width: width, height: width * 1.45)
-                    let fade = phase < 0.15 ? phase / 0.15 : (1 - phase) / 0.85
+                    let fade: Double = phase < 0.15 ? phase / 0.15 : (1 - phase) / 0.85
                     let path = Self.drop(in: rect)
                     // Wet: clear water with a cyan edge. Sweaty: a white drop with a blue edge, a little bigger.
-                    let edge = kind == .wet ? Color.cyan : Color(red: 0.3, green: 0.45, blue: 0.9)
-                    canvas.fill(path, with: .color((kind == .wet ? Color(red: 0.85, green: 0.97, blue: 1) : .white).opacity(0.9 * fade)))
+                    let edge: Color = kind == .wet ? .cyan : Color(red: 0.3, green: 0.45, blue: 0.9)
+                    let fill: Color = kind == .wet ? Color(red: 0.85, green: 0.97, blue: 1) : .white
+                    canvas.fill(path, with: .color(fill.opacity(0.9 * fade)))
                     canvas.stroke(path, with: .color(edge.opacity(0.9 * fade)), lineWidth: max(1, width * 0.12))
                     // A little shine.
                     let shine = CGRect(x: rect.minX + rect.width * 0.28, y: rect.maxY - rect.width * 0.75,

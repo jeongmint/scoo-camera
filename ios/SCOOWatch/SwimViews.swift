@@ -115,20 +115,16 @@ struct SwimmingView: View {
             let idle = now.timeIntervalSince(swim.lastLapDate ?? swim.startDate ?? now)
             let resting = SwimCheer.isResting(idle: idle, typicalLap: typical)
             let tempo = SwimCheer.tempo(lapSeconds: swim.lastLapSeconds, lapLength: swim.lapLength)
-            // Each lap Mori crosses the lane, then turns at the wall (the lap) and comes back.
-            let facing: CGFloat = swim.laps % 2 == 0 ? 1 : -1
-            let across = min(1, idle / typical)
             let height: CGFloat = locked ? 92 : 64
+            let pose = MoriPose(t: t, laps: swim.laps, idle: idle, typicalLap: typical, resting: resting, tempo: tempo, height: height)
             VStack(spacing: 3) {
                 ZStack(alignment: .bottom) {
                     Bubbles(time: t, speed: resting ? 0.4 : tempo, count: resting ? 3 : (tempo > 1.2 ? 10 : 7))
                     MoriPicture()
                         .frame(height: height - 8)
-                        .scaleEffect(x: facing * (resting ? 0.85 : 1), y: resting ? 0.85 : 1)
-                        // Leaning into the stroke; on its back, a little higher in the water, while resting.
-                        .rotationEffect(.degrees(resting ? -80 * facing : 8 * facing + sin(t * 3 * tempo) * 5))
-                        .offset(x: resting ? 0 : (across - 0.5) * 44 * facing,
-                                y: resting ? sin(t * 0.8) * 2 - height * 0.12 : sin(t * 3 * tempo) * 3 - 4)
+                        .scaleEffect(x: pose.scaleX, y: pose.scaleY)
+                        .rotationEffect(.degrees(pose.degrees))
+                        .offset(x: pose.x, y: pose.y)
                         .animation(.spring(duration: 0.6), value: swim.laps)
                         .animation(.easeInOut(duration: 1.2), value: resting)
                     // The water over Mori's lower part (below the face), with a moving surface.
@@ -140,7 +136,7 @@ struct SwimmingView: View {
                 }
                 .frame(height: height)
                 .clipped()
-                .animation(dimmed ? .easeInOut(duration: 1) : nil, value: Int(t))
+                .animation(dimmed ? Animation.easeInOut(duration: 1) : nil, value: Int(t))
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(swim.meters.formatted())m").font(.system(size: 30, weight: .semibold, design: .rounded))
                     Text("\(swim.laps)랩").font(.footnote).foregroundStyle(.secondary)
@@ -168,6 +164,35 @@ struct SwimmingView: View {
     }
 }
 
+/// Where Mori is in the swim box: crossing the lane each lap and turning at the wall, leaning into the stroke and
+/// kicking at your pace; on its back, a little smaller and higher in the water, while resting.
+private struct MoriPose {
+    var scaleX: CGFloat
+    var scaleY: CGFloat
+    var degrees: Double
+    var x: CGFloat
+    var y: CGFloat
+
+    init(t: Double, laps: Int, idle: Double, typicalLap: Double, resting: Bool, tempo: Double, height: CGFloat) {
+        let facing: Double = laps % 2 == 0 ? 1 : -1
+        let kick: Double = sin(t * 3 * tempo)
+        if resting {
+            scaleX = CGFloat(facing * 0.85)
+            scaleY = 0.85
+            degrees = -80 * facing
+            x = 0
+            y = CGFloat(sin(t * 0.8) * 2) - height * 0.12
+        } else {
+            let across: Double = min(1, idle / typicalLap)
+            scaleX = CGFloat(facing)
+            scaleY = 1
+            degrees = 8 * facing + kick * 5
+            x = CGFloat((across - 0.5) * 44 * facing)
+            y = CGFloat(kick * 3 - 4)
+        }
+    }
+}
+
 /// Water from `level` (0 top … 1 bottom) down, its surface a gentle wave; or just the surface line.
 private struct Water: Shape {
     var phase: Double
@@ -178,7 +203,7 @@ private struct Water: Shape {
         var path = Path()
         let top = rect.minY + rect.height * level
         let points = stride(from: rect.minX, through: rect.maxX + 4, by: 4).map { x in
-            CGPoint(x: x, y: top + sin(Double(x) / 14 + phase) * 2.5)
+            CGPoint(x: x, y: top + CGFloat(sin(Double(x) / 14 + phase) * 2.5))
         }
         guard let first = points.first else { return path }
         path.move(to: first)
@@ -219,8 +244,8 @@ private struct Bubbles: View {
     var body: some View {
         Canvas { context, size in
             for index in 0..<count {
-                let speed = (12.0 + Double(index) * 3) * speed
-                let y = size.height - (time * speed + Double(index) * 23).truncatingRemainder(dividingBy: size.height)
+                let rise = (12.0 + Double(index) * 3) * speed
+                let y = size.height - CGFloat((time * rise + Double(index) * 23).truncatingRemainder(dividingBy: Double(size.height)))
                 let x = size.width * (0.15 + 0.7 * Double((index * 37) % 10) / 10) + sin(time + Double(index)) * 4
                 let r = 2.0 + Double(index % 3)
                 context.stroke(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.teal.opacity(0.7)))
