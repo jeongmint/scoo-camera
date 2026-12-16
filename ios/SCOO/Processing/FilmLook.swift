@@ -134,7 +134,8 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
             .cropped(to: extent)
     }
 
-    func apply(to input: CIImage, finishing: Bool) -> CIImage {
+    /// `grained`: add the look's film grain when finishing (설정 › 카메라 › 필름 입자).
+    func apply(to input: CIImage, finishing: Bool, grained: Bool = true) -> CIImage {
         // Use a defined sRGB LUT space so neutral reference grays don't shift with the device profile.
         var image = input.applyingFilter("CIColorCubeWithColorSpace", parameters: [
             "inputCubeDimension": EternalPalette.dimension,
@@ -160,7 +161,7 @@ enum FilmLook: String, CaseIterable, Identifiable, Codable {
                 image = image.clampedToExtent().applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.02, "inputSharpness": 0.3]).cropped(to: input.extent)
                 image = image.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 0.23 * pixelScale]).cropped(to: input.extent)
             }
-            image = Self.addGrain(grain, to: image, pixelScale: pixelScale, extent: input.extent)
+            if grained { image = Self.addGrain(grain, to: image, pixelScale: pixelScale, extent: input.extent) }
         }
         return image.cropped(to: input.extent)
     }

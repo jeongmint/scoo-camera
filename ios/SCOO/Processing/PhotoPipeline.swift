@@ -11,7 +11,7 @@ actor PhotoPipeline {
 
     /// `takenAt`: when the photo was taken (an imported photo's own date); printed by `dateStamp` and written into
     /// the JPEG's metadata so the Photos app shows the right day.
-    func process(data: Data, look: FilmLook, mode: CaptureMode, dateStamp: Bool, aspectRatio: CGFloat? = nil,
+    func process(data: Data, look: FilmLook, mode: CaptureMode, dateStamp: Bool, grain: Bool = true, aspectRatio: CGFloat? = nil,
                  sticker: UIImage? = nil, spot: CompanionSpot? = nil, takenAt: Date = Date()) throws -> ProcessedPhoto {
         guard let uiImage = UIImage(data: data) else { throw SCOOError.message("사진을 열 수 없어요.") }
         // UIKit normalizes all EXIF orientations before cropping or Vision analysis.
@@ -43,7 +43,7 @@ actor PhotoPipeline {
         if let sticker, let spot, let together = place(sticker, at: spot, on: analysisImage) {
             filmInput = CIImage(cgImage: together)
         }
-        let result = look.apply(to: filmInput, finishing: true)
+        let result = look.apply(to: filmInput, finishing: true, grained: grain)
         guard let rendered = context.createCGImage(result, from: result.extent) else {
             throw SCOOError.message("필터를 적용하지 못했어요.")
         }

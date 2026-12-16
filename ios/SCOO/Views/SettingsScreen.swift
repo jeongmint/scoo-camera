@@ -4,6 +4,7 @@ import UIKit
 struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("dateStamp") private var dateStamp = true
+    @AppStorage("filmGrain") private var filmGrain = true
     @AppStorage("showGrid") private var showGrid = false
     @AppStorage("stepGrowth") private var stepGrowth = true
     @AppStorage("workoutGrowth") private var workoutGrowth = true
@@ -118,6 +119,9 @@ struct SettingsScreen: View {
             Section {
                 Toggle("날짜 인쇄", isOn: $dateStamp)
             } footer: { Text("사진 오른쪽 아래에 찍은 날짜를 새겨요.") }.listRowBackground(Glass.row)
+            Section {
+                Toggle("필름 입자(그레인)", isOn: $filmGrain)
+            } footer: { Text("필터마다 다른 아주 고운 필름 입자를 사진에 얹어요. 끄면 색감과 부드러움은 그대로고 입자만 빠져요. 찍을 때 적용돼서 화면 미리보기에는 보이지 않아요.") }.listRowBackground(Glass.row)
             Section {
                 Toggle("사진 앱에도 자동 저장", isOn: $autoSave)
             } footer: { Text("앱 앨범에는 항상 저장해요. 기본으로 켜져 있고, 처음 저장할 때 사진 추가 권한을 한 번 물어봐요.") }.listRowBackground(Glass.row)

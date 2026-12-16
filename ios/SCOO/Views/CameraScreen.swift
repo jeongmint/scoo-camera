@@ -9,6 +9,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var camera = CameraService()
     @AppStorage("dateStamp") private var dateStamp = true
+    @AppStorage("filmGrain") private var filmGrain = true
     @AppStorage("autoSave") private var autoSave = true
     @AppStorage("moriX") private var savedMoriX = MoriPlacement.initial.x
     @AppStorage("moriY") private var savedMoriY = MoriPlacement.initial.y
@@ -1064,7 +1065,7 @@ struct CameraScreen: View {
             let floating = self.floater
             let oldLevel = heroGrowth.level
             let oldXP = heroXP
-            let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, aspectRatio: aspect, sticker: sticker, spot: spot,
+            let result = try await pipeline.process(data: data, look: look, mode: mode, dateStamp: stamp, grain: filmGrain, aspectRatio: aspect, sticker: sticker, spot: spot,
                                                     takenAt: takenAt)
             let mission = DailyMission.of(Date())
             let missionHit = missionDoneDay != DailyMission.dayKey(Date()) && mission.matches(result.labels)
