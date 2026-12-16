@@ -8,10 +8,12 @@ struct AfterglowDrops: View {
     private var drops: [(x: CGFloat, y: CGFloat, size: CGFloat, run: CGFloat)] {
         switch kind {
         case .wet:
-            return [(0.22, 0.18, 0.07, 0.18), (0.7, 0.12, 0.06, 0.14), (0.82, 0.38, 0.05, 0.2),
-                    (0.15, 0.48, 0.055, 0.16), (0.5, 0.06, 0.05, 0.1), (0.6, 0.55, 0.045, 0.18)]
+            // Water running down the body.
+            return [(0.24, 0.16, 0.1, 0.2), (0.68, 0.1, 0.085, 0.16), (0.82, 0.36, 0.075, 0.2),
+                    (0.16, 0.46, 0.08, 0.18), (0.48, 0.04, 0.07, 0.12), (0.6, 0.52, 0.065, 0.18)]
         case .sweaty:
-            return [(0.18, 0.2, 0.08, 0.06), (0.84, 0.16, 0.07, 0.05), (0.76, 0.34, 0.05, 0.04)]
+            // A few big sweat drops just off the head, where they show against the background.
+            return [(0.08, 0.14, 0.12, 0.05), (0.92, 0.1, 0.11, 0.05), (0.93, 0.32, 0.08, 0.04)]
         }
     }
 
@@ -29,8 +31,10 @@ struct AfterglowDrops: View {
                                       width: width, height: width * 1.45)
                     let fade = phase < 0.15 ? phase / 0.15 : (1 - phase) / 0.85
                     let path = Self.drop(in: rect)
-                    canvas.fill(path, with: .color(.white.opacity(0.75 * fade)))
-                    canvas.stroke(path, with: .color((kind == .wet ? Color.cyan : Color.blue.opacity(0.6)).opacity(0.8 * fade)), lineWidth: 1)
+                    // Wet: clear water with a cyan edge. Sweaty: a white drop with a blue edge, a little bigger.
+                    let edge = kind == .wet ? Color.cyan : Color(red: 0.3, green: 0.45, blue: 0.9)
+                    canvas.fill(path, with: .color((kind == .wet ? Color(red: 0.85, green: 0.97, blue: 1) : .white).opacity(0.9 * fade)))
+                    canvas.stroke(path, with: .color(edge.opacity(0.9 * fade)), lineWidth: max(1, width * 0.12))
                     // A little shine.
                     let shine = CGRect(x: rect.minX + rect.width * 0.28, y: rect.maxY - rect.width * 0.75,
                                        width: rect.width * 0.22, height: rect.width * 0.3)
