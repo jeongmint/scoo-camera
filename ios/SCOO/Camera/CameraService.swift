@@ -39,6 +39,8 @@ final class CameraService: NSObject, ObservableObject {
     // Video clips: touched only on frameQueue.
     private var wantsClip = false
     private var clip: ClipWriter?
+    /// The look the clip being recorded started with (frameQueue only).
+    private var clipLook: FilmLook?
     private var clipFinished: ((Result<ClipWriter.Clip, Error>) -> Void)?
     private lazy var clipContext = CIContext(options: [.cacheIntermediates: false])
 
@@ -109,9 +111,11 @@ final class CameraService: NSObject, ObservableObject {
     }
 
     /// Starts a short filtered video (silent, up to `ClipWriter.maxSeconds`). `finished` runs on the main queue.
-    func startRecording(finished: @escaping (Result<ClipWriter.Clip, Error>) -> Void) {
+    /// `look` stays for the whole clip (and its preview), even if the selected look changes meanwhile.
+    func startRecording(look: FilmLook, finished: @escaping (Result<ClipWriter.Clip, Error>) -> Void) {
         frameQueue.async {
             guard !self.wantsClip, self.clip == nil else { return }
+            self.clipLook = look
             self.wantsClip = true
             self.clipFinished = finished
             DispatchQueue.main.async { self.isRecording = true; self.recordingStarted = Date() }
@@ -126,6 +130,7 @@ final class CameraService: NSObject, ObservableObject {
     private func finishClip() {
         guard wantsClip || clip != nil else { return }
         wantsClip = false
+        clipLook = nil
         let writer = clip, done = clipFinished
         clip = nil
         clipFinished = nil
@@ -296,7 +301,9 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
             if upright { if front { image = image.oriented(.upMirrored) } }
             else { image = image.oriented(front ? .leftMirrored : .right) }
         }
-        lookLock.lock(); let look = selectedLook; feedUpright = upright; lookLock.unlock()
+        lookLock.lock(); let selected = selectedLook; feedUpright = upright; lookLock.unlock()
+        // While recording, every frame keeps the look the clip started with.
+        let look = clipLook ?? selected
         // Building the CIImage is only a recipe; the GPU does the work when the preview draws.
         let filtered = look.apply(to: image, finishing: false)
         preview.show(filtered)

@@ -425,7 +425,7 @@ struct CameraScreen: View {
                         .contentTransition(.opacity)
                 }
                 .buttonStyle(.plain)
-                .disabled(blocked)
+                .disabled(blocked || camera.isRecording)
                 .accessibilityLabel("\(look.rawValue) 필터, \(look.note)")
                 .accessibilityHint("눌러서 다음 필터로 바꿔요")
                 Spacer()
@@ -511,7 +511,8 @@ struct CameraScreen: View {
                             ForEach(FilmLook.allCases) { value in Text(value.rawValue).tag(value) }
                         } label: { Label("필터", systemImage: "camera.filters") }
                         .pickerStyle(.menu)
-                        Picker(selection: Binding(get: { floater?.tag ?? "" }, set: { companionRaw = $0 })) {
+                        .disabled(camera.isRecording)
+                        Picker(selection: Binding(get: { floater?.tag ?? "" }, set: { if !camera.isRecording { companionRaw = $0 } })) {
                             // Each friend by its own id: two of the same kind are two choices.
                             ForEach(friends.friends) { friend in
                                 Text(friend.name).tag(Floater.tag(friend))
@@ -519,6 +520,7 @@ struct CameraScreen: View {
                             ForEach(babies.breeds) { baby in Text("아기 \(baby.name)").tag(Floater.tag(baby)) }
                         } label: { Label("떠 있는 모리", systemImage: "sparkles") }
                         .pickerStyle(.menu)
+                        .disabled(camera.isRecording)
                         if floater != nil {
                             Toggle(isOn: $companionInPhoto) { Label("사진에 같이 찍기", systemImage: "person.crop.square") }
                         }
@@ -945,15 +947,17 @@ struct CameraScreen: View {
             if !camera.isRunning { notify("카메라를 켜면 아래로 쓸어서 동영상을 찍을 수 있어요.") }
             return
         }
-        let capturedMode = mode
+        // The look and the floating 모리 are fixed when recording starts: the clip, its poster, the album and the EXP
+        // all use these (the controls are locked until it ends).
+        let capturedMode = mode, capturedLook = look, capturedFriend = floater?.tag
         let placeLookup: Task<PhotoLocation?, Never>? = savePlace ? Task { await locator.quickLocation() } : nil
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-        camera.startRecording { result in
+        camera.startRecording(look: capturedLook) { result in
             switch result {
             case .success(let clip):
                 Task {
                     let place = await placeLookup?.value
-                    await keepClip(clip, mode: capturedMode, place: place)
+                    await keepClip(clip, mode: capturedMode, look: capturedLook, friend: capturedFriend, place: place)
                 }
             case .failure(let error):
                 notify(error.localizedDescription)
@@ -961,13 +965,13 @@ struct CameraScreen: View {
         }
     }
 
-    private func keepClip(_ clip: ClipWriter.Clip, mode: CaptureMode, place: PhotoLocation?) async {
+    private func keepClip(_ clip: ClipWriter.Clip, mode: CaptureMode, look: FilmLook, friend: String?, place: PhotoLocation?) async {
         processing = true
         defer { processing = false }
         let moment = ProcessedPhoto(jpeg: clip.poster, isFood: false, bonus: 0,
                                     classificationNote: "동영상 \(max(1, Int(clip.seconds.rounded())))초")
         do {
-            let gain = try await garden.add(moment, filter: look, mode: mode, location: place, video: clip.url, friend: floater?.tag)
+            let gain = try await garden.add(moment, filter: look, mode: mode, location: place, video: clip.url, friend: friend)
             filmedOnce = true
             babies.load()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -1010,7 +1014,7 @@ struct CameraScreen: View {
 
     /// Changes the film look; the preview follows (`onChange(of: lookRaw)`) and the next photos use it.
     private func switchLook(to next: FilmLook) {
-        guard next != look else { return }
+        guard next != look, !camera.isRecording else { return }
         UISelectionFeedbackGenerator().selectionChanged()
         lookRaw = next.rawValue
         notify("\(next.rawValue) · \(next.note)")
