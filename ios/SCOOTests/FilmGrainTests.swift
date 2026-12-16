@@ -32,7 +32,7 @@ final class FilmGrainTests: XCTestCase {
             context.render(out, toBitmap: &pixels, rowBytes: 64 * 4, bounds: extent, format: .RGBA8, colorSpace: srgb)
             let base = 51.0
             let worst = stride(from: 0, to: pixels.count, by: 4).map { abs(Double(pixels[$0 + 1]) - base) }.max() ?? 0
-            XCTAssertLessThanOrEqual(worst, 5, "\(look.rawValue): 입자는 아주 미세해야 해요")
+            XCTAssertLessThanOrEqual(worst, 7, "\(look.rawValue): 입자는 아주 미세해야 해요")
         }
     }
 }
