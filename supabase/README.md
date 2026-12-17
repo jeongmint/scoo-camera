@@ -141,3 +141,10 @@ python3 scripts/generate_xcodeproj.py --paid-team
 ## 이름에 못 쓰는 말
 
 닉네임 확인(`nickname_problem`)에 쓰는 말 목록은 저장소의 `shared/blocked_words.txt`에서 만들어요. 목록을 고치면 `python3 scripts/sync_blocked_words.py --migration`으로 새 마이그레이션을 만들어 적용하세요. 이미 적용한 마이그레이션은 고치지 않아요.
+
+## 신고 기록 보관 기한 (`20261217000000_report_retention`)
+
+- 처리한 신고는 처리하고 1년 뒤, 아무도 처리하지 않은 신고는 들어오고 1년 뒤 지워요(개인정보처리방침 3. 보유·파기).
+- `pg_cron`이 매일 19:17 UTC(한국 04:17)에 `purge_old_reports()`를 불러요. 앱 계정(anon·authenticated)은 부를 수 없어요.
+- 로컬 확인: 스텁에 `tests/local_cron_stubs.sql`을 더하고 `tests/report_retention_scenario.sql`을 돌려요.
+- 2026-12-17 서버에 적용했어요. 작업 상태는 SQL Editor에서 `select * from cron.job_run_details order by start_time desc limit 5;`로 볼 수 있어요.
