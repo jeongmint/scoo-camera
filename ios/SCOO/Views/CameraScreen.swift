@@ -81,6 +81,8 @@ struct CameraScreen: View {
     @StateObject private var talk = PetTalkSession()
     /// Talk replies from the server (text only); off = built-in lines only.
     @AppStorage("talkOnline") private var talkOnline = true
+    /// Asking before talk mode first sends what is said to the outside AI.
+    @State private var askingAI = false
     /// 주변 친구: share a rounded position with friends and show theirs on the camera (off by default).
     @AppStorage("friendRadar") private var friendRadarOn = false
     @StateObject private var radar = FriendRadar()
@@ -321,6 +323,18 @@ struct CameraScreen: View {
         .onChange(of: garden.ready) { _, _ in refreshBabies(); mergeMori() }
         .onChange(of: sheet == nil) { _, closed in if closed { refreshBabies() } }
         .sheet(item: $newFriend) { meeting in NewFriendSheet(meeting: meeting) }
+        .sheet(isPresented: $askingAI) {
+            AIConsentSheet(petName: talkPet.name, agree: {
+                AIConsent.agree()
+                askingAI = false
+                startTalk()
+            }, decline: {
+                // Talk on with the app's own replies; AI stays off until turned on in 설정 › 대화.
+                talkOnline = false
+                askingAI = false
+                startTalk()
+            })
+        }
         .sheet(isPresented: Binding(get: { firstMeeting?.trouble != nil }, set: { _ in })) {
             if let failure = firstMeeting?.trouble {
                 FirstMeetingTrouble(failure: failure, retry: { Task { await meetFriend() } }, anywhere: meetAnywhere)
@@ -920,11 +934,20 @@ struct CameraScreen: View {
             talk.stop()
             return
         }
+        // Nothing said goes to the outside AI before the user agrees (once; iPhones with on-device AI never ask).
+        if AIConsent.needsAsking(aiOn: talkOnline, onDevice: OnDeviceReplies.isAvailable) {
+            askingAI = true
+            return
+        }
+        startTalk()
+    }
+
+    private func startTalk() {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         talkedOnce = true
-        talk.useServer = talkOnline
+        talk.useServer = AIConsent.mayUseServer(aiOn: talkOnline)
         let pet = talkPet
-        notify("\(pet.name)랑 이야기 중 · 말풍선을 다시 누르면 끝나요")
+        notify("\(LetterWords.withAnd(pet.name)) 이야기 중 · 말풍선을 다시 누르면 끝나요")
         Task { await talk.start(pet) }
     }
 

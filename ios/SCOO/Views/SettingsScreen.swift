@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @AppStorage("bottleFastMode") private var bottleFast = false
     @AppStorage(OperatorMode.key) private var operatorOn = false
     @AppStorage("talkOnline") private var talkOnline = true
+    @State private var askingAI = false
     @AppStorage("localAlerts") private var localAlerts = true
     @AppStorage("shareMoments") private var shareMoments = true
     @State private var accountID: String?
@@ -143,10 +144,32 @@ struct SettingsScreen: View {
         page("대화") {
             Section {
                 LabeledContent("이 iPhone의 대답", value: OnDeviceReplies.isAvailable ? "기기 안 AI (무료)" : replyLabel)
-                Toggle("AI로 대답하기", isOn: $talkOnline)
+                Toggle("AI로 대답하기", isOn: Binding(get: { talkOnline }, set: setTalkOnline))
+                if !OnDeviceReplies.isAvailable, let agreed = AIConsent.date() {
+                    LabeledContent("바깥 AI 사용 동의", value: agreed.formatted(date: .abbreviated, time: .omitted))
+                }
             } footer: {
-                Text("카메라 위 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 녹음은 남기지 않아요. 기기 안 AI가 없는 iPhone에서 켜면 말한 글자만 서버 AI로 보내고, 대화 내용은 저장하지 않아요.")
+                Text("카메라 위 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 녹음은 남기지 않아요. 기기 안 AI가 있는 iPhone은 대답이 iPhone 안에서 만들어져요. 그 밖의 iPhone은 처음 켤 때 동의를 받은 뒤에만 말한 글자를 스쿠 서버를 거쳐 OpenAI로 보내고, 대화 내용은 저장하지 않아요. 끄면 동의도 거둬지고 앱 안의 간단한 대답만 해요.")
             }.listRowBackground(Glass.row)
+        }
+        .sheet(isPresented: $askingAI) {
+            AIConsentSheet(petName: "모리", agree: {
+                AIConsent.agree()
+                talkOnline = true
+                askingAI = false
+            }, decline: {
+                askingAI = false
+            })
+        }
+    }
+
+    /// Turning AI replies on asks first (when the reply would leave the iPhone); turning them off takes the agreement back.
+    private func setTalkOnline(_ on: Bool) {
+        if on {
+            if AIConsent.needsAsking(aiOn: true, onDevice: OnDeviceReplies.isAvailable) { askingAI = true } else { talkOnline = true }
+        } else {
+            talkOnline = false
+            AIConsent.withdraw()
         }
     }
 
@@ -162,7 +185,7 @@ struct SettingsScreen: View {
     private var guide: some View {
         Form {
                 Section("대화 모드") {
-                    Text("카메라 위쪽 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 목소리는 iPhone에서 글자로 바뀌고, 녹음은 남기지 않아요. ‘AI로 대화하기’를 켜면 Apple Intelligence가 되는 iPhone은 기기 안 AI가 대답해서 아무것도 밖으로 나가지 않아요. 그 밖의 iPhone에서는 그 글자만 서버를 거쳐 AI로 보내 대답을 만들고, 대화 내용은 저장하지 않아요. 끄면 앱 안의 간단한 대답만 해요.")
+                    Text("카메라 위쪽 말풍선을 누르면 떠 있는 모리와 목소리로 이야기해요. 목소리는 iPhone에서 글자로 바뀌고, 녹음은 남기지 않아요. ‘AI로 대화하기’를 켜면 Apple Intelligence가 되는 iPhone은 기기 안 AI가 대답해서 아무것도 밖으로 나가지 않아요. 그 밖의 iPhone에서는 처음 한 번 동의를 받은 뒤에만 그 글자를 스쿠 서버를 거쳐 OpenAI로 보내 대답을 만들고, 대화 내용은 저장하지 않아요. 끄면 앱 안의 간단한 대답만 해요.")
                     Text("유리병·편지 알림은 이 iPhone이 스스로 맞춰 두는 알림이라 서버를 거치지 않아요.")
                     Text("유리병은 모르는 사람끼리 이름 없이 오가요. 입양한 아기가 처음 가족에게 편지를 쓸 때, 내가 찍은 사진의 주제 단어(하늘·고양이·꽃 같은 정해진 단어)만 들어가요.")
                 }.listRowBackground(Glass.row).font(.footnote)
