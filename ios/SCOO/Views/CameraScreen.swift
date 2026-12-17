@@ -54,6 +54,8 @@ struct CameraScreen: View {
     @State private var toast: String?
     /// Mori wet or sweaty after a workout.
     @State private var afterglow: WorkoutAfterglow.Glow?
+    /// When the afterglow wears off; the camera drops it right then, even while it stays open.
+    @State private var afterglowUntil: Date?
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var focusPoint: CGPoint?
@@ -245,10 +247,22 @@ struct CameraScreen: View {
         .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
-            afterglow = WorkoutAfterglow().current()
+            refreshAfterglow()
             await creditWorkouts()
             // Wet after a swim, sweaty after anything else, for a few hours (dries up while the app stays open too).
-            afterglow = WorkoutAfterglow().current()
+            refreshAfterglow()
+            // A watch workout can reach Health a while later: count it (and show it) when it does, while the app is open.
+            guard garden.snapshot.moments >= 3 else { return }
+            for await _ in DailyActivity.shared.workoutUpdates() {
+                await creditWorkouts()
+                refreshAfterglow()
+            }
+        }
+        .task(id: afterglowUntil) {
+            guard let until = afterglowUntil else { return }
+            try? await Task.sleep(for: .seconds(max(1, until.timeIntervalSinceNow + 1)))
+            guard !Task.isCancelled else { return }
+            refreshAfterglow()
         }
         // 근처 친구 찾기 runs only while the camera is showing (not behind a sheet or in the background).
         .task(id: nearbyKey) { await updateNearby() }
@@ -919,6 +933,13 @@ struct CameraScreen: View {
     }
 
     // MARK: Workouts (운동하며 자라기)
+
+    /// How Mori looks after a workout now, and when that wears off.
+    private func refreshAfterglow() {
+        let glow = WorkoutAfterglow()
+        afterglow = glow.current()
+        afterglowUntil = afterglow == nil ? nil : glow.ends()
+    }
 
     /// Today's workouts from Health → EXP for the floating friend (10 minutes +5, up to +30 a day, apart from steps).
     private func creditWorkouts() async {

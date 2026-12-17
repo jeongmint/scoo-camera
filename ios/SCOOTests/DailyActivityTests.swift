@@ -50,5 +50,61 @@ final class DailyActivityTests: XCTestCase {
     func testWorkoutPhrase() {
         XCTAssertEqual(WorkoutSummary(minutes: 40, kind: "수영", swimMeters: 800).phrase, "오늘 수영 800m")
         XCTAssertEqual(WorkoutSummary(minutes: 30, kind: "달리기", swimMeters: 0).phrase, "오늘 달리기 30분")
+        var late = WorkoutSummary(minutes: 30, kind: "달리기", swimMeters: 0)
+        late.when = "어제"
+        XCTAssertEqual(late.phrase, "어제 달리기 30분")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(WorkoutSummary.when(now, now: now), "오늘")
+        XCTAssertEqual(WorkoutSummary.when(now.addingTimeInterval(-86_400), now: now), "어제")
+        XCTAssertEqual(WorkoutSummary.when(now.addingTimeInterval(-2 * 86_400), now: now), "그저께")
+    }
+
+    private var seoul: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        return calendar
+    }
+
+    private func activity(calendar: Calendar) -> (DailyActivity, UserDefaults) {
+        let name = "DailyActivityLate-\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return (DailyActivity(defaults: defaults, calendar: calendar), defaults)
+    }
+
+    func testAWorkoutThatArrivesLateTheSameDayCountsOnce() {
+        let (day, _) = activity(calendar: seoul)
+        let noon = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
+        // The first check: nothing yet. Then the watch's 30 minutes show up in Health.
+        XCTAssertEqual(day.claimWorkout(minutes: 0, on: noon, now: noon), 0)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: noon, now: noon.addingTimeInterval(600)), 15)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: noon, now: noon.addingTimeInterval(900)), 0, "한 번만")
+    }
+
+    func testAWorkoutThatArrivesAfterMidnightCountsOnItsOwnDay() {
+        let (day, _) = activity(calendar: seoul)
+        let evening = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 23))!
+        let afterMidnight = seoul.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 0, minute: 20))!
+        // Yesterday already had 50 minutes rewarded (25 EXP); the late 20 minutes fill it up to its cap of 30.
+        XCTAssertEqual(day.claimWorkout(minutes: 50, on: evening, now: evening), 25)
+        XCTAssertEqual(day.claimWorkout(minutes: 70, on: evening, now: afterMidnight), 5, "어제 한도 안에서")
+        XCTAssertEqual(day.claimWorkout(minutes: 70, on: evening, now: afterMidnight.addingTimeInterval(60)), 0, "한 번만")
+        // Today is its own day.
+        XCTAssertEqual(day.claimWorkout(minutes: 10, on: afterMidnight, now: afterMidnight), 5)
+    }
+
+    func testOldDaysAndDaysBeforeTheUpdateGiveNothing() {
+        let (day, defaults) = activity(calendar: seoul)
+        let now = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 9))!
+        // The version before paid today's 20 minutes already.
+        defaults.set("2026-12-17", forKey: "activityDay")
+        defaults.set(2, forKey: "activityWorkout")
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: now, now: now), 5, "이미 받은 2칸은 빼고")
+        let yesterday = now.addingTimeInterval(-86_400)
+        XCTAssertEqual(day.claimWorkout(minutes: 60, on: yesterday, now: now), 0, "업데이트 전 날짜는 예전 방식으로 받았어요")
+        // Later on, a day more than three days back gives nothing either.
+        let later = now.addingTimeInterval(4 * 86_400)
+        XCTAssertEqual(day.claimWorkout(minutes: 60, on: now, now: later), 0)
+        XCTAssertEqual(day.claimWorkout(minutes: 60, on: later.addingTimeInterval(-2 * 86_400), now: later), 30)
     }
 }

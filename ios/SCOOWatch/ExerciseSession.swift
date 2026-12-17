@@ -116,6 +116,8 @@ final class ExerciseSession: NSObject, ObservableObject {
         var calories: Int
         /// Average heart rate, nil when the watch could not read it (in the water, often).
         var heartRate: Int?
+        /// Whether the workout reached Health. Only then does the iPhone see it and Mori grow.
+        var saved: Bool
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -145,6 +147,9 @@ final class ExerciseSession: NSObject, ObservableObject {
     private var builder: HKLiveWorkoutBuilder?
     private let location = CLLocationManager()
     private var lastCheerMinute = 0
+    /// Which start the workout belongs to. A failure or a newer start moves it on, so an older start that is still
+    /// waiting on Health finds it changed and leaves the screen and the newer workout alone.
+    private var tickets = StartTicket()
 
     private var readTypes: Set<HKObjectType> {
         let base: [HKObjectType] = [HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate),
@@ -174,6 +179,7 @@ final class ExerciseSession: NSObject, ObservableObject {
         // Locked at once: a second tap while Health is still asking must not start another workout.
         phase = .starting
         problem = nil
+        let mine = tickets.begin()
         let indoor = activity.canBeIndoor && indoor
         // Outdoors the watch measures distance best with GPS: ask once (the workout starts either way).
         if !indoor, activity.hasDistance, activity != .swim, location.authorizationStatus == .notDetermined {
@@ -182,6 +188,7 @@ final class ExerciseSession: NSObject, ObservableObject {
         var started: (session: HKWorkoutSession, builder: HKLiveWorkoutBuilder)?
         do {
             try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+            guard tickets.isCurrent(mine) else { return }
             let config = HKWorkoutConfiguration()
             config.activityType = activity.type
             if activity == .swim {
@@ -217,19 +224,27 @@ final class ExerciseSession: NSObject, ObservableObject {
             let now = Date()
             session.startActivity(with: now)
             try await builder.beginCollection(at: now)
+            // The session failed (or another start began) while the recording was getting ready: this start is over.
+            guard tickets.isCurrent(mine), session === self.session else {
+                builder.discardWorkout()
+                session.end()
+                return
+            }
             startDate = now
             phase = .active
             WKInterfaceDevice.current().play(.start)
             // In the pool, touches off; turning the Digital Crown unlocks it.
             if activity == .swim { WKInterfaceDevice.current().enableWaterLock() }
         } catch {
-            // Let go of a half-started workout first, so its late callbacks find nothing to change and the next tap works.
-            session = nil
-            builder = nil
             if let started {
                 started.builder.discardWorkout()
                 started.session.end()
             }
+            // An older start failing late must not touch a newer workout or the screen.
+            guard tickets.isCurrent(mine) else { return }
+            // Let go of a half-started workout first, so its late callbacks find nothing to change and the next tap works.
+            session = nil
+            builder = nil
             problem = "운동을 시작하지 못했어요. 건강 권한을 확인해 주세요."
             phase = .idle
         }
@@ -237,8 +252,13 @@ final class ExerciseSession: NSObject, ObservableObject {
 
     func end() {
         guard phase == .active else { return }
+        guard let session else {
+            // Nothing left to end (it stopped on its own): back to the start rather than a save that never finishes.
+            phase = .idle
+            return
+        }
         phase = .saving
-        session?.end()
+        session.end()
     }
 
     func reset() {
@@ -247,16 +267,21 @@ final class ExerciseSession: NSObject, ObservableObject {
     }
 
     private func finish(at date: Date) async {
-        guard let builder else { return }
+        guard let builder else {
+            phase = .idle
+            return
+        }
+        var saved = true
         do {
             try await builder.endCollection(at: date)
-            _ = try await builder.finishWorkout()
+            saved = try await builder.finishWorkout() != nil
         } catch {
-            problem = "기록을 저장하지 못했어요."
+            saved = false
         }
+        if !saved { problem = "건강 앱에 기록을 저장하지 못했어요." }
         WKInterfaceDevice.current().play(.stop)
         summary = Summary(activity: activity, meters: meters, laps: laps, duration: date.timeIntervalSince(startDate ?? date),
-                          calories: calories, heartRate: averageHeartRate)
+                          calories: calories, heartRate: averageHeartRate, saved: saved)
         phase = .done
         session = nil
         self.builder = nil
@@ -319,6 +344,8 @@ extension ExerciseSession: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         Task { @MainActor in
             guard workoutSession === self.session else { return }
+            // A start still waiting on the recording belongs to this session: tell it it is over.
+            self.tickets.cancel()
             self.builder?.discardWorkout()
             self.session = nil
             self.builder = nil

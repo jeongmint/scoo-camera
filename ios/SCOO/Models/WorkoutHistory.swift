@@ -97,9 +97,16 @@ enum WorkoutHistory {
 /// Who got EXP from workouts on which day. Health keeps the workouts; only this is kept in the app,
 /// from the day the calendar came in.
 struct WorkoutGrowthLog {
-    struct Credit: Codable, Equatable {
+    struct Credit: Codable, Equatable, Identifiable {
+        /// The Mori it went to (`Floater.tag`); nil in records from before, which only kept the name.
+        var mori: String?
+        /// Its name when it got the EXP (the latest one that day), for showing.
         var name: String
         var exp: Int
+
+        init(mori: String? = nil, name: String, exp: Int) { self.mori = mori; self.name = name; self.exp = exp }
+
+        var id: String { mori ?? "name:" + name }
     }
 
     private let defaults: UserDefaults
@@ -120,13 +127,21 @@ struct WorkoutGrowthLog {
         defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([String: [Credit]].self, from: $0) } ?? [:]
     }
 
-    /// Adds to that day's credit for `name` (several claims in a day add up).
-    func record(name: String, exp: Int, on date: Date = Date()) {
+    /// Adds to that day's credit for the Mori `id` (several claims in a day add up, even across a rename; two Mori
+    /// with the same name stay apart). A line saved before ids, with the same name, is taken over.
+    func record(id: String, name: String, exp: Int, on date: Date = Date()) {
         guard exp > 0 else { return }
         var log = all()
         let key = Self.dayKey(date, calendar: calendar)
         var credits = log[key] ?? []
-        if let index = credits.firstIndex(where: { $0.name == name }) { credits[index].exp += exp } else { credits.append(Credit(name: name, exp: exp)) }
+        if let index = credits.firstIndex(where: { $0.mori == id })
+            ?? credits.firstIndex(where: { $0.mori == nil && $0.name == name }) {
+            credits[index].mori = id
+            credits[index].name = name
+            credits[index].exp += exp
+        } else {
+            credits.append(Credit(mori: id, name: name, exp: exp))
+        }
         log[key] = credits
         if let data = try? JSONEncoder().encode(log) { defaults.set(data, forKey: Self.key) }
     }
@@ -155,6 +170,12 @@ struct WorkoutAfterglow {
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// When the current look wears off (the latest workout's end + `duration`), nil when there is none.
+    func ends() -> Date? {
+        guard let end = defaults.dictionary(forKey: Self.key)?["end"] as? Double else { return nil }
+        return Date(timeIntervalSince1970: end).addingTimeInterval(Self.duration)
+    }
 
     /// Remembers the latest workout's end (an older one never replaces a newer one).
     func record(end: Date, activity: HKWorkoutActivityType) {

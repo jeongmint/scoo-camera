@@ -22,6 +22,10 @@ enum ActivityRules {
 
     static func workoutUnits(minutes: Int) -> Int { min(maxWorkoutUnits, max(0, minutes) / workoutMinutesPerUnit) }
 
+    /// A watch workout can reach the iPhone's Health late, even after midnight: today and the two days before still
+    /// count, each under its own day's cap.
+    static let workoutLookbackDays = 3
+
     /// EXP for today's workout minutes not yet rewarded.
     static func workoutReward(minutes: Int, credited: Int) -> (exp: Int, units: Int) {
         let units = workoutUnits(minutes: minutes)
@@ -72,11 +76,30 @@ final class DailyActivity {
         return reward.exp
     }
 
-    /// Today's workout minutes → EXP not given yet. `minutes` is today's total.
-    func claimWorkout(minutes: Int, now: Date = Date()) -> Int {
+    /// What each recent day's workouts were already rewarded (units per day), from `workoutLedgerSince` on.
+    private static let workoutLedgerKey = "activityWorkoutDays"
+    private static let workoutLedgerSinceKey = "activityWorkoutSince"
+
+    /// A day's workout minutes → EXP not given yet for that day. `minutes` is that day's total; `day` defaults to
+    /// today. Days older than `ActivityRules.workoutLookbackDays`, or before this record began, give nothing.
+    func claimWorkout(minutes: Int, on day: Date? = nil, now: Date = Date()) -> Int {
         roll(now)
-        let reward = ActivityRules.workoutReward(minutes: minutes, credited: defaults.integer(forKey: "activityWorkout"))
-        defaults.set(reward.units, forKey: "activityWorkout")
+        let today = WorkoutGrowthLog.dayKey(now, calendar: calendar)
+        var ledger = defaults.dictionary(forKey: Self.workoutLedgerKey) as? [String: Int] ?? [:]
+        if defaults.string(forKey: Self.workoutLedgerSinceKey) == nil {
+            // The version before kept only today's count: carry it over, and leave earlier days as they were paid.
+            defaults.set(today, forKey: Self.workoutLedgerSinceKey)
+            ledger[today] = defaults.integer(forKey: "activityWorkout")
+        }
+        let since = defaults.string(forKey: Self.workoutLedgerSinceKey) ?? today
+        let firstDay = calendar.date(byAdding: .day, value: 1 - ActivityRules.workoutLookbackDays, to: calendar.startOfDay(for: now)) ?? now
+        let oldest = WorkoutGrowthLog.dayKey(firstDay, calendar: calendar)
+        let key = WorkoutGrowthLog.dayKey(day ?? now, calendar: calendar)
+        // The keys are yyyy-MM-dd, so they compare as dates.
+        guard key >= since, key >= oldest, key <= today else { return 0 }
+        let reward = ActivityRules.workoutReward(minutes: minutes, credited: ledger[key] ?? 0)
+        ledger[key] = reward.units
+        defaults.set(ledger.filter { $0.key >= oldest }, forKey: Self.workoutLedgerKey)
         return reward.exp
     }
 
@@ -125,27 +148,58 @@ final class DailyActivity {
     /// Settings → '운동하며 자라기'. On by default; nothing is read before a few photos.
     var workoutOn: Bool { defaults.object(forKey: "workoutGrowth") as? Bool ?? true }
 
-    /// Today's workouts → EXP for the floating one, if anything new.
+    /// Recent workouts → EXP for the floating one, if anything new. Each day is counted under its own cap, so a
+    /// workout that reached Health late (after the last check, or after midnight) still counts, once.
+    /// The summary is the latest day that gave EXP ("어제 수영 800m" when only yesterday's was new).
     func creditWorkouts(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (summary: WorkoutSummary, exp: Int)? {
-        guard garden.snapshot.moments >= 3, let summary = await workoutsToday(now: now) else { return nil }
+        guard garden.snapshot.moments >= 3, let workouts = await recentWorkouts(now: now) else { return nil }
         // Wet or sweaty for a while after it (shown even when no EXP is left today).
-        if let end = summary.lastEnd, let activity = summary.lastActivity {
-            WorkoutAfterglow(defaults: defaults).record(end: end, activity: activity)
+        if let latest = workouts.max(by: { $0.endDate < $1.endDate }) {
+            WorkoutAfterglow(defaults: defaults).record(end: latest.endDate, activity: latest.workoutActivityType)
         }
-        let exp = claimWorkout(minutes: summary.minutes, now: now)
-        guard exp > 0, let grower = garden.reward(exp, floating: raw) else { return nil }
-        // For the 모리랑 운동한 날 calendar.
-        WorkoutGrowthLog(defaults: defaults, calendar: calendar).record(name: grower.name, exp: exp, on: now)
-        return (summary, exp)
+        let days = Dictionary(grouping: workouts) { calendar.startOfDay(for: $0.startDate) }
+        var total = 0
+        var shown: WorkoutSummary?
+        for (day, list) in days.sorted(by: { $0.key < $1.key }) {
+            guard var summary = WorkoutSummary(list) else { continue }
+            let exp = claimWorkout(minutes: summary.minutes, on: day, now: now)
+            guard exp > 0, let grower = garden.reward(exp, floating: raw) else { continue }
+            // For the 모리랑 운동한 날 calendar, on the day of the workout.
+            WorkoutGrowthLog(defaults: defaults, calendar: calendar).record(id: grower.tag, name: grower.name, exp: exp, on: day)
+            summary.when = WorkoutSummary.when(day, now: now, calendar: calendar)
+            total += exp
+            shown = summary
+        }
+        guard total > 0, let shown else { return nil }
+        return (shown, total)
     }
 
-    /// Today's workouts from Health (Apple Watch's 운동 app or any app that saves workouts).
-    /// The first call shows Health's permission sheet. nil when off, unavailable or nothing today.
-    func workoutsToday(now: Date = Date()) async -> WorkoutSummary? {
+    /// Calls back whenever Health's workouts change (a watch workout reaches the iPhone a while after it ends),
+    /// for as long as the stream is read.
+    func workoutUpdates() -> AsyncStream<Void> {
+        AsyncStream { continuation in
+            guard self.workoutOn, HKHealthStore.isHealthDataAvailable() else {
+                continuation.finish()
+                return
+            }
+            let query = HKObserverQuery(sampleType: .workoutType(), predicate: nil) { _, completion, error in
+                if error == nil { continuation.yield() }
+                completion()
+            }
+            let store = self.health
+            continuation.onTermination = { _ in store.stop(query) }
+            store.execute(query)
+        }
+    }
+
+    /// Today's and the last few days' workouts from Health (Apple Watch's 운동 app or any app that saves workouts).
+    /// The first call shows Health's permission sheet. nil when off, unavailable or none.
+    func recentWorkouts(now: Date = Date()) async -> [HKWorkout]? {
         guard workoutOn, HKHealthStore.isHealthDataAvailable() else { return nil }
         let types: Set<HKObjectType> = [HKObjectType.workoutType()]
         do { try await health.requestAuthorization(toShare: [], read: types) } catch { return nil }
-        let start = calendar.startOfDay(for: now)
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: 1 - ActivityRules.workoutLookbackDays, to: today) ?? today
         let predicate = HKQuery.predicateForSamples(withStart: start, end: now)
         let workouts: [HKWorkout] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit,
@@ -154,7 +208,7 @@ final class DailyActivity {
             }
             health.execute(query)
         }
-        return WorkoutSummary(workouts)
+        return workouts.isEmpty ? nil : workouts
     }
 }
 
@@ -168,6 +222,8 @@ struct WorkoutSummary: Equatable {
     /// When the latest workout ended and what it was (Mori shows it for a while after, see `WorkoutAfterglow`).
     var lastEnd: Date?
     var lastActivity: HKWorkoutActivityType?
+    /// Which day it was: 오늘, or 어제 / 그저께 for a workout that reached Health late.
+    var when = "오늘"
 
     init(minutes: Int, kind: String, swimMeters: Int, lastEnd: Date? = nil, lastActivity: HKWorkoutActivityType? = nil) {
         self.minutes = minutes; self.kind = kind; self.swimMeters = swimMeters
@@ -206,9 +262,19 @@ struct WorkoutSummary: Equatable {
         }
     }
 
-    /// "오늘 수영 800m" / "오늘 달리기 30분"
+    /// "오늘 수영 800m" / "어제 달리기 30분"
     var phrase: String {
-        if kind == "수영", swimMeters > 0 { return "오늘 수영 \(swimMeters.formatted())m" }
-        return "오늘 \(kind) \(minutes)분"
+        if kind == "수영", swimMeters > 0 { return "\(when) 수영 \(swimMeters.formatted())m" }
+        return "\(when) \(kind) \(minutes)분"
+    }
+
+    static func when(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return "오늘"
+        case 1: return "어제"
+        case 2: return "그저께"
+        default: return "\(days)일 전"
+        }
     }
 }

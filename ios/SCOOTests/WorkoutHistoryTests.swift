@@ -29,17 +29,50 @@ final class WorkoutHistoryTests: XCTestCase {
         XCTAssertEqual(entry("수영", 800, 40).detail, "800m · 40분")
     }
 
-    func testGrowthLogAddsUpPerDayAndName() {
-        let name = "WorkoutHistoryTests-\(UUID())"
+    private func freshDefaults(_ label: String) -> UserDefaults {
+        let name = "\(label)-\(UUID())"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testGrowthLogAddsUpPerDayAndMori() {
+        let log = WorkoutGrowthLog(defaults: freshDefaults("WorkoutHistoryTests"), calendar: calendar)
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        log.record(id: "friend:A", name: "모리", exp: 10, on: day)
+        log.record(id: "friend:A", name: "모리", exp: 5, on: day.addingTimeInterval(3_600))
+        log.record(id: "baby:B", name: "쿠르", exp: 5, on: day)
+        XCTAssertEqual(log.credits(on: day), [.init(mori: "friend:A", name: "모리", exp: 15), .init(mori: "baby:B", name: "쿠르", exp: 5)])
+        XCTAssertEqual(log.credits(on: day.addingTimeInterval(86_400)), [])
+    }
+
+    func testTwoMoriWithTheSameNameStayApart() {
+        let log = WorkoutGrowthLog(defaults: freshDefaults("WorkoutHistorySameName"), calendar: calendar)
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        log.record(id: "friend:A", name: "콩이", exp: 10, on: day)
+        log.record(id: "friend:B", name: "콩이", exp: 5, on: day)
+        let credits = log.credits(on: day)
+        XCTAssertEqual(credits.map(\.exp), [10, 5])
+        XCTAssertEqual(Set(credits.map(\.id)).count, 2, "달력에서 두 줄")
+    }
+
+    func testRenamingMidDayKeepsOneLine() {
+        let log = WorkoutGrowthLog(defaults: freshDefaults("WorkoutHistoryRename"), calendar: calendar)
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        log.record(id: "friend:A", name: "모리", exp: 10, on: day)
+        log.record(id: "friend:A", name: "몽실이", exp: 5, on: day.addingTimeInterval(3_600))
+        XCTAssertEqual(log.credits(on: day), [.init(mori: "friend:A", name: "몽실이", exp: 15)])
+    }
+
+    func testTheOldNameOnlyLogStillReadsAndIsTakenOver() throws {
+        let defaults = freshDefaults("WorkoutHistoryLegacy")
+        let old = ["2026-12-04": [["name": "모리", "exp": 10]]]
+        defaults.set(try JSONSerialization.data(withJSONObject: old), forKey: "workoutGrowthLog")
         let log = WorkoutGrowthLog(defaults: defaults, calendar: calendar)
         let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
-        log.record(name: "모리", exp: 10, on: day)
-        log.record(name: "모리", exp: 5, on: day.addingTimeInterval(3_600))
-        log.record(name: "쿠르", exp: 5, on: day)
-        XCTAssertEqual(log.credits(on: day), [.init(name: "모리", exp: 15), .init(name: "쿠르", exp: 5)])
-        XCTAssertEqual(log.credits(on: day.addingTimeInterval(86_400)), [])
+        XCTAssertEqual(log.credits(on: day), [.init(name: "모리", exp: 10)])
+        log.record(id: "friend:A", name: "모리", exp: 5, on: day)
+        XCTAssertEqual(log.credits(on: day), [.init(mori: "friend:A", name: "모리", exp: 15)])
     }
 
     func testAfterglowLastsThreeHoursAndKeepsTheLatest() {
@@ -64,6 +97,21 @@ final class WorkoutHistoryTests: XCTestCase {
         let walk = glow.current(now: end.addingTimeInterval(2_100))
         XCTAssertEqual(walk, WorkoutAfterglow.Glow(style: .stride, walking: true))
         XCTAssertEqual(walk.map(WorkoutAfterglow.line), "많이 걸었다~ 다리가 뿌듯해")
+    }
+
+    func testAfterglowSaysWhenItWearsOff() {
+        let glow = WorkoutAfterglow(defaults: freshDefaults("WorkoutAfterglowEnds"))
+        XCTAssertNil(glow.ends())
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        glow.record(end: end, activity: .running)
+        XCTAssertEqual(glow.ends(), end.addingTimeInterval(WorkoutAfterglow.duration))
+        XCTAssertNotNil(glow.current(now: end.addingTimeInterval(WorkoutAfterglow.duration - 1)))
+        XCTAssertNil(glow.current(now: end.addingTimeInterval(WorkoutAfterglow.duration)), "그 시각에 사라져요")
+        // A new workout meanwhile: it wears off on the new one's clock.
+        let later = end.addingTimeInterval(3_600)
+        glow.record(end: later, activity: .swimming)
+        XCTAssertEqual(glow.ends(), later.addingTimeInterval(WorkoutAfterglow.duration))
+        XCTAssertEqual(glow.current(now: end.addingTimeInterval(WorkoutAfterglow.duration))?.style, .water)
     }
 
     func testTheFirstVersionsAfterglowStillReads() {

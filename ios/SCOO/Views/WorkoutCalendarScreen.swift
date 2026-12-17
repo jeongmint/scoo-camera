@@ -141,7 +141,7 @@ struct WorkoutCalendarScreen: View {
                     Text(workout.start.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            ForEach(credits, id: \.name) { credit in
+            ForEach(credits) { credit in
                 Label("\(LetterWords.withSubject(credit.name)) +\(credit.exp) EXP 받았어요", systemImage: "leaf.fill")
                     .font(.caption).foregroundStyle(Palette.sage)
             }

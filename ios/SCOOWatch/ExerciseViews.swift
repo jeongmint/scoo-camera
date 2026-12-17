@@ -271,8 +271,13 @@ struct ExerciseSummaryView: View {
                         }
                     }
                 }
-                Text("iPhone에서 스쿠카메라를 열면 \(Particle.subject(phone.name)) 자라 있어요").font(.footnote).multilineTextAlignment(.center)
-                if let problem = session.problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+                // Mori grows from what Health has; a workout that did not reach it does not count.
+                if session.summary?.saved == true {
+                    Text("iPhone에서 스쿠카메라를 열면 \(Particle.subject(phone.name)) 자라 있어요").font(.footnote).multilineTextAlignment(.center)
+                }
+                if let problem = session.problem {
+                    Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
                 Button("완료") { session.reset() }
             }
         }
