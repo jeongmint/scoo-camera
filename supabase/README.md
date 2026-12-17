@@ -148,3 +148,11 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - `pg_cron`이 매일 19:17 UTC(한국 04:17)에 `purge_old_reports()`를 불러요. 앱 계정(anon·authenticated)은 부를 수 없어요.
 - 로컬 확인: 스텁에 `tests/local_cron_stubs.sql`을 더하고 `tests/report_retention_scenario.sql`을 돌려요.
 - 2026-12-17 서버에 적용했어요. 작업 상태는 SQL Editor에서 `select * from cron.job_run_details order by start_time desc limit 5;`로 볼 수 있어요.
+
+## 편지 사진 정리 (`20261217010000_letter_photo_cleanup`, `functions/letter-photo-sweep`)
+
+- `letters` 버킷의 사진은 그 사진을 붙인 편지나, 아직 남은 신고 기록이 있는 동안만 남겨요. 편지가 지워졌거나(운영자 처리, 계정 삭제) 보내지 못한 사진은 하루가 지나면 지워요.
+- SQL로는 저장소 파일을 지울 수 없어서(`protect_objects_delete`), `pg_cron`이 매일 19:47 UTC(한국 04:47)에 `sweep_letter_photos()` → `pg_net` → `letter-photo-sweep` 함수를 불러 Storage API로 지워요. 신고 정리(04:17) 뒤라 그날 풀린 신고 사진도 같이 지워요.
+- 함수와 데이터베이스는 Vault의 `cleanup_hook_secret`을 공유해요(`verify_jwt` 끔, 비밀값으로 확인). 앱 계정은 목록·비밀값·실행 어느 것도 부를 수 없어요.
+- 한 번에 500장씩 최대 20번(1만 장), 남으면 다음 날 이어서 지워요.
+- 로컬 확인: `tests/letter_photo_cleanup_scenario.sql`.

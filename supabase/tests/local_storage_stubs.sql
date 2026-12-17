@@ -5,7 +5,8 @@ create table if not exists storage.buckets (
 );
 create table if not exists storage.objects (
     id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text,
-    owner uuid default nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    owner uuid default nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
+    created_at timestamptz default now()
 );
 create or replace function storage.foldername(name text) returns text[] language sql immutable as $$
     select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
