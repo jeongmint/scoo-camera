@@ -13,6 +13,9 @@ struct SettingsScreen: View {
     @AppStorage("autoSave") private var autoSave = true
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @ObservedObject private var friends = FriendStore.shared
+    @ObservedObject private var babies = BreedStore.shared
+    /// Who floats on the camera (`Floater` tag); the account card shows that one.
+    @AppStorage("companion") private var companionRaw = ""
     @AppStorage("district") private var districtRaw = ""
     @AppStorage("unlockAllFriends") private var unlockAll = false
     @AppStorage("savePlace") private var savePlace = true
@@ -35,9 +38,15 @@ struct SettingsScreen: View {
                 Section {
                     NavigationLink { AccountScreen() } label: {
                         HStack(spacing: 14) {
-                            Image(friends.starter?.character?.assetName ?? "Companion-mori")
-                                .resizable().scaledToFit().frame(width: 52, height: 52)
-                                .background(Glass.row, in: Circle())
+                            Group {
+                                if let baby = floater?.baby {
+                                    BreedPortrait(breed: baby, adult: true).padding(4)
+                                } else {
+                                    Image(floater?.species?.assetName ?? "Companion-mori").resizable().scaledToFit()
+                                }
+                            }
+                            .frame(width: 52, height: 52)
+                            .background(Glass.row, in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(anonymous ? "계정 이어 두기" : "내 계정").font(.headline)
                                 Text(accountLabel).font(.footnote).foregroundStyle(.secondary)
@@ -224,7 +233,7 @@ struct SettingsScreen: View {
                 }.listRowBackground(Glass.row)
                 Section {
                     LabeledContent("지금 동네", value: Regions.resolve(districtRaw)?.title ?? (districtRaw.isEmpty ? "정해지지 않음" : districtRaw))
-                    LabeledContent("첫 모리", value: friends.starter?.character?.name ?? "아직 없음")
+                    LabeledContent("첫 모리", value: friends.starter?.name ?? (friends.hasMetStarter ? "떠나보냄" : "아직 없음"))
                     LabeledContent("가진 모리", value: "\(friends.friends.count)마리")
                     Button(finding ? "위치 확인 중…" : "내 위치로 다시 찾기") { Task { await findByLocation() } }.disabled(finding)
                     Menu("동네를 직접 골라서 받기") {
@@ -265,10 +274,15 @@ struct SettingsScreen: View {
         await OperatorMode.refresh()
     }
 
+    /// The Mori on the camera now: the picked one, else the first friend, the oldest one or a baby. Not only the
+    /// first friend: after that one leaves in a bottle the others are still here.
+    private var floater: Floater? { Floater.current(companionRaw, babies: babies.breeds) }
+
     private var friendsLabel: String {
-        guard let first = friends.starter?.character?.name else { return "아직 모리가 없어요" }
-        if friends.friends.count > 1 { return "\(first) 외 \(friends.friends.count - 1)마리와 함께" }
-        return "\(first)\(Self.withParticle(first)) 함께"
+        guard let name = floater?.name else { return "아직 모리가 없어요" }
+        let count = friends.friends.count + babies.breeds.count
+        if count > 1 { return "\(name) 외 \(count - 1)마리와 함께" }
+        return "\(name)\(Self.withParticle(name)) 함께"
     }
 
     /// 와 after a vowel, 과 after a final consonant (쿠르와, 포실과).
