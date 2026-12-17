@@ -4,7 +4,8 @@
 <dict>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
 <key>WKBackgroundModes</key><array><string>workout-processing</string></array>
-<key>NSHealthShareUsageDescription</key><string>같이 수영한 거리와 랩을 보여 주기 위해 수영 기록을 읽어요.</string>
-<key>NSHealthUpdateUsageDescription</key><string>모리와 같이 한 수영을 건강 앱에 운동으로 저장해요. iPhone 스쿠카메라가 이 기록만큼 모리를 키워요.</string>
+<key>NSHealthShareUsageDescription</key><string>모리와 같이 한 운동의 거리, 랩, 심박수와 칼로리를 보여 주기 위해 운동 기록을 읽어요.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>밖에서 달리거나 걷거나 자전거를 탈 때 거리와 속도를 정확히 재려고 GPS를 써요. 위치는 건강 앱 운동 기록에만 쓰이고 스쿠 서버로 보내지 않아요.</string>
+<key>NSHealthUpdateUsageDescription</key><string>모리와 같이 한 수영, 달리기, 걷기, 자전거를 건강 앱에 운동으로 저장해요. iPhone 스쿠카메라가 이 기록만큼 모리를 키워요.</string>
 </dict>
 </plist>

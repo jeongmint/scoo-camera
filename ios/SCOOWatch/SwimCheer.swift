@@ -49,6 +49,36 @@ enum SwimCheer {
     }
 }
 
+/// What Mori says on land: a new line every 500 m (every 250 m on a walk), another one while you stop.
+enum MoveCheer {
+    static func lines(_ activity: WatchActivity) -> [String] {
+        switch activity {
+        case .swim: SwimCheer.lines
+        case .run: ["가 보자!", "발이 가벼워~", "숨 쉬고, 착착!", "같이 달리는 중!", "조금만 더!", "최고야!"]
+        case .walk: ["산책 좋다~", "느긋하게 가자", "바람 좋다", "같이 걷는 중!", "한 걸음씩!", "저기까지 가 볼까?"]
+        case .cycle: ["출발~!", "바람 시원해!", "쌩쌩!", "같이 달리는 중!", "페달 착착!", "최고야!"]
+        }
+    }
+
+    static func line(_ activity: WatchActivity, meters: Int) -> String {
+        let all = lines(activity)
+        let step = activity == .walk ? 250 : 500
+        return all[(max(0, meters) / step) % all.count]
+    }
+
+    static func stopLine(_ activity: WatchActivity) -> String {
+        activity == .cycle ? "잠깐 멈춤!" : "잠깐 숨 고르기~"
+    }
+
+    /// "같이 3.21km 달렸어요"
+    static func summary(_ activity: WatchActivity, meters: Int, minutes: Int) -> String {
+        if activity == .swim { return SwimCheer.summary(meters: meters, minutes: minutes) }
+        let distance = MovePace.distance(Double(meters))
+        let verb = activity == .walk ? "걸었어요" : (activity == .cycle ? "자전거 탔어요" : "달렸어요")
+        return meters > 0 ? "같이 \(distance.value)\(distance.unit) \(verb)" : "같이 \(minutes)분 \(verb)"
+    }
+}
+
 /// 랑/이랑, 가/이 after a name, by its last syllable's final consonant (받침).
 enum Particle {
     static func hasFinal(_ word: String) -> Bool {
