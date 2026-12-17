@@ -156,3 +156,4 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 함수와 데이터베이스는 Vault의 `cleanup_hook_secret`을 공유해요(`verify_jwt` 끔, 비밀값으로 확인). 앱 계정은 목록·비밀값·실행 어느 것도 부를 수 없어요.
 - 한 번에 500장씩 최대 20번(1만 장), 남으면 다음 날 이어서 지워요.
 - 로컬 확인: `tests/letter_photo_cleanup_scenario.sql`.
+- 2026-12-17 서버에 적용했어요(함수 배포, 매일 작업 켜짐). 손으로 한 번 불러서 `{"removed":0}`(200)을 확인했어요. 결과는 SQL Editor에서 `select status_code, content from net._http_response order by created desc limit 5;`로 볼 수 있어요.
