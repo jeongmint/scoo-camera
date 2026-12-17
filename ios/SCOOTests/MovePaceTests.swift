@@ -41,4 +41,20 @@ final class MovePaceTests: XCTestCase {
         XCTAssertTrue(MovePace.crossedKilometer(from: 990, to: 1_010))
         XCTAssertFalse(MovePace.crossedKilometer(from: 1_010, to: 1_990))
     }
+
+    func testHeartSetsHowHardMoriGoesAndWhenItRests() {
+        XCTAssertEqual(MovePace.heartTempo(bpm: 120), 1, accuracy: 0.001)
+        XCTAssertEqual(MovePace.heartTempo(bpm: 60), 0.6)
+        XCTAssertEqual(MovePace.heartTempo(bpm: nil), 1)
+        func beats(_ points: [(TimeInterval, Int)]) -> [HeartSample] {
+            points.map { HeartSample(date: start.addingTimeInterval($0.0), bpm: $0.1) }
+        }
+        // A set pushes it up to 140, then it drops to 125: resting.
+        let set = beats([(0, 110), (20, 132), (40, 140), (60, 125)])
+        XCTAssertTrue(MovePace.isCatchingBreath(set, now: start.addingTimeInterval(62)))
+        // Still going.
+        XCTAssertFalse(MovePace.isCatchingBreath(beats([(0, 110), (20, 132), (40, 140), (60, 138)]), now: start.addingTimeInterval(62)))
+        // The peak was long ago, and nothing new for a while.
+        XCTAssertFalse(MovePace.isCatchingBreath(set, now: start.addingTimeInterval(200)))
+    }
 }

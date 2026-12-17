@@ -5,7 +5,7 @@ import WatchKit
 
 /// What the watch can do with Mori. Each belongs to a `WorkoutStyle` group, which decides how Mori moves along.
 enum WatchActivity: String, CaseIterable, Identifiable {
-    case swim, run, walk, cycle
+    case swim, run, walk, cycle, hike, strength, yoga, pilates, dance, tennis, badminton, other
 
     var id: String { rawValue }
 
@@ -15,6 +15,14 @@ enum WatchActivity: String, CaseIterable, Identifiable {
         case .run: .running
         case .walk: .walking
         case .cycle: .cycling
+        case .hike: .hiking
+        case .strength: .traditionalStrengthTraining
+        case .yoga: .yoga
+        case .pilates: .pilates
+        case .dance: .cardioDance
+        case .tennis: .tennis
+        case .badminton: .badminton
+        case .other: .other
         }
     }
 
@@ -26,6 +34,14 @@ enum WatchActivity: String, CaseIterable, Identifiable {
         case .run: "달리기"
         case .walk: "걷기"
         case .cycle: "자전거"
+        case .hike: "등산"
+        case .strength: "근력 운동"
+        case .yoga: "요가"
+        case .pilates: "필라테스"
+        case .dance: "춤"
+        case .tennis: "테니스"
+        case .badminton: "배드민턴"
+        case .other: "그 외 운동"
         }
     }
 
@@ -35,6 +51,14 @@ enum WatchActivity: String, CaseIterable, Identifiable {
         case .run: "figure.run"
         case .walk: "figure.walk"
         case .cycle: "figure.outdoor.cycle"
+        case .hike: "figure.hiking"
+        case .strength: "dumbbell.fill"
+        case .yoga: "figure.yoga"
+        case .pilates: "figure.pilates"
+        case .dance: "figure.dance"
+        case .tennis: "figure.tennis"
+        case .badminton: "figure.badminton"
+        case .other: "figure.mixed.cardio"
         }
     }
 
@@ -42,22 +66,39 @@ enum WatchActivity: String, CaseIterable, Identifiable {
         switch self {
         case .swim: .teal
         case .run: .orange
-        case .walk: .green
+        case .walk, .hike: .green
         case .cycle: .yellow
+        case .strength: .red
+        case .yoga, .pilates: .mint
+        case .dance: .purple
+        case .tennis, .badminton: Color(red: 0.8, green: 0.9, blue: 0.2)
+        case .other: .pink
         }
     }
 
-    /// The distance Health counts for it.
-    var distanceType: HKQuantityType {
+    /// The distance Health counts for it; nil when distance does not matter (a strength workout, yoga, …).
+    var distanceType: HKQuantityType? {
         switch self {
         case .swim: HKQuantityType(.distanceSwimming)
-        case .run, .walk: HKQuantityType(.distanceWalkingRunning)
+        case .run, .walk, .hike: HKQuantityType(.distanceWalkingRunning)
         case .cycle: HKQuantityType(.distanceCycling)
+        default: nil
         }
     }
 
-    /// Swims are in a pool; the others can be indoors (treadmill, bike trainer) or out.
-    var canBeIndoor: Bool { self != .swim }
+    var hasDistance: Bool { distanceType != nil }
+
+    /// Runs, walks and rides can be indoors (treadmill, bike trainer) or out; swims are in a pool.
+    var canBeIndoor: Bool { self == .run || self == .walk || self == .cycle }
+
+    /// Where it happens when there is no choice: a hike is outdoors, a mat or a gym indoors, a court either.
+    var fixedLocation: HKWorkoutSessionLocationType {
+        switch self {
+        case .hike: .outdoor
+        case .strength, .yoga, .pilates, .dance: .indoor
+        default: .unknown
+        }
+    }
 }
 
 /// A workout with Mori, recorded like the 운동 app does (HKWorkoutSession), so the watch keeps the app on screen,
@@ -94,6 +135,8 @@ final class ExerciseSession: NSObject, ObservableObject {
     private(set) var lapLength: Double = 25
     /// Recent distance readings, for the speed Mori moves at on land.
     @Published private(set) var samples: [DistanceSample] = []
+    /// Recent heart rates, for how hard Mori goes (dance, rallies) and rests between sets.
+    @Published private(set) var heartSamples: [HeartSample] = []
     @Published private(set) var summary: Summary?
     @Published private(set) var problem: String?
 
@@ -101,22 +144,29 @@ final class ExerciseSession: NSObject, ObservableObject {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private let location = CLLocationManager()
+    private var lastCheerMinute = 0
 
     private var readTypes: Set<HKObjectType> {
         let base: [HKObjectType] = [HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate),
                                     HKQuantityType(.swimmingStrokeCount), HKObjectType.workoutType()]
-        let distances: [HKObjectType] = WatchActivity.allCases.map { $0.distanceType }
+        let distances: [HKObjectType] = WatchActivity.allCases.compactMap { $0.distanceType }
         return Set(base + distances)
     }
     private var shareTypes: Set<HKSampleType> {
         let base: [HKSampleType] = [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned),
                                     HKQuantityType(.swimmingStrokeCount)]
-        let distances: [HKSampleType] = WatchActivity.allCases.map { $0.distanceType }
+        let distances: [HKSampleType] = WatchActivity.allCases.compactMap { $0.distanceType }
         return Set(base + distances)
     }
 
-    /// Distance per `speed(now:)`: meters per second lately (nil at first, 0 when stopped).
+    /// Meters per second lately (nil at first, 0 when stopped).
     func speed(now: Date) -> Double? { MovePace.speed(samples, now: now) }
+
+    /// How hard Mori goes from your heart rate: 1 at 120 bpm (0.6…1.8).
+    var effort: Double { MovePace.heartTempo(bpm: heartRate) }
+
+    /// Between sets: the heart rate came down from its recent peak.
+    func catchingBreath(now: Date) -> Bool { MovePace.isCatchingBreath(heartSamples, now: now) }
 
     /// Starts a workout. `lapLength`: the pool's lane length (swims). `indoor`: a treadmill or bike trainer.
     func start(_ activity: WatchActivity, lapLength: Double = 25, indoor: Bool = false) async {
@@ -126,7 +176,7 @@ final class ExerciseSession: NSObject, ObservableObject {
         problem = nil
         let indoor = activity.canBeIndoor && indoor
         // Outdoors the watch measures distance best with GPS: ask once (the workout starts either way).
-        if !indoor, activity != .swim, location.authorizationStatus == .notDetermined {
+        if !indoor, activity.hasDistance, activity != .swim, location.authorizationStatus == .notDetermined {
             location.requestWhenInUseAuthorization()
         }
         var started: (session: HKWorkoutSession, builder: HKLiveWorkoutBuilder)?
@@ -137,8 +187,10 @@ final class ExerciseSession: NSObject, ObservableObject {
             if activity == .swim {
                 config.swimmingLocationType = .pool
                 config.lapLength = HKQuantity(unit: .meter(), doubleValue: lapLength)
-            } else {
+            } else if activity.canBeIndoor {
                 config.locationType = indoor ? .indoor : .outdoor
+            } else {
+                config.locationType = activity.fixedLocation
             }
             let session = try HKWorkoutSession(healthStore: store, configuration: config)
             let builder = session.associatedWorkoutBuilder()
@@ -156,6 +208,8 @@ final class ExerciseSession: NSObject, ObservableObject {
             lastLapDate = nil
             lastLapSeconds = nil
             samples = []
+            heartSamples = []
+            lastCheerMinute = 0
             calories = 0
             heartRate = nil
             averageHeartRate = nil
@@ -209,23 +263,36 @@ final class ExerciseSession: NSObject, ObservableObject {
     }
 
     private func collected(_ builder: HKLiveWorkoutBuilder) {
-        let total = builder.statistics(for: activity.distanceType)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
+        let total = activity.distanceType.flatMap { builder.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) } ?? 0
         let before = meters
         meters = Int(total)
         let now = Date()
-        if samples.last?.meters != total {
+        if activity.hasDistance, samples.last?.meters != total {
             samples.append(DistanceSample(date: now, meters: total))
             samples.removeAll { now.timeIntervalSince($0.date) > 90 }
         }
         calories = Int(builder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0)
         let bpm = HKUnit.count().unitDivided(by: .minute())
         let heart = builder.statistics(for: HKQuantityType(.heartRate))
-        if let latest = heart?.mostRecentQuantity()?.doubleValue(for: bpm) { heartRate = Int(latest) }
+        if let latest = heart?.mostRecentQuantity()?.doubleValue(for: bpm) {
+            heartRate = Int(latest)
+            if heartSamples.last?.bpm != Int(latest) {
+                heartSamples.append(HeartSample(date: now, bpm: Int(latest)))
+                heartSamples.removeAll { now.timeIntervalSince($0.date) > 120 }
+            }
+        }
         if let average = heart?.averageQuantity()?.doubleValue(for: bpm) { averageHeartRate = Int(average) }
-        // A little cheer every 100 m in the pool, every kilometer on land.
-        let cheer = activity == .swim
-            ? SwimCheer.crossedHundred(from: before, to: meters)
-            : MovePace.crossedKilometer(from: Double(before), to: Double(meters))
+        // A little cheer every 100 m in the pool, every kilometer on land, every 10 minutes for the rest.
+        let cheer: Bool
+        if activity == .swim {
+            cheer = SwimCheer.crossedHundred(from: before, to: meters)
+        } else if activity.hasDistance {
+            cheer = MovePace.crossedKilometer(from: Double(before), to: Double(meters))
+        } else {
+            let minutes = Int(now.timeIntervalSince(startDate ?? now) / 60)
+            cheer = minutes > 0 && minutes % 10 == 0 && minutes != lastCheerMinute
+            if cheer { lastCheerMinute = minutes }
+        }
         if cheer { WKInterfaceDevice.current().play(.success) }
     }
 

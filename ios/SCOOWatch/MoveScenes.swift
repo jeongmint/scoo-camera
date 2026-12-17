@@ -23,7 +23,7 @@ struct StrideScene: View {
                 .rotationEffect(.degrees(pose.degrees), anchor: .bottom)
                 .offset(y: pose.lift - 7)
                 .animation(.easeInOut(duration: 0.8), value: stopped)
-            CheerLine(text: stopped ? MoveCheer.stopLine(session.activity) : MoveCheer.line(session.activity, meters: session.meters),
+            CheerLine(text: stopped ? MoveCheer.stopLine(session.activity) : MoveCheer.line(session.activity, meters: session.meters, seconds: now.timeIntervalSince(session.startDate ?? now)),
                       tint: session.activity.tint)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -149,7 +149,7 @@ struct WheelScene: View {
                 .rotationEffect(.degrees(stopped ? 0 : 6))
                 .offset(y: -height * 0.32 + CGFloat(pedal) * 1.5)
                 .animation(.easeInOut(duration: 0.8), value: stopped)
-            CheerLine(text: stopped ? MoveCheer.stopLine(session.activity) : MoveCheer.line(session.activity, meters: session.meters),
+            CheerLine(text: stopped ? MoveCheer.stopLine(session.activity) : MoveCheer.line(session.activity, meters: session.meters, seconds: now.timeIntervalSince(session.startDate ?? now)),
                       tint: session.activity.tint)
                 .frame(maxHeight: .infinity, alignment: .top)
         }

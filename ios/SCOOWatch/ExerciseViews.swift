@@ -60,7 +60,7 @@ struct ExerciseStartView: View {
                         }
                         .frame(height: 50)
                     }
-                } else {
+                } else if activity.canBeIndoor {
                     Toggle(indoorTitle, isOn: $indoor)
                 }
                 Button {
@@ -86,6 +86,7 @@ struct ExerciseStartView: View {
     private var startTitle: String {
         switch activity {
         case .swim: "\(PoolLength.label(lapMeters)) 같이 수영"
+        case .other: "같이 운동"
         default: "같이 \(activity.title)"
         }
     }
@@ -129,7 +130,7 @@ struct ExerciseActiveView: View {
                     .frame(height: height)
                     .clipped()
                     .animation(dimmed ? Animation.easeInOut(duration: 1) : nil, value: Int(t))
-                headline
+                headline(seconds: seconds)
                 numbers(seconds: seconds)
                 if locked {
                     Text("Crown을 돌려 잠금 풀기").font(.system(size: 10)).foregroundStyle(.secondary)
@@ -146,16 +147,25 @@ struct ExerciseActiveView: View {
     @ViewBuilder private func scene(t: Double, now: Date, height: CGFloat) -> some View {
         switch session.activity.style {
         case .water: SwimScene(t: t, now: now, height: height)
+        case .stride: StrideScene(t: t, now: now, height: height)
         case .wheel: WheelScene(t: t, now: now, height: height)
-        default: StrideScene(t: t, now: now, height: height)
+        case .climb: ClimbScene(t: t, now: now, height: height)
+        case .strength: StrengthScene(t: t, now: now, height: height)
+        case .flow: FlowScene(t: t, now: now, height: height)
+        case .dance: DanceScene(t: t, now: now, height: height)
+        case .rally: RallyScene(t: t, now: now, height: height)
+        case .other: BounceScene(t: t, now: now, height: height)
         }
     }
 
-    private var headline: some View {
+    private func headline(seconds: TimeInterval) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if session.activity == .swim {
                 Text("\(session.meters.formatted())m").font(.system(size: 30, weight: .semibold, design: .rounded))
                 Text("\(session.laps)랩").font(.footnote).foregroundStyle(.secondary)
+            } else if !session.activity.hasDistance {
+                // Time is what counts here.
+                Text(SwimCheer.clock(seconds)).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
             } else {
                 let distance = MovePace.distance(Double(session.meters))
                 Text(distance.value).font(.system(size: 30, weight: .semibold, design: .rounded))
@@ -167,15 +177,17 @@ struct ExerciseActiveView: View {
     private func numbers(seconds: TimeInterval) -> some View {
         let meters = Double(session.meters)
         return Grid(horizontalSpacing: 10, verticalSpacing: 2) {
-            GridRow {
-                Metric(symbol: "stopwatch", value: SwimCheer.clock(seconds), tint: .yellow)
-                switch session.activity {
-                case .swim:
-                    Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: session.meters, seconds: seconds), unit: "/100m", tint: .teal)
-                case .cycle:
-                    Metric(symbol: "speedometer", value: MovePace.kilometersPerHour(meters: meters, seconds: seconds), unit: "km/h", tint: .yellow)
-                case .run, .walk:
-                    Metric(symbol: session.activity.symbol, value: MovePace.perKilometer(meters: meters, seconds: seconds), unit: "/km", tint: session.activity.tint)
+            if session.activity.hasDistance {
+                GridRow {
+                    Metric(symbol: "stopwatch", value: SwimCheer.clock(seconds), tint: .yellow)
+                    switch session.activity {
+                    case .swim:
+                        Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: session.meters, seconds: seconds), unit: "/100m", tint: .teal)
+                    case .cycle:
+                        Metric(symbol: "speedometer", value: MovePace.kilometersPerHour(meters: meters, seconds: seconds), unit: "km/h", tint: .yellow)
+                    default:
+                        Metric(symbol: session.activity.symbol, value: MovePace.perKilometer(meters: meters, seconds: seconds), unit: "/km", tint: session.activity.tint)
+                    }
                 }
             }
             GridRow {
@@ -232,22 +244,26 @@ struct ExerciseSummaryView: View {
                             Metric(symbol: "stopwatch", value: SwimCheer.clock(summary.duration), tint: .yellow)
                             if summary.activity == .swim {
                                 Metric(symbol: "arrow.left.arrow.right", value: "\(summary.laps)", unit: "랩", tint: .teal)
+                            } else if !summary.activity.hasDistance {
+                                Metric(symbol: "flame.fill", value: "\(summary.calories)", unit: "kcal", tint: .orange)
                             } else {
                                 let distance = MovePace.distance(Double(summary.meters))
                                 Metric(symbol: "point.topleft.down.to.point.bottomright.curvepath", value: distance.value, unit: distance.unit,
                                        tint: summary.activity.tint)
                             }
                         }
-                        GridRow {
-                            switch summary.activity {
-                            case .swim:
-                                Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: summary.meters, seconds: summary.duration), unit: "/100m", tint: .teal)
-                            case .cycle:
-                                Metric(symbol: "speedometer", value: MovePace.kilometersPerHour(meters: Double(summary.meters), seconds: summary.duration), unit: "km/h", tint: .yellow)
-                            case .run, .walk:
-                                Metric(symbol: summary.activity.symbol, value: MovePace.perKilometer(meters: Double(summary.meters), seconds: summary.duration), unit: "/km", tint: summary.activity.tint)
+                        if summary.activity.hasDistance {
+                            GridRow {
+                                switch summary.activity {
+                                case .swim:
+                                    Metric(symbol: "figure.pool.swim", value: SwimCheer.pace(meters: summary.meters, seconds: summary.duration), unit: "/100m", tint: .teal)
+                                case .cycle:
+                                    Metric(symbol: "speedometer", value: MovePace.kilometersPerHour(meters: Double(summary.meters), seconds: summary.duration), unit: "km/h", tint: .yellow)
+                                default:
+                                    Metric(symbol: summary.activity.symbol, value: MovePace.perKilometer(meters: Double(summary.meters), seconds: summary.duration), unit: "/km", tint: summary.activity.tint)
+                                }
+                                Metric(symbol: "flame.fill", value: "\(summary.calories)", unit: "kcal", tint: .orange)
                             }
-                            Metric(symbol: "flame.fill", value: "\(summary.calories)", unit: "kcal", tint: .orange)
                         }
                         GridRow {
                             Metric(symbol: "heart.fill", value: summary.heartRate.map(String.init) ?? "--", unit: "평균 bpm", tint: .red)

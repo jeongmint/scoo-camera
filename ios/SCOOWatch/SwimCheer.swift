@@ -49,7 +49,8 @@ enum SwimCheer {
     }
 }
 
-/// What Mori says on land: a new line every 500 m (every 250 m on a walk), another one while you stop.
+/// What Mori says while you move: a new line every 500 m (250 m on a walk or a hike), or every 3 minutes when the
+/// distance does not matter; another one while you stop or rest.
 enum MoveCheer {
     static func lines(_ activity: WatchActivity) -> [String] {
         switch activity {
@@ -57,25 +58,51 @@ enum MoveCheer {
         case .run: ["가 보자!", "발이 가벼워~", "숨 쉬고, 착착!", "같이 달리는 중!", "조금만 더!", "최고야!"]
         case .walk: ["산책 좋다~", "느긋하게 가자", "바람 좋다", "같이 걷는 중!", "한 걸음씩!", "저기까지 가 볼까?"]
         case .cycle: ["출발~!", "바람 시원해!", "쌩쌩!", "같이 달리는 중!", "페달 착착!", "최고야!"]
+        case .hike: ["영차, 영차", "공기 좋다~", "한 칸씩 올라가자", "저 위에 뭐가 있을까?", "거의 다 왔어!", "경치 최고!"]
+        case .strength: ["하나, 둘!", "끙차!", "힘이 솟는다!", "자세 좋아!", "한 번만 더!", "근육아 자라라~"]
+        case .yoga, .pilates: ["천천히…", "어깨 힘 빼고~", "좋아, 그대로", "몸이 늘어난다~", "마음이 말랑해", "잘하고 있어"]
+        case .dance: ["둠칫둠칫!", "왼쪽, 오른쪽!", "리듬 좋아~", "빙글빙글!", "한 번 더!", "신난다!"]
+        case .tennis, .badminton: ["받아라!", "좋은 공!", "랠리 계속!", "나이스 샷!", "한 판 더!", "집중, 집중!"]
+        case .other: ["가 보자!", "잘하고 있어!", "같이 하는 중!", "조금만 더!", "최고야!", "땀 난다!"]
         }
     }
 
-    static func line(_ activity: WatchActivity, meters: Int) -> String {
+    static func line(_ activity: WatchActivity, meters: Int, seconds: TimeInterval) -> String {
         let all = lines(activity)
-        let step = activity == .walk ? 250 : 500
+        guard activity.hasDistance else { return all[(max(0, Int(seconds)) / 180) % all.count] }
+        let step = activity == .walk || activity == .hike ? 250 : 500
         return all[(max(0, meters) / step) % all.count]
     }
 
     static func stopLine(_ activity: WatchActivity) -> String {
-        activity == .cycle ? "잠깐 멈춤!" : "잠깐 숨 고르기~"
+        switch activity {
+        case .cycle: "잠깐 멈춤!"
+        case .strength: "쉬는 시간~ 후우"
+        case .tennis, .badminton: "물 한 모금!"
+        default: "잠깐 숨 고르기~"
+        }
     }
 
-    /// "같이 3.21km 달렸어요"
+    /// "같이 3.21km 달렸어요", "같이 30분 요가했어요"
     static func summary(_ activity: WatchActivity, meters: Int, minutes: Int) -> String {
         if activity == .swim { return SwimCheer.summary(meters: meters, minutes: minutes) }
+        let verb: String
+        switch activity {
+        case .walk: verb = "걸었어요"
+        case .cycle: verb = "자전거 탔어요"
+        case .hike: verb = "산에 올랐어요"
+        case .strength: verb = "근력 운동했어요"
+        case .yoga: verb = "요가했어요"
+        case .pilates: verb = "필라테스했어요"
+        case .dance: verb = "춤췄어요"
+        case .tennis: verb = "테니스 쳤어요"
+        case .badminton: verb = "배드민턴 쳤어요"
+        case .other: verb = "운동했어요"
+        default: verb = "달렸어요"
+        }
+        guard activity.hasDistance, meters > 0 else { return "같이 \(minutes)분 \(verb)" }
         let distance = MovePace.distance(Double(meters))
-        let verb = activity == .walk ? "걸었어요" : (activity == .cycle ? "자전거 탔어요" : "달렸어요")
-        return meters > 0 ? "같이 \(distance.value)\(distance.unit) \(verb)" : "같이 \(minutes)분 \(verb)"
+        return "같이 \(distance.value)\(distance.unit) \(verb)"
     }
 }
 

@@ -6,6 +6,12 @@ struct DistanceSample: Equatable {
     var meters: Double
 }
 
+/// A heart rate reading during a workout on the watch.
+struct HeartSample: Equatable {
+    var date: Date
+    var bpm: Int
+}
+
 /// Speed, pace and how fast Mori moves along, for the watch's workouts with Mori (kept here so the iPhone's
 /// tests can check them).
 enum MovePace {
@@ -32,6 +38,20 @@ enum MovePace {
     static func wheelTempo(speed: Double?) -> Double {
         guard let speed, speed > 0 else { return 1 }
         return min(2, max(0.3, speed / (20 / 3.6)))
+    }
+
+    /// How hard Mori goes, from the heart rate: 1 at 120 bpm, 0.6…1.8 (1 before the first reading).
+    static func heartTempo(bpm: Int?) -> Double {
+        guard let bpm, bpm > 0 else { return 1 }
+        return min(1.8, max(0.6, Double(bpm) / 120))
+    }
+
+    /// Resting between sets: the latest heart rate (from the last 20 s) is 10 bpm or more under the peak of the
+    /// last 90 s.
+    static func isCatchingBreath(_ samples: [HeartSample], now: Date) -> Bool {
+        guard let latest = samples.last, now.timeIntervalSince(latest.date) <= 20 else { return false }
+        let peak = samples.filter { now.timeIntervalSince($0.date) <= 90 }.map(\.bpm).max() ?? latest.bpm
+        return peak - latest.bpm >= 10
     }
 
     /// Whether another whole kilometer was passed (a little cheer each time).
