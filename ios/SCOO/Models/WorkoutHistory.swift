@@ -134,9 +134,20 @@ struct WorkoutGrowthLog {
     func credits(on date: Date) -> [Credit] { all()[Self.dayKey(date, calendar: calendar)] ?? [] }
 }
 
-/// After a workout Mori stays wet (a swim) or sweaty (anything else) for a few hours: drops on Mori and a line.
+/// After a workout Mori shows it for a few hours, in the way of its group (`WorkoutStyle`): wet after a swim,
+/// hearts after a run, wind after a ride, music notes after dancing, … and says a line about it.
 struct WorkoutAfterglow {
-    enum Kind: String { case wet, sweaty }
+    /// How Mori looks now: the workout's group, and whether it was a walk (a walk has its own line).
+    struct Glow: Equatable {
+        var style: WorkoutStyle
+        var walking = false
+
+        init(style: WorkoutStyle, walking: Bool = false) { self.style = style; self.walking = walking }
+        init(_ type: HKWorkoutActivityType) {
+            style = WorkoutStyle(type)
+            walking = type == .walking || type == .wheelchairWalkPace
+        }
+    }
 
     /// How long Mori stays wet or sweaty after the workout ends.
     static let duration: TimeInterval = 3 * 3600
@@ -146,25 +157,41 @@ struct WorkoutAfterglow {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     /// Remembers the latest workout's end (an older one never replaces a newer one).
-    func record(end: Date, swim: Bool) {
+    func record(end: Date, activity: HKWorkoutActivityType) {
         if let stored = defaults.dictionary(forKey: Self.key), let old = stored["end"] as? Double,
            old > end.timeIntervalSince1970 { return }
-        defaults.set(["end": end.timeIntervalSince1970, "kind": swim ? Kind.wet.rawValue : Kind.sweaty.rawValue], forKey: Self.key)
+        let glow = Glow(activity)
+        defaults.set(["end": end.timeIntervalSince1970, "style": glow.style.rawValue, "walking": glow.walking], forKey: Self.key)
     }
 
-    /// wet / sweaty within `duration` of the last workout's end, else nil.
-    func current(now: Date = Date()) -> Kind? {
-        guard let stored = defaults.dictionary(forKey: Self.key), let end = stored["end"] as? Double,
-              let kind = (stored["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
+    /// How Mori looks within `duration` of the last workout's end, else nil.
+    func current(now: Date = Date()) -> Glow? {
+        guard let stored = defaults.dictionary(forKey: Self.key), let end = stored["end"] as? Double else { return nil }
+        let glow: Glow
+        if let style = (stored["style"] as? String).flatMap(WorkoutStyle.init(rawValue:)) {
+            glow = Glow(style: style, walking: stored["walking"] as? Bool ?? false)
+        } else if let kind = stored["kind"] as? String {
+            // Saved by the first version: wet (a swim) or sweaty (anything else).
+            glow = Glow(style: kind == "wet" ? .water : .other)
+        } else {
+            return nil
+        }
         let since = now.timeIntervalSince1970 - end
-        return since >= 0 && since < Self.duration ? kind : nil
+        return since >= 0 && since < Self.duration ? glow : nil
     }
 
     /// What Mori says on its screen meanwhile.
-    static func line(_ kind: Kind) -> String {
-        switch kind {
-        case .wet: return "수영하고 와서 아직 촉촉해… 조금 졸려"
-        case .sweaty: return "같이 운동해서 땀났어! 개운해"
+    static func line(_ glow: Glow) -> String {
+        switch glow.style {
+        case .water: return "수영하고 와서 아직 촉촉해… 조금 졸려"
+        case .stride: return glow.walking ? "많이 걸었다~ 다리가 뿌듯해" : "같이 달렸더니 심장이 콩콩!"
+        case .climb: return "높이 올라갔다 왔어! 공기가 달랐어"
+        case .wheel: return "바람 가르고 왔어! 아직 시원해"
+        case .strength: return "나 근육 생긴 것 같아… 만져볼래?"
+        case .flow: return "몸이 가벼워… 마음도 말랑해"
+        case .dance: return "아직 노래가 머릿속에 남아 있어♪"
+        case .rally: return "한 판 더 할래? 이번엔 내가 이길 거야"
+        case .other: return "같이 운동해서 땀났어! 개운해"
         }
     }
 }

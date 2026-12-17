@@ -129,7 +129,9 @@ final class DailyActivity {
     func creditWorkouts(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (summary: WorkoutSummary, exp: Int)? {
         guard garden.snapshot.moments >= 3, let summary = await workoutsToday(now: now) else { return nil }
         // Wet or sweaty for a while after it (shown even when no EXP is left today).
-        if let end = summary.lastEnd { WorkoutAfterglow(defaults: defaults).record(end: end, swim: summary.lastSwim) }
+        if let end = summary.lastEnd, let activity = summary.lastActivity {
+            WorkoutAfterglow(defaults: defaults).record(end: end, activity: activity)
+        }
         let exp = claimWorkout(minutes: summary.minutes, now: now)
         guard exp > 0, let grower = garden.reward(exp, floating: raw) else { return nil }
         // For the 모리랑 운동한 날 calendar.
@@ -163,13 +165,13 @@ struct WorkoutSummary: Equatable {
     var kind: String
     /// Meters swum today (0 without a swim).
     var swimMeters: Int
-    /// When the latest workout ended, and whether it was a swim (Mori wet or sweaty after it).
+    /// When the latest workout ended and what it was (Mori shows it for a while after, see `WorkoutAfterglow`).
     var lastEnd: Date?
-    var lastSwim = false
+    var lastActivity: HKWorkoutActivityType?
 
-    init(minutes: Int, kind: String, swimMeters: Int, lastEnd: Date? = nil, lastSwim: Bool = false) {
+    init(minutes: Int, kind: String, swimMeters: Int, lastEnd: Date? = nil, lastActivity: HKWorkoutActivityType? = nil) {
         self.minutes = minutes; self.kind = kind; self.swimMeters = swimMeters
-        self.lastEnd = lastEnd; self.lastSwim = lastSwim
+        self.lastEnd = lastEnd; self.lastActivity = lastActivity
     }
 
     init?(_ workouts: [HKWorkout]) {
@@ -179,7 +181,7 @@ struct WorkoutSummary: Equatable {
         kind = WorkoutSummary.name(longest.workoutActivityType)
         let latest = workouts.max { $0.endDate < $1.endDate }!
         lastEnd = latest.endDate
-        lastSwim = latest.workoutActivityType == .swimming
+        lastActivity = latest.workoutActivityType
         let swimType = HKQuantityType(.distanceSwimming)
         swimMeters = Int(workouts.filter { $0.workoutActivityType == .swimming }.reduce(0.0) {
             $0 + ($1.statistics(for: swimType)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0)

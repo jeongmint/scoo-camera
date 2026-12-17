@@ -1,4 +1,5 @@
 import XCTest
+import HealthKit
 @testable import SCOO
 
 final class WorkoutHistoryTests: XCTestCase {
@@ -48,14 +49,50 @@ final class WorkoutHistoryTests: XCTestCase {
         let glow = WorkoutAfterglow(defaults: defaults)
         let end = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertNil(glow.current(now: end))
-        glow.record(end: end, swim: true)
-        XCTAssertEqual(glow.current(now: end.addingTimeInterval(60)), .wet)
-        XCTAssertEqual(glow.current(now: end.addingTimeInterval(2.9 * 3_600)), .wet)
+        glow.record(end: end, activity: .swimming)
+        let wet = WorkoutAfterglow.Glow(style: .water)
+        XCTAssertEqual(glow.current(now: end.addingTimeInterval(60)), wet)
+        XCTAssertEqual(glow.current(now: end.addingTimeInterval(2.9 * 3_600)), wet)
         XCTAssertNil(glow.current(now: end.addingTimeInterval(3.1 * 3_600)))
         // An older run does not replace the swim; a newer one does.
-        glow.record(end: end.addingTimeInterval(-3_600), swim: false)
-        XCTAssertEqual(glow.current(now: end.addingTimeInterval(60)), .wet)
-        glow.record(end: end.addingTimeInterval(1_800), swim: false)
-        XCTAssertEqual(glow.current(now: end.addingTimeInterval(1_900)), .sweaty)
+        glow.record(end: end.addingTimeInterval(-3_600), activity: .running)
+        XCTAssertEqual(glow.current(now: end.addingTimeInterval(60)), wet)
+        glow.record(end: end.addingTimeInterval(1_800), activity: .running)
+        XCTAssertEqual(glow.current(now: end.addingTimeInterval(1_900)), WorkoutAfterglow.Glow(style: .stride))
+        // A walk is in the same group, with its own line.
+        glow.record(end: end.addingTimeInterval(2_000), activity: .walking)
+        let walk = glow.current(now: end.addingTimeInterval(2_100))
+        XCTAssertEqual(walk, WorkoutAfterglow.Glow(style: .stride, walking: true))
+        XCTAssertEqual(walk.map(WorkoutAfterglow.line), "많이 걸었다~ 다리가 뿌듯해")
+    }
+
+    func testTheFirstVersionsAfterglowStillReads() {
+        let name = "WorkoutAfterglowLegacy-\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        defaults.set(["end": end.timeIntervalSince1970, "kind": "wet"], forKey: "workoutAfterglow")
+        XCTAssertEqual(WorkoutAfterglow(defaults: defaults).current(now: end)?.style, .water)
+        defaults.set(["end": end.timeIntervalSince1970, "kind": "sweaty"], forKey: "workoutAfterglow")
+        XCTAssertEqual(WorkoutAfterglow(defaults: defaults).current(now: end)?.style, .other)
+    }
+
+    func testEveryKindOfWorkoutFindsItsGroup() {
+        XCTAssertEqual(WorkoutStyle(.swimming), .water)
+        XCTAssertEqual(WorkoutStyle(.running), .stride)
+        XCTAssertEqual(WorkoutStyle(.walking), .stride)
+        XCTAssertEqual(WorkoutStyle(.hiking), .climb)
+        XCTAssertEqual(WorkoutStyle(.stairClimbing), .climb)
+        XCTAssertEqual(WorkoutStyle(.cycling), .wheel)
+        XCTAssertEqual(WorkoutStyle(.traditionalStrengthTraining), .strength)
+        XCTAssertEqual(WorkoutStyle(.highIntensityIntervalTraining), .strength)
+        XCTAssertEqual(WorkoutStyle(.yoga), .flow)
+        XCTAssertEqual(WorkoutStyle(.pilates), .flow)
+        XCTAssertEqual(WorkoutStyle(.cardioDance), .dance)
+        XCTAssertEqual(WorkoutStyle(.tennis), .rally)
+        XCTAssertEqual(WorkoutStyle(.soccer), .rally)
+        XCTAssertEqual(WorkoutStyle(.archery), .other)
+        // Every group has its own line.
+        XCTAssertEqual(Set(WorkoutStyle.allCases.map { WorkoutAfterglow.line(.init(style: $0)) }).count, WorkoutStyle.allCases.count)
     }
 }

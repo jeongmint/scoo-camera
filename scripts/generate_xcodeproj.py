@@ -60,6 +60,8 @@ def group(directory, targets):
 
 app_group = group(IOS / 'SCOO', [('app', sources, resources)])
 shared_group = group(IOS / 'SCOOShared', [('app', sources, None), ('widget', widget_sources, None)])
+# Plain models the iPhone app and the watch app both use (workout groups).
+common_group = group(IOS / 'SCOOCommon', [('app', sources, None), ('watch', watch_sources, None)])
 widget_group = group(IOS / 'SCOOWidget', [('widget', widget_sources, widget_resources)])
 test_group = group(IOS / 'SCOOTests', [('test', test_sources, None)])
 # Apple Watch app (swim with Mori). Embedded in the iPhone app.
@@ -69,7 +71,7 @@ test_product = add('SCOOTests.xctest', isa='PBXFileReference', explicitFileType=
 widget_product = add('SCOOWidget.appex', isa='PBXFileReference', explicitFileType='wrapper.app-extension', includeInIndex='0', path='SCOOWidget.appex', sourceTree='BUILT_PRODUCTS_DIR')
 watch_product = add('SCOOWatch.app', isa='PBXFileReference', explicitFileType='wrapper.application', includeInIndex='0', path='SCOOWatch.app', sourceTree='BUILT_PRODUCTS_DIR')
 products = add('products', isa='PBXGroup', name='Products', sourceTree='<group>', children=[app_product, test_product, widget_product, watch_product])
-main = add('main', isa='PBXGroup', sourceTree='<group>', children=[app_group, shared_group, widget_group, watch_group, test_group, products])
+main = add('main', isa='PBXGroup', sourceTree='<group>', children=[app_group, shared_group, common_group, widget_group, watch_group, test_group, products])
 
 def phase(name, isa, files):
     return add(name, isa=isa, buildActionMask='2147483647', files=files, runOnlyForDeploymentPostprocessing='0')

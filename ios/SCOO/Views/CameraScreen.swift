@@ -53,7 +53,7 @@ struct CameraScreen: View {
     @State private var growthPopTask: Task<Void, Never>?
     @State private var toast: String?
     /// Mori wet or sweaty after a workout.
-    @State private var afterglow: WorkoutAfterglow.Kind?
+    @State private var afterglow: WorkoutAfterglow.Glow?
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var focusPoint: CGPoint?
