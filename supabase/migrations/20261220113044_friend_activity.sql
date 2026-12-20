@@ -1,5 +1,8 @@
--- SCOO: friends nearby with what they are doing (lying, sitting, walking, …). Applied to the server directly on
--- 2026-12-20 (version 20261220113044) before it was in this folder; copied here from the server as it was applied.
+-- SCOO: friend activity (지금 뭐 하고 있는지). Applied to the project on 2026-12-20 (version 20261220113044).
+-- The Apple Watch recognizes lying · sitting · standing · walking · running · cycling · vehicle, the iPhone uploads it
+-- next to the rounded presence row, and friends read it with friends_nearby_v2. Only the current state is kept (no
+-- history); stop_presence deletes it with the position, and the 30-minute cut-off of friends_nearby applies.
+
 alter table public.friend_presence
   add column if not exists activity text
     check (activity in ('lying','sitting','standing','walking','running','cycling','vehicle','unknown')),
@@ -7,6 +10,8 @@ alter table public.friend_presence
   add column if not exists confidence real
     check (confidence is null or (confidence >= 0 and confidence <= 1));
 
+-- My current state. Only updates an existing presence row: nothing is shared unless my position is shared.
+-- activity_since moves only when the state changes, so friends see "12분째".
 create or replace function public.share_activity(p_activity text, p_confidence real default null)
 returns void
 language plpgsql
@@ -24,6 +29,7 @@ begin
 end;
 $$;
 
+-- friends_nearby plus the state. Same rules: accepted friends, not blocked, updated in the last 30 minutes.
 create or replace function public.friends_nearby_v2()
 returns table (
     user_id uuid, nickname text, hero text,
