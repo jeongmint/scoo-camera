@@ -1,7 +1,7 @@
 import XCTest
 @testable import SCOO
 
-final class TeslaGeometryTests: XCTestCase {
+final class Map3DGeometryTests: XCTestCase {
     private let origin = GeoPoint(latitude: 37.557, longitude: 126.923)
 
     func testProjectionIsInMeters() {
@@ -107,34 +107,34 @@ final class TeslaGeometryTests: XCTestCase {
 
     func testCameraStartsWhereTheMapWas() {
         // Looking north, 45° tilt, 1000 m away, centered 100 m east of the friend.
-        let map = TeslaCamera.fromMap(center: [100, 0], distance: 1000, heading: 0, pitch: 45)
+        let map = Map3DCamera.fromMap(center: [100, 0], distance: 1000, heading: 0, pitch: 45)
         XCTAssertEqual(map.target, SIMD3(100, 0, 0))
         XCTAssertEqual(map.eye.x, 100, accuracy: 1e-9)
         XCTAssertEqual(map.eye.y, 707.1, accuracy: 0.1)
         XCTAssertEqual(map.eye.z, 707.1, accuracy: 0.1, "북쪽을 보면 카메라는 남쪽(+z)")
-        let east = TeslaCamera.fromMap(center: [0, 0], distance: 100, heading: 90, pitch: 60)
+        let east = Map3DCamera.fromMap(center: [0, 0], distance: 100, heading: 90, pitch: 60)
         XCTAssertLessThan(east.eye.x, 0, "동쪽을 보면 카메라는 서쪽")
         // Straight down stays finite.
-        XCTAssertEqual(TeslaCamera.fromMap(center: [0, 0], distance: 500, heading: 0, pitch: 0).eye.y, 500, accuracy: 0.01)
+        XCTAssertEqual(Map3DCamera.fromMap(center: [0, 0], distance: 500, heading: 0, pitch: 0).eye.y, 500, accuracy: 0.01)
     }
 
     func testFlightEndsBehindTheFriend() {
-        let a = TeslaCamera.fromMap(center: [100, 50], distance: 3000, heading: 30, pitch: 0)
-        let b = TeslaCamera.follow(heading: 30)
-        XCTAssertEqual(TeslaCamera.blend(a, b, 0), a)
-        let end = TeslaCamera.blend(a, b, 1)
+        let a = Map3DCamera.fromMap(center: [100, 50], distance: 3000, heading: 30, pitch: 0)
+        let b = Map3DCamera.follow(heading: 30)
+        XCTAssertEqual(Map3DCamera.blend(a, b, 0), a)
+        let end = Map3DCamera.blend(a, b, 1)
         for (x, y) in [(end.eye.x, b.eye.x), (end.eye.y, b.eye.y), (end.eye.z, b.eye.z), (end.target.y, b.target.y)] {
             XCTAssertEqual(x, y, accuracy: 1e-6)
         }
         let offset = b.eye - b.target
-        let spherical = TeslaCamera.spherical(offset)
+        let spherical = Map3DCamera.spherical(offset)
         XCTAssertEqual(spherical.elevation * 180 / .pi, 45, accuracy: 1e-9)
-        XCTAssertEqual(spherical.radius, TeslaCamera.followDistance, accuracy: 1e-9)
+        XCTAssertEqual(spherical.radius, Map3DCamera.followDistance, accuracy: 1e-9)
         // Halfway, the eye is between the two distances (log scale) and never below the ground.
         for t in stride(from: 0.0, through: 1, by: 0.05) {
-            XCTAssertGreaterThan(TeslaCamera.blend(a, b, t).eye.y, 0)
+            XCTAssertGreaterThan(Map3DCamera.blend(a, b, t).eye.y, 0)
         }
-        let middle = TeslaCamera.spherical(TeslaCamera.blend(a, b, 0.5).eye - TeslaCamera.blend(a, b, 0.5).target).radius
-        XCTAssertEqual(middle, (3000 * TeslaCamera.followDistance).squareRoot(), accuracy: 1)
+        let middle = Map3DCamera.spherical(Map3DCamera.blend(a, b, 0.5).eye - Map3DCamera.blend(a, b, 0.5).target).radius
+        XCTAssertEqual(middle, (3000 * Map3DCamera.followDistance).squareRoot(), accuracy: 1)
     }
 }

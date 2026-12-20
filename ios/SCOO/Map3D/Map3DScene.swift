@@ -4,13 +4,13 @@ import UIKit
 import Combine
 import Metal
 
-/// 테슬라 모드 (방식 C): the friend's surroundings redrawn as a dark, stylized 3D city. Buildings within 300 m come
+/// 3D 지도 (방식 C): the friend's surroundings redrawn as a dark, stylized 3D city. Buildings within 300 m come
 /// from OpenStreetMap, extruded into one translucent mesh and one outline mesh per map tile; a grid floor and fog come
-/// from custom Metal surface shaders (`TeslaShaders.metal`); the friend is the same animated figure as on the map,
+/// from custom Metal surface shaders (`Map3DShaders.metal`); the friend is the same animated figure as on the map,
 /// larger, with a glow at the feet; my own guestbook photos nearby float as cards. The camera starts exactly where
-/// the MapKit camera was and settles behind the friend (`TeslaCamera`).
+/// the MapKit camera was and settles behind the friend (`Map3DCamera`).
 @MainActor
-final class TeslaScene: ObservableObject {
+final class Map3DScene: ObservableObject {
     struct PhotoCard {
         let image: UIImage
         let coordinate: GeoPoint
@@ -41,7 +41,7 @@ final class TeslaScene: ObservableObject {
     /// Extra turn from dragging, degrees.
     private var orbit: Double = 0
     private let heading: Double
-    private let materials = TeslaMaterials()
+    private let materials = Map3DMaterials()
 
     /// The friend is drawn this many times life size, so a 1.1-unit figure reads at city scale (a car navigation's
     /// car is never to scale either).
@@ -52,7 +52,7 @@ final class TeslaScene: ObservableObject {
     init(friend: FriendMap.Friend, mapCenter: GeoPoint, mapDistance: Double, mapHeading: Double, mapPitch: Double, photos: [PhotoCard]) {
         origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
         heading = mapHeading
-        start = TeslaCamera.fromMap(center: LocalFrame.project(mapCenter, origin: origin), distance: mapDistance,
+        start = Map3DCamera.fromMap(center: LocalFrame.project(mapCenter, origin: origin), distance: mapDistance,
                                     heading: mapHeading, pitch: mapPitch)
         AvatarScene.registerOnce()
         view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
@@ -75,7 +75,7 @@ final class TeslaScene: ObservableObject {
         anchor.addChild(glow())
         anchor.addChild(holder)
         for card in photos.prefix(6) { if let entity = Self.card(card, origin: origin) { cards.append(entity); anchor.addChild(entity) } }
-        place(TeslaCamera.blend(start, TeslaCamera.follow(heading: heading), 0))
+        place(Map3DCamera.blend(start, Map3DCamera.follow(heading: heading), 0))
 
         subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             MainActor.assumeIsolated { self?.tick(event.deltaTime) }
@@ -94,7 +94,7 @@ final class TeslaScene: ObservableObject {
     func turn(by degrees: Double) {
         orbit += degrees
         // Skip the rest of the landing flight once the user takes over.
-        clock = max(clock, TeslaCamera.transition)
+        clock = max(clock, Map3DCamera.transition)
     }
 
     func stop() {
@@ -107,8 +107,8 @@ final class TeslaScene: ObservableObject {
 
     private func tick(_ delta: TimeInterval) {
         clock += delta
-        let follow = TeslaCamera.follow(heading: heading + orbit)
-        place(TeslaCamera.blend(start, follow, clock / TeslaCamera.transition))
+        let follow = Map3DCamera.follow(heading: heading + orbit)
+        place(Map3DCamera.blend(start, follow, clock / Map3DCamera.transition))
         // Photo cards turn to face the camera (yaw only, so they stay upright).
         let eye = camera.position(relativeTo: nil)
         for card in cards {
@@ -216,8 +216,8 @@ final class TeslaScene: ObservableObject {
 /// The scene's materials: Metal surface shaders when the app's Metal library has them, plain RealityKit
 /// materials otherwise (simulator without Metal, a shader that failed to load).
 @MainActor
-final class TeslaMaterials {
-    var camera = SIMD4<Float>(0, 100, 100, TeslaScene.fogDistance)
+final class Map3DMaterials {
+    var camera = SIMD4<Float>(0, 100, 100, Map3DScene.fogDistance)
     let building: RealityKit.Material
     let edge: RealityKit.Material
     let ground: RealityKit.Material
@@ -233,8 +233,8 @@ final class TeslaMaterials {
             if transparent { material.blending = .transparent(opacity: 1) }
             return material
         }
-        if let building = custom("teslaBuilding", transparent: true), let edge = custom("teslaEdge", transparent: true),
-           let ground = custom("teslaGround", transparent: false), let glow = custom("teslaGlow", transparent: true) {
+        if let building = custom("map3DBuilding", transparent: true), let edge = custom("map3DEdge", transparent: true),
+           let ground = custom("map3DGround", transparent: false), let glow = custom("map3DGlow", transparent: true) {
             self.building = building
             self.edge = edge
             self.ground = ground

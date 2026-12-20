@@ -1,8 +1,8 @@
 import Foundation
 
-/// 테슬라 모드의 도시: OpenStreetMap building outlines around a friend, extruded into one mesh per map tile (plus one
+/// 3D 지도의 도시: OpenStreetMap building outlines around a friend, extruded into one mesh per map tile (plus one
 /// mesh of outline edges), so a few thousand buildings cost a handful of draw calls. Plain Foundation and SIMD, so it is
-/// tested without a device. RealityKit only uploads the arrays (`TeslaScene`).
+/// tested without a device. RealityKit only uploads the arrays (`Map3DScene`).
 ///
 /// Scene axes: x east, y up, z south (−z north), in meters, with the friend's rounded position at the origin.
 struct GeoPoint: Equatable, Hashable, Sendable {

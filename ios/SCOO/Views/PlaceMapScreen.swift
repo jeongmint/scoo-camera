@@ -12,10 +12,10 @@ struct PlaceMapScreen: View {
     @ObservedObject private var share = ActivityShare.shared
     @State private var position: MapCameraPosition = .automatic
     @State private var selected: PhotoRecord?
-    /// The friend shown in 테슬라 모드, and where the map camera was when they were tapped.
-    @State private var teslaFriend: FriendMap.Friend?
-    @State private var teslaCamera: MapCamera?
-    @State private var teslaPhotos: [TeslaScene.PhotoCard] = []
+    /// The friend shown in 3D 지도, and where the map camera was when they were tapped.
+    @State private var map3DFriend: FriendMap.Friend?
+    @State private var map3DCamera: MapCamera?
+    @State private var map3DPhotos: [Map3DScene.PhotoCard] = []
     /// The map camera, read every frame by the friend pins only (so the rest of this screen is not redrawn).
     @StateObject private var aim = MapAim()
     /// Photos with a place, worked out when the photos change rather than on every redraw.
@@ -54,7 +54,7 @@ struct PlaceMapScreen: View {
                 ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
                     Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
                         AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D, aim: aim) {
-                            openTesla(friend)
+                            openMap3D(friend)
                         }
                     }
                     .annotationTitles(.hidden)
@@ -93,10 +93,10 @@ struct PlaceMapScreen: View {
         }
         .tint(Palette.moss)
         .overlay {
-            if let friend = teslaFriend, let camera = teslaCamera {
-                TeslaModeView(friend: friendMap.friends.first { $0.id == friend.id } ?? friend, camera: camera,
-                              photos: teslaPhotos) {
-                    withAnimation(.easeOut(duration: 0.3)) { teslaFriend = nil }
+            if let friend = map3DFriend, let camera = map3DCamera {
+                Map3DView(friend: friendMap.friends.first { $0.id == friend.id } ?? friend, camera: camera,
+                              photos: map3DPhotos) {
+                    withAnimation(.easeOut(duration: 0.3)) { map3DFriend = nil }
                 }
                 .transition(.opacity)
             }
@@ -145,18 +145,17 @@ struct PlaceMapScreen: View {
             : "켜면 워치가 알아본 상태와 100m 단위 위치를 친구에게만 보여 줘요."
     }
 
-    /// Lands in 테슬라 모드 from wherever the map camera is now (or from above the friend before the map has moved).
-    /// Lands in 테슬라 모드 from wherever the map camera is now (or from above the friend before the map has moved).
+    /// Lands in 3D 지도 from wherever the map camera is now (or from above the friend before the map has moved).
     /// The photo cards are made once here, off the main thread, not on every redraw while the mode is open.
-    private func openTesla(_ friend: FriendMap.Friend) {
-        guard teslaFriend == nil else { return }
+    private func openMap3D(_ friend: FriendMap.Friend) {
+        guard map3DFriend == nil else { return }
         let camera = aim.camera ?? MapCamera(centerCoordinate: friend.coordinate, distance: 1_500, heading: 0, pitch: 0)
         let nearby = photosNear(friend)
         Task {
             let cards = await Task.detached(priority: .userInitiated) { Self.photoCards(nearby) }.value
-            teslaPhotos = cards
-            teslaCamera = camera
-            withAnimation(.easeIn(duration: 0.35)) { teslaFriend = friend }
+            map3DPhotos = cards
+            map3DCamera = camera
+            withAnimation(.easeIn(duration: 0.35)) { map3DFriend = friend }
         }
     }
 
@@ -175,12 +174,12 @@ struct PlaceMapScreen: View {
     }
 
     /// Small enough for a texture (384 px on the long side).
-    private nonisolated static func photoCards(_ photos: [(URL, GeoPoint)]) -> [TeslaScene.PhotoCard] {
+    private nonisolated static func photoCards(_ photos: [(URL, GeoPoint)]) -> [Map3DScene.PhotoCard] {
         photos.compactMap { url, point in
             guard let image = UIImage(contentsOfFile: url.path) else { return nil }
             let scale = 384 / max(image.size.width, image.size.height, 1)
             let small = image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale)) ?? image
-            return TeslaScene.PhotoCard(image: small, coordinate: point)
+            return Map3DScene.PhotoCard(image: small, coordinate: point)
         }
     }
 
@@ -192,7 +191,7 @@ struct PlaceMapScreen: View {
 
 /// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
 /// Where the map camera is. Published only when heading or pitch moves (not on a plain pan), and read only by
-/// `AimedFriendPin`; `camera` is kept for 테슬라 모드 without publishing.
+/// `AimedFriendPin`; `camera` is kept for 3D 지도 without publishing.
 @MainActor
 final class MapAim: ObservableObject {
     @Published private(set) var heading: Double = 0

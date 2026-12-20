@@ -63,4 +63,4 @@ xcodebuild -project ios/SCOO.xcodeproj -scheme SCOO \
 
 ## 친구 상태 3D
 
-워치 상태 → 친구 지도 3D 아바타 기능의 구성, 1~6주 차 진행 상황(테슬라 모드 포함), 실기기 체크리스트는 [friend-status-3d.md](friend-status-3d.md)에 있어요. 프로파일링은 [friend-3d-profiling.md](friend-3d-profiling.md), 60초 데모 대본은 [demo-video-friend-3d.md](demo-video-friend-3d.md)에. 순수 로직(`ios/SCOOCommon/FriendActivity.swift`, `AvatarPose.swift`)은 Xcode 없이도 Linux · macOS의 `swift test`로 돌려 볼 수 있게 Foundation만 써요.
+워치 상태 → 친구 지도 3D 아바타 기능의 구성, 1~6주 차 진행 상황(3D 지도 포함), 실기기 체크리스트는 [friend-status-3d.md](friend-status-3d.md)에 있어요. 프로파일링은 [friend-3d-profiling.md](friend-3d-profiling.md), 60초 데모 대본은 [demo-video-friend-3d.md](demo-video-friend-3d.md)에. 순수 로직(`ios/SCOOCommon/FriendActivity.swift`, `AvatarPose.swift`)은 Xcode 없이도 Linux · macOS의 `swift test`로 돌려 볼 수 있게 Foundation만 써요.

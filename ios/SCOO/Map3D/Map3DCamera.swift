@@ -1,6 +1,6 @@
 import Foundation
 
-/// 테슬라 모드 카메라: picks up exactly where the MapKit camera was (center, distance, heading, pitch), so the switch
+/// 3D 지도 카메라: picks up exactly where the MapKit camera was (center, distance, heading, pitch), so the switch
 /// from the map to the 3D scene does not jump, then settles behind and above the friend (45°) the way a car's
 /// navigation follows the car. Scene axes as in `LocalFrame`: x east, y up, z south.
 struct CameraPose: Equatable, Sendable {
@@ -10,7 +10,7 @@ struct CameraPose: Equatable, Sendable {
     var fieldOfView: Double
 }
 
-enum TeslaCamera {
+enum Map3DCamera {
     /// MapKit does not publish its lens; about 30° vertical matches its 3D map on iPhone (tune on a device).
     static let mapKitFieldOfView = 30.0
     /// Follow camera: 45° above, this far from the friend, looking at a point a little above the ground.

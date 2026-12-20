@@ -30,7 +30,7 @@ python3 tools/activity/evaluate.py ~/Downloads/recordings --rate 5 --report docs
 1. Xcode › Open Developer Tool › **Create ML** › 새 프로젝트 › **Activity Classification**.
 2. Training Data에 `createml/train`, Testing Data에 `createml/test`를 넣어요(폴더 이름이 라벨이에요).
 3. Features: `gravity_x`, `gravity_y`, `gravity_z`, `accel_x`, `accel_y`, `accel_z`.
-4. **Prediction Window Size**: 50 (5Hz × 10초, 워치와 같은 창). 10Hz로 학습하려면 100으로 하고 워치도 10Hz로.
+4. **Prediction Window Size**: 50 (5Hz × 10초, 워치와 같은 창). 데이터는 `--rate`로 다시 샘플링돼 나와요(출력에 창 크기가 찍혀요). 10Hz로 학습하려면 `--rate 10`, 창 100, 워치도 10Hz로.
 5. Train → Evaluation 탭의 정확도를 위 표 옆에 적어요.
 6. Output에서 모델을 `PostureClassifier.mlmodel` 이름으로 내보내 `ios/SCOOWatch/`에 넣고 `python3 scripts/generate_xcodeproj.py`.
 

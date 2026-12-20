@@ -174,3 +174,22 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - `friend_presence`에는 읽기 정책이 없어서 Realtime으로 구독할 수 없어요. 앱은 지도가 열려 있는 동안 15초마다 `friends_nearby_v2`를 불러요.
 - 로컬 확인: `tests/presence_scenario.sql`과 같은 준비(친구 마이그레이션, `20261118000200`, `20261118000300`) 뒤에 이 마이그레이션과 `tests/activity_scenario.sql`. 2026-12-20 확인: 위치 없으면 저장 안 됨, 같은 상태면 시작 시각 유지, 목록 밖 값 거절, 친구만, 30분·차단 뒤 안 보임, `stop_presence`로 같이 지워짐, 비로그인 거부.
 - 2026-12-20 서버에 적용했어요(버전 `20261220113044`).
+- `share_activity`는 아래 `20261220130820_friend_status_split`에서 `share_status`로 바뀌었어요.
+
+## 내 상태 공유와 주변 친구 보기 나누기 (`20261220130820_friend_status_split`)
+
+두 기능이 `friend_presence` 한 줄을 같이 쓰면서, 한쪽을 끄면 다른 쪽까지 지워지고 카메라만 켠 친구가 지도 방명록에 보이던 문제(PR #73 리뷰)를 고쳤어요. 줄은 그대로 하나고, 기능마다 시각 칸이 따로 있어요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `activity_at` | 상태를 마지막으로 받은 때. 위치 시각(`updated_at`)과 따로 움직여서, 폰이 백그라운드라 위치 없이 상태만 와도 지도에 남아요 |
+| `activity_until` | 고른 공유 시간이 끝나는 때(1시간 · 오늘까지). 서버가 지나면 숨겨요 |
+| `radar_at` | 주변 친구 보기로 마지막 공유한 때 |
+| `share_status(p_activity, p_confidence, p_lat, p_lng, p_until)` | 내 상태(와 위치가 있으면 위치)를 한 번에. 저장 안 됐으면(위치가 한 번도 없음) `false` |
+| `stop_status()` | 내 상태 공유 끄기. 주변 친구 보기가 켜져 있으면 위치는 남겨요 |
+| `stop_presence()` | 주변 친구 보기 끄기. 내 상태 공유가 켜져 있으면 줄을 남겨요 |
+| `friends_nearby_v2()` | 상태가 켜져 있고 30분 안에 왔고 공유 시간 안인 친구만 |
+
+- 출시된 앱이 쓰는 `share_presence` · `stop_presence` · `friends_nearby`는 그대로 동작해요(`tests/presence_scenario.sql` 결과가 적용 전과 같아요).
+- 로컬 확인: 위 준비 + 두 마이그레이션 뒤 `tests/status_scenario.sql`(열 이름이 기댓값). 2026-12-20 모두 통과.
+- 2026-12-20 서버에 적용했어요(버전 `20261220130820`).

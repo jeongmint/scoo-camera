@@ -50,7 +50,7 @@ def group(directory, targets):
             continue
         # .mlmodel: Xcode compiles it into the bundle (the watch's learned posture model, tools/activity).
         # .usdz: a 3D character for the friend avatar (FriendAvatar3D), copied as a resource.
-        # .metal: 테슬라 모드 surface shaders (TeslaShaders.metal), compiled into the app's default Metal library.
+        # .metal: 3D 지도 surface shaders (Map3DShaders.metal), compiled into the app's default Metal library.
         filetype = {'.swift': 'sourcecode.swift', '.plist': 'text.plist.xml', '.xcprivacy': 'text.xml',
                     '.xcassets': 'folder.assetcatalog', '.entitlements': 'text.plist.entitlements',
                     '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz', '.metal': 'sourcecode.metal'}[item.suffix]

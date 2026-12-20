@@ -56,6 +56,10 @@ class EvaluateTests(unittest.TestCase):
             self.assertEqual(sum(1 for _ in (out / 'test').rglob('*.csv')), 4, 'one take in five (at least one) per label')
             with next((out / 'train').rglob('*.csv')).open() as handle:
                 self.assertEqual(next(csv.reader(handle)), evaluate.COLUMNS)
+            # The 10 Hz takes are exported as the 5 Hz watch sees them (120 s → about 600 rows, not 1200).
+            with (out / 'train' / 'standing').glob('*.csv').__next__().open() as handle:
+                rows = sum(1 for _ in handle) - 1
+            self.assertLess(abs(rows - 600), 10)
 
     def test_resample_keeps_the_rate(self):
         r = evaluate.Recording(Path('x.csv'), 'sitting', [i / 10 for i in range(100)], [[0] * 6] * 100, [('none', -1)] * 100)

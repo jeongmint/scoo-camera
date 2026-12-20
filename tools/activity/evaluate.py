@@ -10,7 +10,8 @@ Recordings come from the watch's 녹화 모드 (SCOOWatch/SensorRecorder.swift),
   (`WristFeatures`) and the same thresholds, read from ios/SCOOCommon/FriendActivity.swift so the two never drift.
 - The learned baseline is k-nearest neighbours on the window features, tested leave-one-recording-out (a take never
   helps classify itself). It shows how much a trained model can gain before Create ML; it is not shipped.
-- --createml writes train/<label>/*.csv and test/<label>/*.csv (about one take in five held out per label) with the
+- --createml writes the takes as replayed at --rate (train/<label>/*.csv and test/<label>/*.csv, about one take in
+  five held out per label) with the
   columns a Create ML activity classifier and LearnedPosture.swift read.
 
 Standard library only.
@@ -286,8 +287,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         args.report.write_text(text)
     if args.createml:
-        export_createml(recordings, args.createml)
-        print(f'Create ML 데이터: {args.createml}/train, {args.createml}/test')
+        # The replayed takes, so a 10 Hz recording trains a model at the rate the watch will feed it.
+        export_createml(replayed, args.createml)
+        window = round(args.rate * 10)
+        print(f'Create ML 데이터: {args.createml}/train, {args.createml}/test '
+              f'({args.rate:g}Hz, Prediction Window Size {window} = 10초)')
     return 0
 
 

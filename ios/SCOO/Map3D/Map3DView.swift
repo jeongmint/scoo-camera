@@ -2,25 +2,25 @@ import SwiftUI
 import RealityKit
 import MapKit
 
-/// 테슬라 모드 화면: the 3D scene plus what we know about the friend, the OSM credit, and the demo switches
+/// 3D 지도 화면: the 3D scene plus what we know about the friend, the OSM credit, and the demo switches
 /// (외곽선만 = wireframe shot, 통계 = fps and draw calls for the profiling shot).
-struct TeslaModeView: View {
+struct Map3DView: View {
     let friend: FriendMap.Friend
     let close: () -> Void
-    @StateObject private var scene: TeslaScene
+    @StateObject private var scene: Map3DScene
     @State private var lastDrag: CGFloat = 0
 
-    init(friend: FriendMap.Friend, camera: MapCamera, photos: [TeslaScene.PhotoCard], close: @escaping () -> Void) {
+    init(friend: FriendMap.Friend, camera: MapCamera, photos: [Map3DScene.PhotoCard], close: @escaping () -> Void) {
         self.friend = friend
         self.close = close
-        _scene = StateObject(wrappedValue: TeslaScene(
+        _scene = StateObject(wrappedValue: Map3DScene(
             friend: friend,
             mapCenter: GeoPoint(latitude: camera.centerCoordinate.latitude, longitude: camera.centerCoordinate.longitude),
             mapDistance: camera.distance, mapHeading: camera.heading, mapPitch: camera.pitch, photos: photos))
     }
 
     var body: some View {
-        TeslaARView(view: scene.view)
+        Map3DARView(view: scene.view)
             .ignoresSafeArea()
             .gesture(DragGesture()
                 .onChanged { value in
@@ -78,7 +78,7 @@ struct TeslaModeView: View {
     }
 }
 
-private struct TeslaARView: UIViewRepresentable {
+private struct Map3DARView: UIViewRepresentable {
     let view: ARView
     func makeUIView(context: Context) -> ARView { view }
     func updateUIView(_ view: ARView, context: Context) {}
