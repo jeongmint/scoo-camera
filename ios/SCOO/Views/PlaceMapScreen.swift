@@ -15,9 +15,11 @@ struct PlaceMapScreen: View {
     /// The friend shown in 테슬라 모드, and where the map camera was when they were tapped.
     @State private var teslaFriend: FriendMap.Friend?
     @State private var teslaCamera: MapCamera?
-    @State private var mapCamera: MapCamera?
-    @State private var heading: Double = 0
-    @State private var pitch: Double = 0
+    @State private var teslaPhotos: [TeslaScene.PhotoCard] = []
+    /// The map camera, read every frame by the friend pins only (so the rest of this screen is not redrawn).
+    @StateObject private var aim = MapAim()
+    /// Photos with a place, worked out when the photos change rather than on every redraw.
+    @State private var pinned: [Pin] = []
     @State private var showsRecordings = false
     @State private var asksSpan = false
 
@@ -27,8 +29,8 @@ struct PlaceMapScreen: View {
         var id: UUID { photo.id }
     }
 
-    private var pinned: [Pin] {
-        garden.snapshot.photos.compactMap { photo in
+    private func pinPhotos() {
+        pinned = garden.snapshot.photos.compactMap { photo in
             photo.location.map { Pin(photo: photo, coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)) }
         }
     }
@@ -51,7 +53,7 @@ struct PlaceMapScreen: View {
                 }
                 ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
                     Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
-                        FriendPin(friend: friend, in3D: index < FriendPin.limit3D, heading: heading, pitch: pitch) {
+                        AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D, aim: aim) {
                             openTesla(friend)
                         }
                     }
@@ -63,11 +65,9 @@ struct PlaceMapScreen: View {
                 MapCompass()
                 MapPitchToggle()
             }
-            // The 3D figures turn and tilt with the map.
+            // The 3D figures turn and tilt with the map. Only `AimedFriendPin` observes `aim`.
             .onMapCameraChange(frequency: .continuous) { context in
-                heading = context.camera.heading
-                pitch = context.camera.pitch
-                mapCamera = context.camera
+                aim.follow(context.camera)
             }
             .safeAreaInset(edge: .bottom) { bottomPanel }
             .navigationTitle("지도 방명록")
@@ -95,17 +95,19 @@ struct PlaceMapScreen: View {
         .overlay {
             if let friend = teslaFriend, let camera = teslaCamera {
                 TeslaModeView(friend: friendMap.friends.first { $0.id == friend.id } ?? friend, camera: camera,
-                              photos: photoCards(near: friend)) {
+                              photos: teslaPhotos) {
                     withAnimation(.easeOut(duration: 0.3)) { teslaFriend = nil }
                 }
                 .transition(.opacity)
             }
         }
         .onAppear {
+            pinPhotos()
             friendMap.start()
             share.expireIfNeeded()
         }
         .onDisappear { friendMap.stop() }
+        .onChange(of: garden.snapshot.photos.count) { _, _ in pinPhotos() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { friendMap.start() } else { friendMap.stop() }
         }
@@ -144,26 +146,41 @@ struct PlaceMapScreen: View {
     }
 
     /// Lands in 테슬라 모드 from wherever the map camera is now (or from above the friend before the map has moved).
+    /// Lands in 테슬라 모드 from wherever the map camera is now (or from above the friend before the map has moved).
+    /// The photo cards are made once here, off the main thread, not on every redraw while the mode is open.
     private func openTesla(_ friend: FriendMap.Friend) {
-        teslaCamera = mapCamera ?? MapCamera(centerCoordinate: friend.coordinate, distance: 1_500, heading: 0, pitch: 0)
-        withAnimation(.easeIn(duration: 0.35)) { teslaFriend = friend }
+        guard teslaFriend == nil else { return }
+        let camera = aim.camera ?? MapCamera(centerCoordinate: friend.coordinate, distance: 1_500, heading: 0, pitch: 0)
+        let nearby = photosNear(friend)
+        Task {
+            let cards = await Task.detached(priority: .userInitiated) { Self.photoCards(nearby) }.value
+            teslaPhotos = cards
+            teslaCamera = camera
+            withAnimation(.easeIn(duration: 0.35)) { teslaFriend = friend }
+        }
     }
 
-    /// My guestbook photos within the scene's 300 m, nearest first, small enough for a texture.
-    private func photoCards(near friend: FriendMap.Friend) -> [TeslaScene.PhotoCard] {
+    /// My guestbook photos within the scene's 300 m, nearest first.
+    private func photosNear(_ friend: FriendMap.Friend) -> [(URL, GeoPoint)] {
         let origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
-        let nearby = pinned.map { pin -> (Pin, Double) in
-            let p = LocalFrame.project(GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude), origin: origin)
-            return (pin, (p.x * p.x + p.y * p.y).squareRoot())
+        return pinned.map { pin -> (URL, GeoPoint, Double) in
+            let point = GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude)
+            let p = LocalFrame.project(point, origin: origin)
+            return (garden.fileURL(for: pin.photo), point, (p.x * p.x + p.y * p.y).squareRoot())
         }
-        .filter { $0.1 <= CityTiles.radius }
-        .sorted { $0.1 < $1.1 }
+        .filter { $0.2 <= CityTiles.radius }
+        .sorted { $0.2 < $1.2 }
         .prefix(6)
-        return nearby.compactMap { pin, _ in
-            guard let image = UIImage(contentsOfFile: garden.fileURL(for: pin.photo).path) else { return nil }
+        .map { ($0.0, $0.1) }
+    }
+
+    /// Small enough for a texture (384 px on the long side).
+    private nonisolated static func photoCards(_ photos: [(URL, GeoPoint)]) -> [TeslaScene.PhotoCard] {
+        photos.compactMap { url, point in
+            guard let image = UIImage(contentsOfFile: url.path) else { return nil }
             let scale = 384 / max(image.size.width, image.size.height, 1)
             let small = image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale)) ?? image
-            return TeslaScene.PhotoCard(image: small, coordinate: GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude))
+            return TeslaScene.PhotoCard(image: small, coordinate: point)
         }
     }
 
@@ -174,6 +191,33 @@ struct PlaceMapScreen: View {
 }
 
 /// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
+/// Where the map camera is. Published only when heading or pitch moves (not on a plain pan), and read only by
+/// `AimedFriendPin`; `camera` is kept for 테슬라 모드 without publishing.
+@MainActor
+final class MapAim: ObservableObject {
+    @Published private(set) var heading: Double = 0
+    @Published private(set) var pitch: Double = 0
+    private(set) var camera: MapCamera?
+
+    func follow(_ camera: MapCamera) {
+        self.camera = camera
+        if abs(camera.heading - heading) > 0.5 { heading = camera.heading }
+        if abs(camera.pitch - pitch) > 0.5 { pitch = camera.pitch }
+    }
+}
+
+/// A friend pin that follows the map camera by itself.
+struct AimedFriendPin: View {
+    let friend: FriendMap.Friend
+    let in3D: Bool
+    @ObservedObject var aim: MapAim
+    let action: () -> Void
+
+    var body: some View {
+        FriendPin(friend: friend, in3D: in3D, heading: aim.heading, pitch: aim.pitch, action: action)
+    }
+}
+
 struct FriendPin: View {
     /// RealityKit views cost memory and GPU time each; past this many friends the rest are emoji.
     static let limit3D = 6

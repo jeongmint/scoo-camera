@@ -38,8 +38,10 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         apply(session.receivedApplicationContext)
+        guard state == .activated else { return }
+        Task { @MainActor in self.sendUnsentRecordings() }
         DispatchQueue.main.async {
-            guard state == .activated, let payload = self.pendingPayload else { return }
+            guard let payload = self.pendingPayload else { return }
             self.pendingPayload = nil
             self.deliver(payload)
         }
@@ -80,14 +82,39 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     /// Hands a finished recording (CSV) to the iPhone, which keeps it in the Files app (week 2). Queued by the
-    /// system, so it arrives even if the iPhone is away right now.
+    /// system, so it arrives even if the iPhone is away right now. A file that could not be handed over yet (the
+    /// session was not up, or a transfer failed) stays in the watch's Recordings folder and is sent again by
+    /// `sendUnsentRecordings` once the session is up.
     func sendRecording(_ url: URL, metadata: [String: Any]) {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        guard WCSession.isSupported() else { return }
+        guard WCSession.default.activationState == .activated else {
+            activate()
+            return
+        }
         WCSession.default.transferFile(url, metadata: metadata)
     }
 
+    /// Every finished recording still on the watch that is not already on its way.
+    @MainActor
+    func sendUnsentRecordings() {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        let session = WCSession.default
+        let moving = Set(session.outstandingFileTransfers.map { $0.file.fileURL.lastPathComponent })
+        for url in SensorRecorder.shared.finishedRecordings() where !moving.contains(url.lastPathComponent) {
+            let label = url.deletingPathExtension().lastPathComponent.split(separator: "_").first.map(String.init) ?? ""
+            session.transferFile(url, metadata: ["label": label])
+        }
+    }
+
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
-        guard error == nil else { return }
+        guard error == nil else {
+            // Try again in a minute (not at once, so a lasting failure does not spin).
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(60))
+                self.sendUnsentRecordings()
+            }
+            return
+        }
         // The iPhone has it: the watch copy can go.
         try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
         Task { @MainActor in SensorRecorder.shared.refreshPending() }

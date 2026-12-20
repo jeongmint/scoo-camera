@@ -68,6 +68,12 @@ final class SensorRecorder: ObservableObject {
         refreshPending()
     }
 
+    /// Finished CSVs still on the watch (not the one being recorded).
+    func finishedRecordings() -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return urls.filter { $0.pathExtension == "csv" && $0.lastPathComponent != file?.lastPathComponent }
+    }
+
     func refreshPending() {
         pending = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".csv") }.count
             - (label == nil ? 0 : 1)

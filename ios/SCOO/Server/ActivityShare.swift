@@ -3,9 +3,12 @@ import CoreLocation
 import UIKit
 
 /// 내 상태 공유: takes the state the Apple Watch confirmed (`WatchBridge`) and, when the user turned it on in the map
-/// guestbook, puts it next to a rounded position (about 100 m, `share_presence`) for friends only (`share_activity`).
-/// Turning it off — here or on the watch — removes both from the server (`stop_presence`). Only the current state
-/// is ever stored; nothing is kept as history.
+/// guestbook, stores it with a rounded position (about 100 m) for friends only (`share_status`, with the chosen
+/// sharing time so the server hides it once that is over). Turning it off — here, on the watch or by the time
+/// running out — clears it on the server (`stop_status`), leaving 주변 친구 보기 (`FriendRadar`) alone. Only the
+/// current state is ever stored; nothing is kept as history.
+/// Server calls run one at a time in the order they were asked for, and an upload asked before the user turned
+/// sharing off is dropped, so a slow GPS fix can never put the user back on friends' maps.
 @MainActor
 final class ActivityShare: NSObject, ObservableObject {
     static let shared = ActivityShare()
@@ -48,8 +51,16 @@ final class ActivityShare: NSObject, ObservableObject {
     static let positionAge: TimeInterval = 15 * 60
 
     private let location = CLLocationManager()
-    private var latest: Date?
+    /// When the newest message from the watch was sent (kept across launches, so an old one replayed at launch
+    /// from the application context cannot override a newer one).
+    private var latest = UserDefaults.standard.object(forKey: "shareActivityLatest") as? Date {
+        didSet { UserDefaults.standard.set(latest, forKey: "shareActivityLatest") }
+    }
     private var waiting: [CheckedContinuation<CLLocation?, Never>] = []
+    /// Moves on every off, so uploads asked for before it are dropped.
+    private var generation = 0
+    /// The last server call; the next one waits for it.
+    private var queue: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -89,13 +100,26 @@ final class ActivityShare: NSObject, ObservableObject {
         Task { await upload(activity, confidence: confidence) }
     }
 
-    /// The watch turned sharing off.
+    /// The watch turned sharing off. An old "off" (left in the application context and replayed at launch) only
+    /// clears what this phone shows; it does not take a newer share off the server.
     func watchStopped(at date: Date) {
         guard date > (latest ?? .distantPast) else { return }
         latest = date
         mine = nil
         mineSince = nil
-        if isOn { Task { await remove() } }
+        guard isOn, Date().timeIntervalSince(date) < Self.stale else { return }
+        Task { await remove() }
+    }
+
+    /// Runs server calls one after another.
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) async {
+        let previous = queue
+        let next = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        queue = next
+        await next.value
     }
 
     private func upload(_ activity: FriendActivity, confidence: Double) async {
@@ -105,26 +129,42 @@ final class ActivityShare: NSObject, ObservableObject {
             problem = "설정에서 서버에 연결하면 친구에게 상태가 보여요."
             return
         }
-        // Woken in the background by the watch: ask for a little time to finish the two calls.
+        let asked = generation
+        // Woken in the background by the watch: ask for a little time to finish.
         let task = UIApplication.shared.beginBackgroundTask(withName: "share-activity")
         defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
-        do {
-            if let here = await position() {
-                try await SupabaseClient.shared.call(rpc: "share_presence", ["p_lat": here.coordinate.latitude, "p_lng": here.coordinate.longitude])
+        let here = await position()
+        await enqueue { [self] in
+            // Turned off (or turned off and on again) while waiting for the fix: this upload is out of date.
+            guard isOn, generation == asked else { return }
+            var params: [String: Any] = ["p_activity": activity.rawValue, "p_confidence": confidence]
+            if let here {
+                params["p_lat"] = here.coordinate.latitude
+                params["p_lng"] = here.coordinate.longitude
             }
-            // Without a position row this changes nothing on the server (share_activity only updates).
-            try await SupabaseClient.shared.call(rpc: "share_activity", ["p_activity": activity.rawValue, "p_confidence": confidence])
-            lastUpload = Date()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
+            if let until { params["p_until"] = ISO8601DateFormatter().string(from: until) }
+            do {
+                let stored = try await SupabaseClient.shared.rpc("share_status", params, as: Bool.self)
+                if stored {
+                    lastUpload = Date()
+                    problem = nil
+                } else if problem == nil {
+                    // No position has ever been stored (no fix yet, or the app was in the background).
+                    problem = "아직 위치를 못 받아서 친구에게 안 보여요. 지도 방명록을 한 번 열어 주세요."
+                }
+            } catch {
+                problem = error.localizedDescription
+            }
         }
     }
 
     private func remove() async {
-        guard SupabaseConfig.isConfigured, await SupabaseClient.shared.currentUserID != nil else { return }
-        try? await SupabaseClient.shared.call(rpc: "stop_presence", [:])
+        generation += 1
         lastUpload = nil
+        guard SupabaseConfig.isConfigured, await SupabaseClient.shared.currentUserID != nil else { return }
+        await enqueue {
+            try? await SupabaseClient.shared.call(rpc: "stop_status", [:])
+        }
     }
 
     /// A fresh position when the app is in front and allowed; otherwise the last one the phone knows, if recent.
