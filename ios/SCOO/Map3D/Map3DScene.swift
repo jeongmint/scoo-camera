@@ -230,7 +230,7 @@ final class Map3DMaterials {
             guard let library else { return nil }
             let shader = CustomMaterial.SurfaceShader(named: name, in: library)
             guard var material = try? CustomMaterial(surfaceShader: shader, lightingModel: .unlit) else { return nil }
-            if transparent { material.blending = .transparent(opacity: 1) }
+            if transparent { material.blending = .transparent(opacity: .init(scale: 1)) }
             return material
         }
         if let building = custom("map3DBuilding", transparent: true), let edge = custom("map3DEdge", transparent: true),

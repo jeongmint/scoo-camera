@@ -222,7 +222,7 @@ enum AvatarRig {
         var glass = SimpleMaterial(color: UIColor(red: 0.7, green: 0.85, blue: 0.95, alpha: 1), roughness: 0.1, isMetallic: false)
         glass.color = .init(tint: UIColor(red: 0.7, green: 0.85, blue: 0.95, alpha: 0.35))
 
-        func part(_ mesh: MeshResource, _ material: Material, at position: SIMD3<Float>, scale: SIMD3<Float> = [1, 1, 1]) -> ModelEntity {
+        func part(_ mesh: MeshResource, _ material: RealityKit.Material, at position: SIMD3<Float>, scale: SIMD3<Float> = [1, 1, 1]) -> ModelEntity {
             let model = ModelEntity(mesh: mesh, materials: [material])
             model.position = position
             model.scale = scale
