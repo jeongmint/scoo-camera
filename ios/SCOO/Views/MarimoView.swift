@@ -223,8 +223,8 @@ struct GardenScreen: View {
                     Button {
                         happy.toggle(); line = happy ? "보송보송, 네 순간이 나를 키워!" : "다음 사진도 기다릴게."
                         // The first pat of the day: a little EXP.
-                        let exp = DailyActivity.shared.claimPet()
-                        if exp > 0, garden.reward(exp, floating: companionRaw) != nil { line = "쓰다듬어 줘서 고마워! +\(exp) EXP" }
+                        let exp = DailyActivity.shared.givePet(garden: garden, floating: companionRaw)
+                        if exp > 0 { line = "쓰다듬어 줘서 고마워! +\(exp) EXP" }
                         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                     } label: { portrait.frame(height: 240) }
                         .buttonStyle(.plain).accessibilityLabel("\(heroName) 쓰다듬기")
