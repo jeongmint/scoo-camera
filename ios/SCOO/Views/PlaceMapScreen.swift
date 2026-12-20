@@ -190,18 +190,22 @@ struct PlaceMapScreen: View {
 }
 
 /// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
-/// Where the map camera is. Published only when heading or pitch moves (not on a plain pan), and read only by
-/// `AimedFriendPin`; `camera` is kept for 3D 지도 without publishing.
+/// Where the map camera is. Published only when heading, pitch or zoom moves enough to matter (not on a plain
+/// pan), and read only by `AimedFriendPin`; `camera` is kept for 3D 지도 without publishing.
 @MainActor
 final class MapAim: ObservableObject {
     @Published private(set) var heading: Double = 0
     @Published private(set) var pitch: Double = 0
+    /// The friend pins' side in points: bigger as the map zooms in (`AvatarFraming.pinSide`).
+    @Published private(set) var pinSide: Double = 84
     private(set) var camera: MapCamera?
 
     func follow(_ camera: MapCamera) {
         self.camera = camera
         if abs(camera.heading - heading) > 0.5 { heading = camera.heading }
         if abs(camera.pitch - pitch) > 0.5 { pitch = camera.pitch }
+        let side = AvatarFraming.pinSide(mapDistance: camera.distance)
+        if abs(side - pinSide) > 3 { pinSide = side }
     }
 }
 
@@ -213,7 +217,7 @@ struct AimedFriendPin: View {
     let action: () -> Void
 
     var body: some View {
-        FriendPin(friend: friend, in3D: in3D, heading: aim.heading, pitch: aim.pitch, action: action)
+        FriendPin(friend: friend, in3D: in3D, heading: aim.heading, pitch: aim.pitch, side: aim.pinSide, action: action)
     }
 }
 
@@ -225,6 +229,8 @@ struct FriendPin: View {
     let in3D: Bool
     let heading: Double
     let pitch: Double
+    /// Side of the 3D figure's square, points (grows when the map zooms in).
+    var side: Double = 84
     let action: () -> Void
 
     var body: some View {
@@ -232,7 +238,8 @@ struct FriendPin: View {
             VStack(spacing: 2) {
                 if in3D {
                     FriendAvatar3D(activity: friend.activity, seed: friend.id, heading: heading, pitch: pitch)
-                        .frame(width: 84, height: 84)
+                        .frame(width: side, height: side)
+                        .animation(.easeOut(duration: 0.25), value: side)
                 } else {
                     Text(friend.activity?.emoji ?? "📍")
                         .font(.system(size: 26))
