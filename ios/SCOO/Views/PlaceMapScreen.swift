@@ -16,6 +16,11 @@ struct PlaceMapScreen: View {
     @State private var map3DFriend: FriendMap.Friend?
     @State private var map3DCamera: MapCamera?
     @State private var map3DPhotos: [Map3DScene.PhotoCard] = []
+    @State private var map3DSource: Map3DScene.PhotoSource?
+    /// The pin tap whose photo cards are being made (only the latest tap opens the 3D 지도).
+    @State private var opening: UUID?
+    /// A short message in the bottom panel ("…님이 상태 공유를 끝냈어요").
+    @State private var notice: String?
     /// The map camera, read every frame by the friend pins only (so the rest of this screen is not redrawn).
     @StateObject private var aim = MapAim()
     /// Photos with a place, worked out when the photos change rather than on every redraw.
@@ -94,9 +99,8 @@ struct PlaceMapScreen: View {
         .tint(Palette.moss)
         .overlay {
             if let friend = map3DFriend, let camera = map3DCamera {
-                Map3DView(friend: friendMap.friends.first { $0.id == friend.id } ?? friend, camera: camera,
-                              photos: map3DPhotos) {
-                    withAnimation(.easeOut(duration: 0.3)) { map3DFriend = nil }
+                Map3DView(friend: friend, camera: camera, photos: map3DPhotos, photoSource: map3DSource) {
+                    closeMap3D()
                 }
                 .transition(.opacity)
             }
@@ -106,10 +110,19 @@ struct PlaceMapScreen: View {
             friendMap.start()
             share.expireIfNeeded()
         }
-        .onDisappear { friendMap.stop() }
+        .onDisappear {
+            friendMap.stop()
+            opening = nil
+        }
+        .onChange(of: friendMap.refreshes) { _, _ in friendsRefreshed() }
         .onChange(of: garden.snapshot.photos.count) { _, _ in pinPhotos() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { friendMap.start() } else { friendMap.stop() }
+            if phase == .active {
+                share.expireIfNeeded()
+                friendMap.start()
+            } else {
+                friendMap.stop()
+            }
         }
         .animation(.easeInOut(duration: 1.2), value: friendMap.friends)
     }
@@ -123,6 +136,9 @@ struct PlaceMapScreen: View {
                         Text(myLine(now: context.date)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+            }
+            if let notice {
+                Text(notice).font(.caption.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
             }
             if let problem = share.problem ?? friendMap.problem {
                 Text(problem).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -147,30 +163,61 @@ struct PlaceMapScreen: View {
 
     /// Lands in 3D 지도 from wherever the map camera is now (or from above the friend before the map has moved).
     /// The photo cards are made once here, off the main thread, not on every redraw while the mode is open.
+    /// Each tap gets its own token: when two pins are tapped quickly, only the last tap opens, whichever
+    /// finishes loading first.
     private func openMap3D(_ friend: FriendMap.Friend) {
         guard map3DFriend == nil else { return }
+        let token = UUID()
+        opening = token
         let camera = aim.camera ?? MapCamera(centerCoordinate: friend.coordinate, distance: 1_500, heading: 0, pitch: 0)
-        let nearby = photosNear(friend)
+        let all = pinned.map { (garden.fileURL(for: $0.photo), GeoPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)) }
+        let origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
         Task {
-            let cards = await Task.detached(priority: .userInitiated) { Self.photoCards(nearby) }.value
+            let cards = await Self.cards(near: origin, from: all)
+            guard opening == token else { return }
+            opening = nil
             map3DPhotos = cards
             map3DCamera = camera
+            map3DSource = { point in await Self.cards(near: point, from: all) }
             withAnimation(.easeIn(duration: 0.35)) { map3DFriend = friend }
         }
     }
 
-    /// My guestbook photos within the scene's 300 m, nearest first.
-    private func photosNear(_ friend: FriendMap.Friend) -> [(URL, GeoPoint)] {
-        let origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
-        return pinned.map { pin -> (URL, GeoPoint, Double) in
-            let point = GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude)
+    private func closeMap3D() {
+        opening = nil
+        withAnimation(.easeOut(duration: 0.3)) { map3DFriend = nil }
+    }
+
+    /// After a successful load: keep the 3D 지도's friend current, or close it when they stopped sharing.
+    private func friendsRefreshed() {
+        guard let shown = map3DFriend else { return }
+        if let latest = friendMap.friends.first(where: { $0.id == shown.id }) {
+            map3DFriend = latest
+        } else {
+            closeMap3D()
+            show(notice: "\(shown.name)님이 상태 공유를 끝냈어요.")
+        }
+    }
+
+    private func show(notice text: String) {
+        notice = text
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if notice == text { notice = nil }
+        }
+    }
+
+    /// Cards for my guestbook photos within the scene's 300 m of `origin`, nearest first, made off the main thread.
+    private static func cards(near origin: GeoPoint, from all: [(URL, GeoPoint)]) async -> [Map3DScene.PhotoCard] {
+        let nearby = all.map { url, point -> (URL, GeoPoint, Double) in
             let p = LocalFrame.project(point, origin: origin)
-            return (garden.fileURL(for: pin.photo), point, (p.x * p.x + p.y * p.y).squareRoot())
+            return (url, point, (p.x * p.x + p.y * p.y).squareRoot())
         }
         .filter { $0.2 <= CityTiles.radius }
         .sorted { $0.2 < $1.2 }
         .prefix(6)
         .map { ($0.0, $0.1) }
+        return await Task.detached(priority: .userInitiated) { Self.photoCards(Array(nearby)) }.value
     }
 
     /// Small enough for a texture (384 px on the long side).
@@ -189,7 +236,6 @@ struct PlaceMapScreen: View {
     }
 }
 
-/// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
 /// Where the map camera is. Published only when heading, pitch or zoom moves enough to matter (not on a plain
 /// pan), and read only by `AimedFriendPin`; `camera` is kept for 3D 지도 without publishing.
 @MainActor
@@ -221,6 +267,7 @@ struct AimedFriendPin: View {
     }
 }
 
+/// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
 struct FriendPin: View {
     /// RealityKit views cost memory and GPU time each; past this many friends the rest are emoji.
     static let limit3D = 6

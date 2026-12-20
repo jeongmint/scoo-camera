@@ -14,8 +14,10 @@ final class SensorRecorder: ObservableObject {
     @Published private(set) var label: FriendActivity?
     @Published private(set) var startedAt: Date?
     @Published private(set) var count = 0
-    /// Recordings the iPhone has not received yet.
+    /// Recordings the iPhone has not saved yet.
     @Published private(set) var pending = 0
+    /// Why the last hand-over to the iPhone did not work (it is retried).
+    @Published var transferProblem: String?
 
     private var handle: FileHandle?
     private var file: URL?
@@ -72,6 +74,14 @@ final class SensorRecorder: ObservableObject {
     func finishedRecordings() -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return urls.filter { $0.pathExtension == "csv" && $0.lastPathComponent != file?.lastPathComponent }
+    }
+
+    /// The iPhone saved this recording: the watch copy can go.
+    func delivered(_ name: String) {
+        guard !name.contains("/"), name.hasSuffix(".csv"), name != file?.lastPathComponent else { return }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        refreshPending()
+        if pending == 0 { transferProblem = nil }
     }
 
     func refreshPending() {

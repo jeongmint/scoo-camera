@@ -85,6 +85,9 @@ struct RecordingView: View {
                 if recorder.pending > 0 {
                     Text("iPhone으로 보내는 중 \(recorder.pending)개").font(.footnote).foregroundStyle(.secondary)
                 }
+                if let problem = recorder.transferProblem {
+                    Text(problem).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center)
+                }
             }
         }
         .navigationTitle("녹화 모드")

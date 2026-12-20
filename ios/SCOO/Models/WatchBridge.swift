@@ -60,8 +60,15 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
-        // The file is deleted when this returns, so it is moved now.
-        SensorRecordings.keep(file.fileURL, metadata: file.metadata ?? [:])
+        // The file is deleted when this returns, so it is kept now. The watch deletes its original only when told
+        // it was saved here (queued with transferUserInfo, so the answer arrives even if the watch app is closed).
+        let name = file.fileURL.lastPathComponent
+        do {
+            try SensorRecordings.keep(file.fileURL, metadata: file.metadata ?? [:])
+            _ = session.transferUserInfo(["recordingSaved": name])
+        } catch {
+            _ = session.transferUserInfo(["recordingFailed": name])
+        }
     }
 
     private func receive(_ payload: [String: Any]) {

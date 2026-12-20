@@ -61,17 +61,36 @@ final class ActivityShare: NSObject, ObservableObject {
     private var generation = 0
     /// The last server call; the next one waits for it.
     private var queue: Task<Void, Never>?
+    /// Turns sharing off at `until`, even when no watch message comes and the map stays open.
+    private var expiry: Task<Void, Never>?
+    private var activeObserver: NSObjectProtocol?
 
     override init() {
         super.init()
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        // A sleep in the background can wake late: check again whenever the app comes back.
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.expireIfNeeded()
+                self?.scheduleExpiry()
+            }
+        }
+        expireIfNeeded()
+        scheduleExpiry()
     }
 
     func setOn(_ on: Bool, for span: Span = .untilOff) {
+        let previousUntil = until
         until = on ? span.end(from: Date()) : nil
         UserDefaults.standard.set(until, forKey: "shareActivityUntil")
-        guard on != isOn else { return }
+        scheduleExpiry()
+        guard on != isOn else {
+            // A new sharing time while already on: tell the server too, so it hides the state at the new time.
+            if on, until != previousUntil, let mine { Task { await upload(mine, confidence: 0.5) } }
+            return
+        }
         isOn = on
         UserDefaults.standard.set(on, forKey: "shareActivity")
         problem = nil
@@ -87,6 +106,19 @@ final class ActivityShare: NSObject, ObservableObject {
     func expireIfNeeded(now: Date = Date()) {
         guard isOn, let until, now >= until else { return }
         setOn(false)
+    }
+
+    /// Sleeps until the sharing time ends, then turns sharing off. Replaced whenever the time changes.
+    private func scheduleExpiry() {
+        expiry?.cancel()
+        expiry = nil
+        guard isOn, let until else { return }
+        expiry = Task { [weak self] in
+            let wait = until.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            self?.expireIfNeeded()
+        }
     }
 
     /// From the watch. Out-of-order deliveries (a message and an older application context) keep the newest.

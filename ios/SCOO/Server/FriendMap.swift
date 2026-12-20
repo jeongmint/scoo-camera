@@ -43,6 +43,8 @@ final class FriendMap: ObservableObject {
 
     @Published private(set) var friends: [Friend] = []
     @Published private(set) var problem: String?
+    /// Counts successful loads, so a screen can tell "this friend is gone from a fresh list" from "the load failed".
+    @Published private(set) var refreshes = 0
 
     nonisolated static let refresh: Duration = .seconds(15)
     private var loop: Task<Void, Never>?
@@ -78,6 +80,7 @@ final class FriendMap: ObservableObject {
             let rows = try await SupabaseClient.shared.rpc("friends_nearby_v2", [:], as: [Row].self)
             friends = Self.arrange(rows)
             problem = nil
+            refreshes += 1
         } catch is CancellationError {
         } catch {
             problem = error.localizedDescription
