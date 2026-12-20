@@ -16,6 +16,11 @@ final class AvatarPoseTests: XCTestCase {
         XCTAssertEqual(AvatarClip.state(.cycling).pose(at: 0).prop, .bike)
         XCTAssertEqual(AvatarClip.state(.vehicle).pose(at: 0).prop, .car)
         XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).height, 0.5)
+        // In place, the figure turns to the pin camera (+Z); lying already shows its face.
+        XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).yaw, .pi)
+        XCTAssertEqual(AvatarClip.state(.sitting).pose(at: 0).yaw, .pi)
+        XCTAssertEqual(AvatarClip.crouch.pose(at: 0).yaw, .pi)
+        XCTAssertEqual(AvatarClip.state(.lying).pose(at: 0).yaw, 0)
         // No state (position only) and "가만히" stand like standing.
         assertClose(AvatarClip.state(nil).pose(at: 3), AvatarClip.state(.standing).pose(at: 3))
         assertClose(AvatarClip.state(.unknown).pose(at: 3), AvatarClip.state(.standing).pose(at: 3))

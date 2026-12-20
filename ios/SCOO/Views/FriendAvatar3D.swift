@@ -233,8 +233,9 @@ enum AvatarRig {
         }
 
         let stool = Entity()
-        stool.addChild(part(.generateBox(size: [0.3, 0.06, 0.3], cornerRadius: 0.02), wood, at: [0, 0.2, 0.02]))
-        stool.addChild(part(.generateBox(size: [0.06, 0.2, 0.06]), wood, at: [0, 0.1, 0.02]))
+        // Under the thighs (they point forward, −Z), not behind the hips.
+        stool.addChild(part(.generateBox(size: [0.3, 0.06, 0.3], cornerRadius: 0.02), wood, at: [0, 0.2, -0.09]))
+        stool.addChild(part(.generateBox(size: [0.06, 0.2, 0.06]), wood, at: [0, 0.1, -0.09]))
 
         let mat = Entity()
         mat.addChild(part(.generateBox(size: [0.55, 0.05, 1.25], cornerRadius: 0.02), cloth, at: [0, 0.025, 0.06]))

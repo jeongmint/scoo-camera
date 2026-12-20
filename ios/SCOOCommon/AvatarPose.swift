@@ -6,7 +6,9 @@ import Foundation
 /// up through sitting). RealityKit only applies the result (`AvatarScene`), so this part is tested on its own.
 ///
 /// Units: the avatar is about 1 tall (hips at 0.5 when standing). Angles in radians; a positive pitch swings a limb
-/// forward. Facing is world-anchored: the map's heading turns the whole little scene, not the avatar.
+/// forward. The rig faces −Z at yaw 0; the pin camera looks from +Z (south when the map points north), so clips that
+/// stay in place turn round (`facingViewer`) to show their face. Facing is world-anchored: the map's heading turns the
+/// whole little scene, not the avatar.
 enum AvatarJoint: Int, CaseIterable, Sendable {
     case spine, head
     case leftUpperArm, leftForearm, rightUpperArm, rightForearm
@@ -77,6 +79,9 @@ enum AvatarClip: Equatable, Sendable {
     case state(FriendActivity?)
     case crouch
 
+    /// Yaw that turns the rig (facing −Z) toward the pin camera (+Z).
+    static let facingViewer: Float = .pi
+
     /// How long an in-between move plays before the next clip starts blending in.
     var hold: Double {
         switch self {
@@ -108,6 +113,7 @@ enum AvatarClip: Equatable, Sendable {
 
     static func standing(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
+        pose.yaw = facingViewer
         let breath = breathing(t)
         pose.breath = breath * 0.04
         pose[pitch: .spine] = -0.02 * breath
@@ -122,6 +128,7 @@ enum AvatarClip: Equatable, Sendable {
 
     static func crouch() -> AvatarPose {
         var pose = AvatarPose()
+        pose.yaw = facingViewer
         pose.height = 0.36
         pose.bodyPitch = 0.35
         pose[pitch: .leftThigh] = 1.1
@@ -138,6 +145,7 @@ enum AvatarClip: Equatable, Sendable {
 
     static func sitting(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
+        pose.yaw = facingViewer
         let breath = breathing(t)
         pose.height = 0.27
         pose.breath = breath * 0.04
@@ -160,6 +168,7 @@ enum AvatarClip: Equatable, Sendable {
     static func lying(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
         let breath = breathing(t, period: 5)
+        // Yaw 0: on the back, head toward the camera, face up.
         pose.height = 0.12
         pose.bodyPitch = -.pi / 2
         pose.breath = breath * 0.06
