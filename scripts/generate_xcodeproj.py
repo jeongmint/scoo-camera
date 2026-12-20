@@ -46,15 +46,20 @@ def group(directory, targets):
         if item.is_dir() and item.suffix != '.xcassets':
             children.append(group(item, targets))
             continue
+        if item.suffix in ('.md',):
+            continue
+        # .mlmodel: Xcode compiles it into the bundle (the watch's learned posture model, tools/activity).
+        # .usdz: a 3D character for the friend avatar (FriendAvatar3D), copied as a resource.
         filetype = {'.swift': 'sourcecode.swift', '.plist': 'text.plist.xml', '.xcprivacy': 'text.xml',
-                    '.xcassets': 'folder.assetcatalog', '.entitlements': 'text.plist.entitlements'}[item.suffix]
+                    '.xcassets': 'folder.assetcatalog', '.entitlements': 'text.plist.entitlements',
+                    '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz'}[item.suffix]
         ref = add(relative, isa='PBXFileReference', lastKnownFileType=filetype, path=item.name, sourceTree='<group>')
         children.append(ref)
         for index, (key, target_sources, target_resources) in enumerate(targets):
             suffix = '.build' if index == 0 else '.build.' + key
-            if item.suffix == '.swift':
+            if item.suffix in ('.swift', '.mlmodel'):
                 target_sources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
-            elif item.suffix in ('.xcassets', '.xcprivacy') and target_resources is not None:
+            elif item.suffix in ('.xcassets', '.xcprivacy', '.usdz') and target_resources is not None:
                 target_resources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
     return add(str(directory.relative_to(IOS)) + '.group', isa='PBXGroup', path=directory.name, sourceTree='<group>', children=children)
 

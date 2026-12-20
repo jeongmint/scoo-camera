@@ -29,11 +29,14 @@ ios/
     Views/               카메라, 앨범, 지도, 유리병, 편지함, 도감, 설정
   SCOOWidget/            홈·잠금 화면 위젯, 산책 모드
   SCOOWatch/             Apple Watch 앱: 모리와 같이 수영하기(HKWorkoutSession, iPhone 앱에 들어가 설치돼요)
+                         지금 상태 공유(누움·앉음·서 있음·걷기…를 친구 지도로), 녹화 모드
   SCOOTests/             성장, LUT, 시군구, 교배, 유리병, 편지, 알림, 운영자 모드 등
 supabase/
   migrations/            표, 보안 규칙, 함수 (순서대로 적용)
   functions/             breed-image, pet-chat, kakao-login, push
   tests/                 로컬 PostgreSQL 시나리오
+tools/
+  activity/              워치 녹화로 자세 인식 정확도 재기, Create ML 데이터 만들기
 ```
 
 명령행 빌드:
@@ -56,3 +59,7 @@ xcodebuild -project ios/SCOO.xcodeproj -scheme SCOO \
 - **신고 처리**: 운영자 모드 → 신고 처리에서 '문제 없음', '편지 지우기', '지우고 7일 정지' 중에 골라요.
 - **남용 막기**: 대화 AI와 교배 그림은 계정별·전체 하루 한도가 있어요(익명 계정은 더 적게). 친구 코드는 하루 30번까지 넣을 수 있어요. 익명 가입 속도는 Supabase 대시보드 Authentication → Rate Limits에서 정해요.
 - **프로젝트 멈춤 막기**: 무료 Supabase 프로젝트는 일주일 동안 요청이 적으면 멈춰요. GitHub Actions(`.github/workflows/keep-alive.yml`)가 매일 한 번 깨워요.
+
+## 친구 상태 3D
+
+워치 상태 → 친구 지도 3D 아바타 기능의 구성, 1~3주 차 진행 상황, 실기기 체크리스트는 [friend-status-3d.md](friend-status-3d.md)에 있어요. 순수 로직(`ios/SCOOCommon/FriendActivity.swift`, `AvatarPose.swift`)은 Xcode 없이도 Linux · macOS의 `swift test`로 돌려 볼 수 있게 Foundation만 써요.
