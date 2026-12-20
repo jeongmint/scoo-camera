@@ -27,4 +27,13 @@ final class FriendMapTests: XCTestCase {
         XCTAssertEqual(friends.first { $0.name == "친구" }?.caption(now: now), "이 근처에 있어요")
         XCTAssertNil(friends.first { $0.name == "가나" }?.activity)
     }
+
+    func testSharingSpans() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
+        let now = try XCTUnwrap(SupabaseClient.parseTimestamp("2026-12-20T13:30:00+09:00"))
+        XCTAssertEqual(ActivityShare.Span.hour.end(from: now, calendar: calendar), now.addingTimeInterval(3600))
+        XCTAssertEqual(ActivityShare.Span.today.end(from: now, calendar: calendar), SupabaseClient.parseTimestamp("2026-12-21T00:00:00+09:00"))
+        XCTAssertNil(ActivityShare.Span.untilOff.end(from: now, calendar: calendar))
+    }
 }

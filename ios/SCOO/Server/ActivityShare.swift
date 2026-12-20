@@ -10,8 +10,32 @@ import UIKit
 final class ActivityShare: NSObject, ObservableObject {
     static let shared = ActivityShare()
 
+    /// How long sharing lasts once turned on (시간 제한 공유).
+    enum Span: CaseIterable {
+        case hour, today, untilOff
+
+        var title: String {
+            switch self {
+            case .hour: "1시간"
+            case .today: "오늘까지"
+            case .untilOff: "끌 때까지"
+            }
+        }
+
+        /// When sharing stops by itself, counted from `now`.
+        func end(from now: Date, calendar: Calendar = .current) -> Date? {
+            switch self {
+            case .hour: now.addingTimeInterval(60 * 60)
+            case .today: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+            case .untilOff: nil
+            }
+        }
+    }
+
     /// Off until the user turns it on. Remembered.
     @Published private(set) var isOn = UserDefaults.standard.bool(forKey: "shareActivity")
+    /// When sharing turns itself off (nil: when the user turns it off).
+    @Published private(set) var until = UserDefaults.standard.object(forKey: "shareActivityUntil") as? Date
     /// My state as the watch last said, and since when (shown on my own map).
     @Published private(set) var mine: FriendActivity?
     @Published private(set) var mineSince: Date?
@@ -33,7 +57,9 @@ final class ActivityShare: NSObject, ObservableObject {
         location.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    func setOn(_ on: Bool) {
+    func setOn(_ on: Bool, for span: Span = .untilOff) {
+        until = on ? span.end(from: Date()) : nil
+        UserDefaults.standard.set(until, forKey: "shareActivityUntil")
         guard on != isOn else { return }
         isOn = on
         UserDefaults.standard.set(on, forKey: "shareActivity")
@@ -46,12 +72,19 @@ final class ActivityShare: NSObject, ObservableObject {
         }
     }
 
+    /// Turns sharing off (and takes it off the server) once its time is up.
+    func expireIfNeeded(now: Date = Date()) {
+        guard isOn, let until, now >= until else { return }
+        setOn(false)
+    }
+
     /// From the watch. Out-of-order deliveries (a message and an older application context) keep the newest.
     func received(_ activity: FriendActivity, confidence: Double, at date: Date) {
         guard date > (latest ?? .distantPast) else { return }
         latest = date
         if activity != mine { mineSince = date }
         mine = activity
+        expireIfNeeded()
         guard isOn, Date().timeIntervalSince(date) < Self.stale else { return }
         Task { await upload(activity, confidence: confidence) }
     }

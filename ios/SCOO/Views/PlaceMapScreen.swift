@@ -12,10 +12,14 @@ struct PlaceMapScreen: View {
     @ObservedObject private var share = ActivityShare.shared
     @State private var position: MapCameraPosition = .automatic
     @State private var selected: PhotoRecord?
-    @State private var selectedFriend: FriendMap.Friend?
+    /// The friend shown in 테슬라 모드, and where the map camera was when they were tapped.
+    @State private var teslaFriend: FriendMap.Friend?
+    @State private var teslaCamera: MapCamera?
+    @State private var mapCamera: MapCamera?
     @State private var heading: Double = 0
     @State private var pitch: Double = 0
     @State private var showsRecordings = false
+    @State private var asksSpan = false
 
     private struct Pin: Identifiable {
         let photo: PhotoRecord
@@ -48,7 +52,7 @@ struct PlaceMapScreen: View {
                 ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
                     Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
                         FriendPin(friend: friend, in3D: index < FriendPin.limit3D, heading: heading, pitch: pitch) {
-                            selectedFriend = friend
+                            openTesla(friend)
                         }
                     }
                     .annotationTitles(.hidden)
@@ -63,6 +67,7 @@ struct PlaceMapScreen: View {
             .onMapCameraChange(frequency: .continuous) { context in
                 heading = context.camera.heading
                 pitch = context.camera.pitch
+                mapCamera = context.camera
             }
             .safeAreaInset(edge: .bottom) { bottomPanel }
             .navigationTitle("지도 방명록")
@@ -77,14 +82,29 @@ struct PlaceMapScreen: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
             }
             .sheet(item: $selected) { photo in PhotoDetail(photo: photo).environmentObject(garden) }
-            .sheet(item: $selectedFriend) { friend in
-                FriendCard(friend: friendMap.friends.first { $0.id == friend.id } ?? friend)
-                    .presentationDetents([.medium])
-            }
             .sheet(isPresented: $showsRecordings) { RecordingsSheet() }
+            .confirmationDialog("얼마 동안 공유할까요?", isPresented: $asksSpan, titleVisibility: .visible) {
+                ForEach(ActivityShare.Span.allCases, id: \.self) { span in
+                    Button(span.title) { share.setOn(true, for: span) }
+                }
+            } message: {
+                Text("워치가 알아본 상태와 100m 단위 위치를 친구에게만 보여 줘요. 끝나면 서버에서 지워요.")
+            }
         }
         .tint(Palette.moss)
-        .onAppear { friendMap.start() }
+        .overlay {
+            if let friend = teslaFriend, let camera = teslaCamera {
+                TeslaModeView(friend: friendMap.friends.first { $0.id == friend.id } ?? friend, camera: camera,
+                              photos: photoCards(near: friend)) {
+                    withAnimation(.easeOut(duration: 0.3)) { teslaFriend = nil }
+                }
+                .transition(.opacity)
+            }
+        }
+        .onAppear {
+            friendMap.start()
+            share.expireIfNeeded()
+        }
         .onDisappear { friendMap.stop() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { friendMap.start() } else { friendMap.stop() }
@@ -94,7 +114,7 @@ struct PlaceMapScreen: View {
 
     private var bottomPanel: some View {
         VStack(spacing: 8) {
-            Toggle(isOn: Binding(get: { share.isOn }, set: { share.setOn($0) })) {
+            Toggle(isOn: Binding(get: { share.isOn }, set: { on in if on { asksSpan = true } else { share.setOn(false) } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("내 상태 공유").font(.subheadline.weight(.semibold))
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -114,12 +134,37 @@ struct PlaceMapScreen: View {
     }
 
     private func myLine(now: Date) -> String {
+        let until = share.until.map { " · \($0.formatted(date: .omitted, time: .shortened))까지" } ?? ""
         if let mine = share.mine {
-            return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))" + (share.isOn ? " · 친구에게 보여요" : " · 나만 보여요")
+            return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
         }
         return share.isOn
             ? "워치 스쿠에서 ‘지금 상태 공유’를 켜면 친구에게 보여요. 위치는 100m 단위로만."
             : "켜면 워치가 알아본 상태와 100m 단위 위치를 친구에게만 보여 줘요."
+    }
+
+    /// Lands in 테슬라 모드 from wherever the map camera is now (or from above the friend before the map has moved).
+    private func openTesla(_ friend: FriendMap.Friend) {
+        teslaCamera = mapCamera ?? MapCamera(centerCoordinate: friend.coordinate, distance: 1_500, heading: 0, pitch: 0)
+        withAnimation(.easeIn(duration: 0.35)) { teslaFriend = friend }
+    }
+
+    /// My guestbook photos within the scene's 300 m, nearest first, small enough for a texture.
+    private func photoCards(near friend: FriendMap.Friend) -> [TeslaScene.PhotoCard] {
+        let origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
+        let nearby = pinned.map { pin -> (Pin, Double) in
+            let p = LocalFrame.project(GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude), origin: origin)
+            return (pin, (p.x * p.x + p.y * p.y).squareRoot())
+        }
+        .filter { $0.1 <= CityTiles.radius }
+        .sorted { $0.1 < $1.1 }
+        .prefix(6)
+        return nearby.compactMap { pin, _ in
+            guard let image = UIImage(contentsOfFile: garden.fileURL(for: pin.photo).path) else { return nil }
+            let scale = 384 / max(image.size.width, image.size.height, 1)
+            let small = image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale)) ?? image
+            return TeslaScene.PhotoCard(image: small, coordinate: GeoPoint(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude))
+        }
     }
 
     private var summary: String {
@@ -164,25 +209,6 @@ struct FriendPin: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(friend.name), \(friend.caption(now: Date()))")
-    }
-}
-
-/// Tapping a friend: a bigger figure and what we know. (테슬라 모드 replaces this in weeks 4–5.)
-struct FriendCard: View {
-    let friend: FriendMap.Friend
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(spacing: 10) {
-                FriendAvatar3D(activity: friend.activity, seed: friend.id, heading: 0, pitch: 40)
-                    .frame(height: 200)
-                Text(friend.name).font(.title3.weight(.semibold))
-                Text(friend.caption(now: context.date)).font(.headline).foregroundStyle(Palette.moss)
-                Text("위치는 100m 단위라 ‘이 근처’를 뜻해요 · \(FriendActivity.durationLabel(since: friend.updatedAt, now: context.date).replacingOccurrences(of: "째", with: " 전")) 업데이트")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-            .padding(24)
-        }
     }
 }
 

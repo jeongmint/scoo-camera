@@ -50,14 +50,15 @@ def group(directory, targets):
             continue
         # .mlmodel: Xcode compiles it into the bundle (the watch's learned posture model, tools/activity).
         # .usdz: a 3D character for the friend avatar (FriendAvatar3D), copied as a resource.
+        # .metal: 테슬라 모드 surface shaders (TeslaShaders.metal), compiled into the app's default Metal library.
         filetype = {'.swift': 'sourcecode.swift', '.plist': 'text.plist.xml', '.xcprivacy': 'text.xml',
                     '.xcassets': 'folder.assetcatalog', '.entitlements': 'text.plist.entitlements',
-                    '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz'}[item.suffix]
+                    '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz', '.metal': 'sourcecode.metal'}[item.suffix]
         ref = add(relative, isa='PBXFileReference', lastKnownFileType=filetype, path=item.name, sourceTree='<group>')
         children.append(ref)
         for index, (key, target_sources, target_resources) in enumerate(targets):
             suffix = '.build' if index == 0 else '.build.' + key
-            if item.suffix in ('.swift', '.mlmodel'):
+            if item.suffix in ('.swift', '.mlmodel', '.metal'):
                 target_sources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
             elif item.suffix in ('.xcassets', '.xcprivacy', '.usdz') and target_resources is not None:
                 target_resources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
