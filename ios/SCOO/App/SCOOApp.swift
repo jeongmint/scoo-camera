@@ -8,6 +8,8 @@ struct SCOOApp: App {
 
     init() {
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+        // States and recordings from the watch arrive even when nothing was sent to it yet (지금 상태 공유).
+        WatchBridge.shared.activate()
     }
 
     var body: some Scene {

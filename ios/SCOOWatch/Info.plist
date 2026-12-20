@@ -3,7 +3,8 @@
 <plist version="1.0">
 <dict>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
-<key>WKBackgroundModes</key><array><string>workout-processing</string></array>
+<key>WKBackgroundModes</key><array><string>workout-processing</string><string>physical-therapy</string></array>
+<key>NSMotionUsageDescription</key><string>지금 누워 있는지, 앉아 있는지, 걷는지를 알아보려고 손목의 움직임을 읽어요. ‘친구에게 상태 공유’를 켰을 때만 iPhone을 거쳐 친구에게 상태 한 단어만 보내고, 움직임 자체는 워치 밖으로 보내지 않아요(녹화 모드로 직접 녹화한 파일만 내 iPhone으로 가요).</string>
 <key>NSHealthShareUsageDescription</key><string>모리와 같이 한 운동의 거리, 랩, 심박수와 칼로리를 보여 주기 위해 운동 기록을 읽어요.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>밖에서 달리거나 걷거나 자전거를 탈 때 거리와 속도를 정확히 재려고 GPS를 써요. 위치는 건강 앱 운동 기록에만 쓰이고 스쿠 서버로 보내지 않아요.</string>
 <key>NSHealthUpdateUsageDescription</key><string>모리와 같이 한 운동(수영·달리기·걷기·자전거·등산·근력·요가 등)을 건강 앱에 운동으로 저장해요. iPhone 스쿠카메라가 이 기록만큼 모리를 키워요.</string>
