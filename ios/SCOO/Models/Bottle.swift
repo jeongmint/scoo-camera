@@ -14,7 +14,7 @@ struct Bottle: Identifiable, Codable, Equatable {
     let origin: String
     let sentAt: Date
     var arrivesAt: Date
-    /// Outgoing: "가끔 소식 전해줘" was ticked, so letters come back.
+    /// Outgoing: "소식 받기" was on, so letters come back.
     var wantsNews = false
     /// Incoming: the user opened it and took the baby in.
     var opened = false

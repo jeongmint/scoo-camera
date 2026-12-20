@@ -15,6 +15,7 @@ struct SCOOApp: App {
             CameraScreen()
                 .environmentObject(garden)
                 .preferredColorScheme(.light)
+                .modifier(OneSizeSmaller())
                 .task {
                     await garden.load()
                     await OperatorMode.refresh()
@@ -26,6 +27,22 @@ struct SCOOApp: App {
                     if !bottles.isOnline || hasAccount { await bottles.load() }
                 }
         }
+    }
+}
+
+/// All text one step smaller than the iPhone's text size setting (sheets included), so the screens feel lighter
+/// while still following the setting.
+struct OneSizeSmaller: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        content.dynamicTypeSize(Self.smaller(than: size))
+    }
+
+    static func smaller(than size: DynamicTypeSize) -> DynamicTypeSize {
+        let all = DynamicTypeSize.allCases
+        guard let index = all.firstIndex(of: size), index > 0 else { return size }
+        return all[index - 1]
     }
 }
 

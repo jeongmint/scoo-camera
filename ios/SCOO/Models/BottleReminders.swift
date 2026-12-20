@@ -10,7 +10,7 @@ struct Reminder: Equatable {
 }
 
 /// What to tell the user about bottles, and when: an incoming bottle washing up, and each letter from a baby
-/// that was sent away with "가끔 소식 전해줘".
+/// that was sent away with "소식 받기" on.
 enum BottleReminders {
     static let prefix = "bottle-"
     /// iOS keeps at most 64 pending notifications per app; leave room for others.

@@ -142,10 +142,10 @@ private struct FriendDetailSheet: View {
             ScrollView {
                 VStack(spacing: 14) {
                     SpeciesPortrait(species: species).scaleEffect(friend.stage.scale).frame(height: 150)
-                    Text(friend.name).font(.title2.weight(.semibold))
+                    NameEditor(fallback: species.name, current: friend.nickname, font: .title3.weight(.semibold)) {
+                        try friends.rename(friend.id, to: $0)
+                    }
                     if friend.nickname != nil { Text(species.name).font(.caption).foregroundStyle(.secondary) }
-                    NameEditor(fallback: species.name, current: friend.nickname) { try friends.rename(friend.id, to: $0) }
-                        .frame(maxWidth: 300)
                     Text(FriendDetailSheet.origin(of: friend)).font(.footnote).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
