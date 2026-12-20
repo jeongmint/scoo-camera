@@ -1,9 +1,10 @@
 import SwiftUI
 import MapKit
 
-/// The map guestbook: every photo that remembers where it was taken becomes a small round pin.
-/// Friends who share show up too, as small 3D figures doing what their Apple Watch says they are doing
-/// (lying · sitting · standing · walking · running · cycling · in a car), rounded to about 100 m and only to friends.
+/// The map guestbook: today's photos that remember where they were taken become small round pins. It starts empty
+/// every day (at local midnight); older photos stay in the album, only the map is cleared.
+/// Friends who share show up too, as small 3D figures doing what their Apple Watch says they are doing (or what they
+/// picked by hand without a watch), rounded to about 100 m and only to friends.
 struct PlaceMapScreen: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
@@ -23,8 +24,10 @@ struct PlaceMapScreen: View {
     @State private var notice: String?
     /// The map camera, read every frame by the friend pins only (so the rest of this screen is not redrawn).
     @StateObject private var aim = MapAim()
-    /// Photos with a place, worked out when the photos change rather than on every redraw.
+    /// Today's photos with a place, worked out when the photos or the day change rather than on every redraw.
     @State private var pinned: [Pin] = []
+    /// Moves the pins to the new day at midnight while the map stays open.
+    @State private var midnight: Task<Void, Never>?
     @State private var showsRecordings = false
     @State private var asksSpan = false
 
@@ -34,9 +37,24 @@ struct PlaceMapScreen: View {
         var id: UUID { photo.id }
     }
 
-    private func pinPhotos() {
+    private func pinPhotos(now: Date = Date()) {
+        let calendar = Calendar.current
         pinned = garden.snapshot.photos.compactMap { photo in
-            photo.location.map { Pin(photo: photo, coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)) }
+            guard calendar.isDate(photo.date, inSameDayAs: now), let place = photo.location else { return nil }
+            return Pin(photo: photo, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
+        }
+    }
+
+    /// Clears the pins when the day changes, then waits for the next midnight.
+    private func waitForMidnight() {
+        midnight?.cancel()
+        midnight = Task {
+            let calendar = Calendar.current
+            guard let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) else { return }
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+            guard !Task.isCancelled else { return }
+            pinPhotos()
+            waitForMidnight()
         }
     }
 
@@ -93,7 +111,7 @@ struct PlaceMapScreen: View {
                     Button(span.title) { share.setOn(true, for: span) }
                 }
             } message: {
-                Text("워치가 알아본 상태와 100m 단위 위치를 친구에게만 보여 줘요. 끝나면 서버에서 지워요.")
+                Text("워치가 알아본 상태(또는 직접 고른 상태)와 100m 단위 위치를 친구에게만 보여 줘요. 끝나면 서버에서 지워요.")
             }
         }
         .tint(Palette.moss)
@@ -107,17 +125,23 @@ struct PlaceMapScreen: View {
         }
         .onAppear {
             pinPhotos()
+            waitForMidnight()
             friendMap.start()
             share.expireIfNeeded()
         }
         .onDisappear {
             friendMap.stop()
+            midnight?.cancel()
+            midnight = nil
             opening = nil
         }
         .onChange(of: friendMap.refreshes) { _, _ in friendsRefreshed() }
         .onChange(of: garden.snapshot.photos.count) { _, _ in pinPhotos() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // The day may have changed while the app was away (a sleeping task can wake late).
+                pinPhotos()
+                waitForMidnight()
                 share.expireIfNeeded()
                 friendMap.start()
             } else {
@@ -137,6 +161,15 @@ struct PlaceMapScreen: View {
                     }
                 }
             }
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                if share.watchIsActive(now: context.date) {
+                    Label("워치가 상태를 알아서 바꿔요", systemImage: "applewatch")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    statePicker
+                }
+            }
             if let notice {
                 Text(notice).font(.caption.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -151,14 +184,44 @@ struct PlaceMapScreen: View {
         .padding(.bottom, 12)
     }
 
+    /// No watch sending: the user picks what they are doing. Picking while sharing is off asks for how long.
+    private var statePicker: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(FriendActivity.recordable, id: \.self) { activity in
+                        let chosen = share.mineManual && share.mine == activity
+                        Button {
+                            share.pick(activity)
+                            if !share.isOn { asksSpan = true }
+                        } label: {
+                            Text("\(activity.emoji) \(activity.short)")
+                                .font(.caption.weight(chosen ? .semibold : .regular))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(chosen ? Palette.moss.opacity(0.25) : Color.primary.opacity(0.06), in: Capsule())
+                                .overlay { if chosen { Capsule().stroke(Palette.moss, lineWidth: 1) } }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(activity.title)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+            }
+            Text("워치가 없으면 지금 상태를 직접 골라요. 고른 상태는 2시간 동안 보여요.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func myLine(now: Date) -> String {
         let until = share.until.map { " · \($0.formatted(date: .omitted, time: .shortened))까지" } ?? ""
         if let mine = share.mine {
-            return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
+            let how = share.mineManual ? " · 직접 고름" : ""
+            return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))\(how)" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
         }
         return share.isOn
-            ? "워치 스쿠에서 ‘지금 상태 공유’를 켜면 친구에게 보여요. 위치는 100m 단위로만."
-            : "켜면 워치가 알아본 상태와 100m 단위 위치를 친구에게만 보여 줘요."
+            ? "워치 스쿠에서 ‘지금 상태 공유’를 켜거나, 아래에서 지금 상태를 골라 주세요. 위치는 100m 단위로만."
+            : "켜면 워치가 알아본 상태(또는 직접 고른 상태)와 100m 단위 위치를 친구에게만 보여 줘요."
     }
 
     /// Lands in 3D 지도 from wherever the map camera is now (or from above the friend before the map has moved).
@@ -231,7 +294,7 @@ struct PlaceMapScreen: View {
     }
 
     private var summary: String {
-        let photos = pinned.isEmpty ? "사진을 찍으면 그 자리에 작은 핀이 남아요." : "다녀간 곳 \(pinned.count)군데"
+        let photos = pinned.isEmpty ? "오늘 사진을 찍으면 그 자리에 작은 핀이 남아요. 지도는 매일 새로 시작해요." : "오늘 다녀간 곳 \(pinned.count)군데"
         return friendMap.friends.isEmpty ? photos : "\(photos) · 친구 \(friendMap.friends.count)명"
     }
 }

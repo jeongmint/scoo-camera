@@ -2,11 +2,14 @@ import Foundation
 import CoreLocation
 import UIKit
 
-/// 내 상태 공유: takes the state the Apple Watch confirmed (`WatchBridge`) and, when the user turned it on in the map
+/// 내 상태 공유: takes the state the Apple Watch confirmed (`WatchBridge`), or the one picked by hand on an iPhone with
+/// no watch (`pick`), and, when the user turned it on in the map
 /// guestbook, stores it with a rounded position (about 100 m) for friends only (`share_status`, with the chosen
 /// sharing time so the server hides it once that is over). Turning it off — here, on the watch or by the time
 /// running out — clears it on the server (`stop_status`), leaving 주변 친구 보기 (`FriendRadar`) alone. Only the
 /// current state is ever stored; nothing is kept as history.
+/// The watch sends its state every few minutes, so the server lets it go 30 minutes after the last one. A state
+/// picked by hand is sent once and lasts `manualLife` (2 hours); a newer state from the watch replaces it.
 /// Server calls run one at a time in the order they were asked for, and an upload asked before the user turned
 /// sharing off is dropped, so a slow GPS fix can never put the user back on friends' maps.
 @MainActor
@@ -43,12 +46,19 @@ final class ActivityShare: NSObject, ObservableObject {
     @Published private(set) var mine: FriendActivity?
     @Published private(set) var mineSince: Date?
     @Published private(set) var lastUpload: Date?
+    /// `mine` was picked by hand (no watch), at `manualAt`.
+    @Published private(set) var mineManual = false
+    private(set) var manualAt: Date?
+    /// When the watch last sent a state; while recent, the watch decides and the hand picker is hidden.
+    @Published private(set) var watchAt: Date?
     @Published var problem: String?
 
     /// A state older than this (left in the application context while the iPhone was away) is not uploaded.
     static let stale: TimeInterval = 15 * 60
     /// A cached position older than this is not shared.
     static let positionAge: TimeInterval = 15 * 60
+    /// How long a state picked by hand counts (the server lets it go at the same time).
+    static let manualLife: TimeInterval = 2 * 60 * 60
 
     private let location = CLLocationManager()
     /// When the newest message from the watch was sent (kept across launches, so an old one replayed at launch
@@ -69,6 +79,7 @@ final class ActivityShare: NSObject, ObservableObject {
         super.init()
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        restoreManual()
         // A sleep in the background can wake late: check again whenever the app comes back.
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
@@ -88,7 +99,7 @@ final class ActivityShare: NSObject, ObservableObject {
         scheduleExpiry()
         guard on != isOn else {
             // A new sharing time while already on: tell the server too, so it hides the state at the new time.
-            if on, until != previousUntil, let mine { Task { await upload(mine, confidence: 0.5) } }
+            if on, until != previousUntil { uploadMine() }
             return
         }
         isOn = on
@@ -96,16 +107,75 @@ final class ActivityShare: NSObject, ObservableObject {
         problem = nil
         if on {
             if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
-            if let mine { Task { await upload(mine, confidence: 0.5) } }
+            uploadMine()
         } else {
             Task { await remove() }
         }
     }
 
-    /// Turns sharing off (and takes it off the server) once its time is up.
+    /// Turns sharing off (and takes it off the server) once its time is up, and forgets a hand-picked state that
+    /// no longer counts.
     func expireIfNeeded(now: Date = Date()) {
+        if mineManual, let manualAt, now.timeIntervalSince(manualAt) >= Self.manualLife {
+            mine = nil
+            mineSince = nil
+            forgetManual()
+        }
         guard isOn, let until, now >= until else { return }
         setOn(false)
+    }
+
+    /// Whether the watch is sending states now (one came in the last 15 minutes).
+    func watchIsActive(now: Date = Date()) -> Bool {
+        guard let watchAt else { return false }
+        return now.timeIntervalSince(watchAt) < Self.stale
+    }
+
+    /// No watch: the user says what they are doing. Shared at once when sharing is on, and kept for `manualLife`.
+    func pick(_ activity: FriendActivity, now: Date = Date()) {
+        latest = now
+        if activity != mine || mineSince == nil { mineSince = now }
+        mine = activity
+        mineManual = true
+        manualAt = now
+        let defaults = UserDefaults.standard
+        defaults.set(activity.rawValue, forKey: "shareActivityManual")
+        defaults.set(now, forKey: "shareActivityManualAt")
+        defaults.set(mineSince, forKey: "shareActivityManualSince")
+        expireIfNeeded(now: now)
+        guard isOn else { return }
+        Task { await upload(activity, confidence: 1, manual: true) }
+    }
+
+    /// Sends my current state (after turning sharing on, or a new sharing time), unless it no longer counts.
+    private func uploadMine() {
+        expireIfNeeded()
+        guard let mine else { return }
+        let manual = mineManual
+        Task { await upload(mine, confidence: manual ? 1 : 0.5, manual: manual) }
+    }
+
+    /// A state picked by hand survives a relaunch, for as long as it counts.
+    private func restoreManual() {
+        let defaults = UserDefaults.standard
+        guard let raw = defaults.string(forKey: "shareActivityManual"), let activity = FriendActivity(rawValue: raw),
+              let at = defaults.object(forKey: "shareActivityManualAt") as? Date,
+              Date().timeIntervalSince(at) < Self.manualLife, at >= (latest ?? .distantPast) else {
+            forgetManual()
+            return
+        }
+        mine = activity
+        mineSince = defaults.object(forKey: "shareActivityManualSince") as? Date ?? at
+        mineManual = true
+        manualAt = at
+    }
+
+    private func forgetManual() {
+        mineManual = false
+        manualAt = nil
+        for key in ["shareActivityManual", "shareActivityManualAt", "shareActivityManualSince"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     /// Sleeps until the sharing time ends, then turns sharing off. Replaced whenever the time changes.
@@ -125,11 +195,13 @@ final class ActivityShare: NSObject, ObservableObject {
     func received(_ activity: FriendActivity, confidence: Double, at date: Date) {
         guard date > (latest ?? .distantPast) else { return }
         latest = date
+        watchAt = date
         if activity != mine { mineSince = date }
         mine = activity
+        forgetManual()
         expireIfNeeded()
         guard isOn, Date().timeIntervalSince(date) < Self.stale else { return }
-        Task { await upload(activity, confidence: confidence) }
+        Task { await upload(activity, confidence: confidence, manual: false) }
     }
 
     /// The watch turned sharing off. An old "off" (left in the application context and replayed at launch) only
@@ -137,8 +209,10 @@ final class ActivityShare: NSObject, ObservableObject {
     func watchStopped(at date: Date) {
         guard date > (latest ?? .distantPast) else { return }
         latest = date
+        watchAt = nil
         mine = nil
         mineSince = nil
+        forgetManual()
         guard isOn, Date().timeIntervalSince(date) < Self.stale else { return }
         Task { await remove() }
     }
@@ -154,7 +228,7 @@ final class ActivityShare: NSObject, ObservableObject {
         await next.value
     }
 
-    private func upload(_ activity: FriendActivity, confidence: Double) async {
+    private func upload(_ activity: FriendActivity, confidence: Double, manual: Bool) async {
         guard SupabaseConfig.isConfigured else { problem = "서버에 연결해야 상태를 공유할 수 있어요."; return }
         // Never create an account just for this.
         guard await SupabaseClient.shared.currentUserID != nil else {
@@ -169,7 +243,7 @@ final class ActivityShare: NSObject, ObservableObject {
         await enqueue { [self] in
             // Turned off (or turned off and on again) while waiting for the fix: this upload is out of date.
             guard isOn, generation == asked else { return }
-            var params: [String: Any] = ["p_activity": activity.rawValue, "p_confidence": confidence]
+            var params: [String: Any] = ["p_activity": activity.rawValue, "p_confidence": confidence, "p_manual": manual]
             if let here {
                 params["p_lat"] = here.coordinate.latitude
                 params["p_lng"] = here.coordinate.longitude

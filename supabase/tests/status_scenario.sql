@@ -1,5 +1,6 @@
 -- Run after the activity_scenario.sql setup (friends migrations, 20261118000200, 20261118000300,
--- 20261220113044_friend_activity.sql) and 20261220130820_friend_status_split.sql, on a fresh database.
+-- 20261220113044_friend_activity.sql), 20261220130820_friend_status_split.sql and 20261220150000_manual_status.sql,
+-- on a fresh database.
 -- A and B are friends, C is a stranger. Expected values are in the column names.
 \set ON_ERROR_STOP off
 \pset format unaligned
@@ -73,7 +74,8 @@ select count(*) as radar_hides_old_position_0 from friends_nearby() where friend
 -- 9. The state stops coming (watch off) while the camera radar keeps the row fresh: the state disappears.
 set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
 select share_presence(37.556789, 126.923456);
-reset role; update friend_presence set activity_at = now() - interval '31 minutes' where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+reset role; update friend_presence set activity_at = now() - interval '31 minutes',
+                                       activity_fresh_until = now() - interval '1 minute' where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
 set role authenticated; set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
 select count(*) as map_after_31_min_0 from friends_nearby_v2();
 
@@ -106,7 +108,37 @@ set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000
 select stop_presence();
 reset role; select count(*) as b_rows_0 from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
 
--- 13. Signed-out callers are refused; the old share_activity is gone.
+-- 13. No watch: a state picked by hand lasts 2 hours (the watch's lasts 30 minutes), and friends see it was
+--     picked by hand. A watch state afterwards clears the mark.
+set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select unblock_user('aaaaaaaa-0000-4000-8000-000000000001');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select request_friend(:'b_code') is not null as a_asks_again;
+set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select respond_friend('aaaaaaaa-0000-4000-8000-000000000001', true) is not null as b_accepts_again;
+select share_status('sitting', 1, 37.5, 127.0, null, true) as true_manual_stored;
+reset role; update friend_presence set activity_at = now() - interval '90 minutes',
+                                       activity_fresh_until = activity_fresh_until - interval '90 minutes'
+ where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'cccccccc-0000-4000-8000-000000000003';
+select share_presence(35.1, 129.0);
+set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select count(*) as manual_after_90_min_1, bool_and(activity_manual) as true_manual_mark from friends_nearby_v2();
+reset role; update friend_presence set activity_fresh_until = now() - interval '1 second'
+ where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select count(*) as manual_after_2_hours_0 from friends_nearby_v2();
+set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('walking', 0.9) as true_watch_again;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select bool_and(not activity_manual) as true_watch_mark from friends_nearby_v2();
+reset role; select extract(epoch from activity_fresh_until - now())::int / 60 as watch_fresh_29_or_30
+  from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select stop_status();
+select stop_presence();
+
+-- 14. Signed-out callers are refused; the old share_activity is gone.
 set role anon;
 select share_status('walking', 0.5) as error_anon_share;
 select stop_status() as error_anon_stop;
