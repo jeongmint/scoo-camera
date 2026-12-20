@@ -4,6 +4,7 @@ import SwiftUI
 // How hard Mori goes follows your heart rate (`ExerciseSession.effort`, 1 at 120 bpm).
 
 /// The line Mori says at the top of a scene.
+@MainActor
 private func cheer(_ session: ExerciseSession, now: Date) -> String {
     MoveCheer.line(session.activity, meters: session.meters, seconds: now.timeIntervalSince(session.startDate ?? now))
 }
