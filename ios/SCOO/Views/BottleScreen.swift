@@ -21,17 +21,13 @@ struct BottleScreen: View {
     @State private var drifting = false
     @State private var gift: BottleGift?
     @State private var error: String?
+    @State private var showHelp = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
             let now = context.date
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    Text("하루에 한 번, 모리나 아기 하나를 유리병에 담아 띄워요. 다음 날 누군가의 유리병이 떠내려오거나, 아무도 없으면 바다에서 새 모리가 와요. 보낸 아이는 가끔 편지를 보내요.\n보내지 않아도, 모리와 사진을 찍다 보면 가끔 유리병이 떠밀려 오고, 처음 가 본 동네에서 사진을 찍으면 다음 날 그 동네 모리가 와요.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Label(bottles.isOnline ? "진짜 사람들과 주고받는 중" : "이 기기 안에서 시험하는 중",
-                          systemImage: bottles.isOnline ? "globe.asia.australia" : "iphone")
-                        .font(.caption2).foregroundStyle(Palette.sage)
+                VStack(alignment: .leading, spacing: 22) {
                     washedUp(now)
                     fromSea(now)
                     arrived(now)
@@ -39,13 +35,20 @@ struct BottleScreen: View {
                     traveling(now)
                     letters(now)
                 }
-                .padding(22)
+                .padding(20)
             }
             .refreshable { await bottles.load() }
         }
         .glassSheet()
         .navigationTitle("유리병 입양")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showHelp = true } label: { Image(systemName: "questionmark.circle") }
+                    .accessibilityLabel("유리병 입양 도움말")
+                    .popover(isPresented: $showHelp) { help.presentationCompactAdaptation(.popover) }
+            }
+        }
         .onAppear { breeds.load() }
         .task {
             if let spot = await locator.quickLocation() { here = await locator.region(at: spot) }
@@ -66,6 +69,22 @@ struct BottleScreen: View {
         } message: { Text(error ?? bottles.message ?? "") }
     }
 
+    private var help: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("하루 한 번 모리나 아기를 띄워요", systemImage: "water.waves")
+            Label("다음 날 누군가의 유리병이 와요", systemImage: "arrow.down.circle")
+            Label("짝이 없으면 바다에서 새 모리가 와요", systemImage: "sparkles")
+            Label("보낸 아이는 가끔 편지를 보내요", systemImage: "envelope")
+            Label("처음 가 본 동네에서 찍으면 그 동네 모리가 와요", systemImage: "mappin.and.ellipse")
+            Label(bottles.isOnline ? "진짜 사람들과 주고받는 중" : "이 기기 안에서 시험하는 중",
+                  systemImage: bottles.isOnline ? "globe.asia.australia" : "iphone")
+                .foregroundStyle(Palette.sage)
+        }
+        .font(.caption)
+        .padding(16)
+        .frame(width: 300, alignment: .leading)
+    }
+
     // MARK: Arrived
 
     @ViewBuilder
@@ -74,19 +93,13 @@ struct BottleScreen: View {
         if !ready.isEmpty {
             section("도착한 유리병") {
                 ForEach(ready) { bottle in
-                    HStack(spacing: 14) {
-                        BottleGlyph().frame(width: 34, height: 52)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(bottle.origin)에서 온 유리병").font(.subheadline.weight(.medium))
-                            Text("안에서 무언가 꼼지락거려요").font(.caption).foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 12) {
+                        BottleGlyph().frame(width: 26, height: 40)
+                        Text("\(bottle.origin)에서 온 유리병").font(.footnote.weight(.medium))
                         Spacer()
-                        Button("열어보기") { open(bottle) }
-                            .disabled(bottles.busy)
-                            .font(.caption.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                        pill("열기") { open(bottle) }.disabled(bottles.busy)
                     }
-                    .padding(14)
+                    .padding(12)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
@@ -114,38 +127,29 @@ struct BottleScreen: View {
         if !ready.isEmpty || !coming.isEmpty {
             section("떠밀려 온 유리병") {
                 ForEach(ready) { bottle in
-                    HStack(spacing: 14) {
-                        BottleGlyph().frame(width: 34, height: 52)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(bottle.kind == .visit ? "\(bottle.origin ?? "새 동네")에서 온 유리병" : "바다가 데려온 유리병")
-                                .font(.subheadline.weight(.medium))
-                            Text(bottle.kind == .visit ? "처음 가 본 동네의 모리가 들어 있어요" : "아직 못 만난 모리가 들어 있어요")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 12) {
+                        BottleGlyph().frame(width: 26, height: 40)
+                        Text(bottle.kind == .visit ? "\(bottle.origin ?? "새 동네")에서 온 유리병" : "바다가 데려온 유리병")
+                            .font(.footnote.weight(.medium))
                         Spacer()
-                        Button("열어보기") {
+                        pill("열기") {
                             if let species = drift.open(bottle, friends: friends, now: now) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                                 gift = .character(species)
                             }
                         }
-                        .font(.caption.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
                     }
-                    .padding(14)
+                    .padding(12)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                 }
                 ForEach(coming) { bottle in
-                    HStack(spacing: 14) {
-                        BottleGlyph().frame(width: 26, height: 40).opacity(0.5)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(bottle.origin ?? "어딘가")에서 오는 중").font(.subheadline)
-                            Text("\(bottle.arrivesAt.formatted(date: .omitted, time: .shortened))쯤 도착해요 · 처음 사진을 찍은 동네의 모리")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 12) {
+                        BottleGlyph().frame(width: 20, height: 30).opacity(0.5)
+                        Text("\(bottle.origin ?? "어딘가")에서 오는 중").font(.footnote)
                         Spacer()
+                        Text(bottle.arrivesAt.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
                     }
-                    .padding(12)
+                    .padding(10)
                     .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
@@ -161,14 +165,12 @@ struct BottleScreen: View {
         if !recent.isEmpty {
             section("바다에서 온 모리") {
                 ForEach(recent) { friend in
-                    HStack(spacing: 14) {
-                        if let species = friend.character { SpeciesPortrait(species: species).frame(width: 52, height: 52) }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(friend.character?.name ?? "새 모리").font(.subheadline.weight(.medium))
-                            Text("띄운 유리병의 짝이 없어서 바다가 새 모리를 데려왔어요").font(.caption).foregroundStyle(.secondary)
-                        }
+                    HStack(spacing: 12) {
+                        if let species = friend.character { SpeciesPortrait(species: species).frame(width: 40, height: 40) }
+                        Text(friend.name).font(.footnote.weight(.medium))
+                        Spacer()
                     }
-                    .padding(12)
+                    .padding(10)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
@@ -189,9 +191,9 @@ struct BottleScreen: View {
         let allowed = bottles.canSend(now: now, fast: fast)
         let travellers = friends.friends.filter(\.canTravel)
         let canPart = BottleStore.canPart(friends: friends.friends.count, babies: breeds.breeds.count)
-        return section("유리병 띄우기") {
+        return section("띄우기") {
             if travellers.isEmpty && breeds.breeds.isEmpty {
-                Text("띄울 모리가 없어요.").font(.footnote).foregroundStyle(.secondary)
+                Text("띄울 모리가 없어요").font(.caption).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -208,29 +210,42 @@ struct BottleScreen: View {
                     }
                 }
                 if let place = here ?? Regions.resolve(districtRaw) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(place.title)에서 띄워요 · 짝이 없으면 이 동네 모리 중 하나가 와요").font(.caption)
-                        HStack(spacing: 6) {
-                            ForEach(place.candidateSpecies) { species in
-                                SpeciesPortrait(species: species).frame(width: 30, height: 30)
-                                    .opacity(friends.owns(species.id) ? 0.4 : 1)
-                            }
+                    HStack(spacing: 6) {
+                        Label(place.title, systemImage: "mappin").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(place.candidateSpecies) { species in
+                            SpeciesPortrait(species: species).frame(width: 24, height: 24)
+                                .opacity(friends.owns(species.id) ? 0.4 : 1)
                         }
                     }
-                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(place.title)에서 띄워요. 짝이 없으면 이 동네 모리가 와요")
                 }
-                Toggle("가끔 소식 전해줘", isOn: $wantsNews).font(.subheadline).tint(Palette.sage)
-                Button { sendPicked(now) } label: {
-                    Label("유리병에 담아 띄우기", systemImage: "water.waves").font(.headline)
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .background(picked != nil && allowed && canPart ? Palette.moss : Palette.sage.opacity(0.35), in: Capsule())
-                        .foregroundStyle(.white)
+                HStack(spacing: 10) {
+                    Button { wantsNews.toggle() } label: {
+                        Label("소식 받기", systemImage: wantsNews ? "envelope.fill" : "envelope")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(wantsNews ? Palette.sage.opacity(0.3) : .white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(wantsNews ? "켬" : "끔")
+                    Button { sendPicked(now) } label: {
+                        Label(allowed || !canPart ? "띄우기" : "오늘은 띄웠어요", systemImage: "water.waves")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                            .background(picked != nil && allowed && canPart ? Palette.moss : Palette.sage.opacity(0.35), in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    .disabled(picked == nil || !allowed || !canPart || bottles.busy)
                 }
-                .disabled(picked == nil || !allowed || !canPart || bottles.busy)
-                Text(!canPart ? "마지막 한 마리는 보낼 수 없어요. 모리가 둘 이상일 때 띄울 수 있어요."
-                     : allowed ? "띄운 아이는 내 목록에서 떠나요. 되돌릴 수 없어요. 내일 이맘때 답이 오고, 보낸 아이는 아래 '내가 보낸 아이들'에서 볼 수 있어요."
-                     : "오늘은 이미 유리병을 띄웠어요. 자정이 지나면(\(BottleRules.until(BottleRules.nextSend(after: now), from: now))) 또 띄울 수 있어요.")
-                    .font(.caption).foregroundStyle(allowed || !canPart ? Color.secondary : Palette.moss)
+                if !canPart {
+                    Text("모리가 둘 이상일 때 띄울 수 있어요").font(.caption2).foregroundStyle(.secondary)
+                } else if allowed && picked != nil {
+                    Text("띄운 아이는 돌아오지 않아요").font(.caption2).foregroundStyle(.secondary)
+                } else if !allowed {
+                    Text("\(BottleRules.until(BottleRules.nextSend(after: now), from: now)) 다시 띄울 수 있어요").font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -239,11 +254,11 @@ struct BottleScreen: View {
         let chosen = picked == id
         return Button { picked = id } label: {
             VStack(spacing: 4) {
-                picture().frame(width: 74, height: 74)
-                Text(title).font(.system(size: 10)).lineLimit(1).frame(width: 84)
+                picture().frame(width: 60, height: 60)
+                Text(title).font(.system(size: 10)).lineLimit(1).frame(width: 70)
                 Text(note).font(.system(size: 8)).foregroundStyle(.secondary)
             }
-            .padding(8)
+            .padding(7)
             .background(chosen ? Palette.sage.opacity(0.25) : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
@@ -280,28 +295,29 @@ struct BottleScreen: View {
         let sent = bottles.bottles.filter { $0.direction == .outgoing }.sorted { $0.sentAt > $1.sentAt }
         let coming = bottles.bottles.filter { $0.direction == .incoming && !$0.hasArrived(at: now) }
         if !sent.isEmpty {
-            section("내가 보낸 아이들") {
+            section("보낸 아이들") {
                 ForEach(sent) { bottle in
                     let letters = BottleRules.letters(for: [bottle], now: now, fast: fast, moments: bottles.moments).count
                     HStack(spacing: 12) {
-                        BottleFace(bottle: bottle).frame(width: 40, height: 40)
+                        BottleFace(bottle: bottle).frame(width: 34, height: 34)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(bottle.title) · \(bottle.sentAt.formatted(date: .abbreviated, time: .omitted))에 보냄")
-                                .font(.subheadline)
+                            HStack(spacing: 4) {
+                                Text(bottle.title).font(.footnote.weight(.medium))
+                                Text(bottle.sentAt.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(.secondary)
+                            }
                             Text(BottleRules.sentStatus(bottle, now: now, fast: fast, real: bottles.isOnline, letters: letters))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                 }
             }
         }
         if !coming.isEmpty {
-            section("떠내려오는 유리병") {
+            section("오는 중") {
                 ForEach(coming) { bottle in
                     HStack(spacing: 12) {
-                        BottleGlyph().frame(width: 22, height: 34).opacity(0.7)
-                        Text("어딘가에서 떠내려오는 중 · \(BottleRules.until(bottle.arrivesAt, from: now)) 도착")
-                            .font(.subheadline)
+                        BottleGlyph().frame(width: 20, height: 30).opacity(0.7)
+                        Text("\(BottleRules.until(bottle.arrivesAt, from: now)) 도착").font(.footnote)
                     }
                 }
             }
@@ -315,20 +331,20 @@ struct BottleScreen: View {
         let all = BottleRules.letters(for: bottles.bottles, now: now, fast: fast, moments: bottles.moments)
         let sent = bottles.bottles.filter { $0.direction == .outgoing && $0.hasArrived(at: now) }
         if !all.isEmpty || !sent.isEmpty {
-            section("입양 간 아이들의 소식") {
+            section("소식") {
                 if all.isEmpty {
-                    Text("도착했다는 소식이 곧 올 거예요.").font(.footnote).foregroundStyle(.secondary)
+                    Text("곧 소식이 올 거예요").font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(all) { letter in
                     HStack(alignment: .top, spacing: 12) {
-                        BottleFace(bottle: letter.bottle).frame(width: 46, height: 46)
+                        BottleFace(bottle: letter.bottle).frame(width: 38, height: 38)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(letter.text).font(.subheadline)
+                            Text(letter.text).font(.footnote)
                             Text("\(letter.bottle.title) · \(letter.date.formatted(date: .abbreviated, time: .shortened))")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(12)
+                    .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                 }
@@ -337,10 +353,17 @@ struct BottleScreen: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
             content()
         }
+    }
+
+    /// The small green button on a bottle card.
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.caption.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7)
+            .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
     }
 }
 
@@ -396,30 +419,29 @@ private struct AdoptedSheet: View {
     let gift: BottleGift
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             switch gift {
             case .baby(let baby):
-                BreedPortrait(breed: baby).frame(width: 200, height: 200)
-                Text("\(baby.origin ?? "어딘가")에서 온 아이").font(.title3.weight(.semibold))
-                Text(baby.title).font(.subheadline).foregroundStyle(.secondary)
-                NameEditor(fallback: baby.autoName) { try BreedStore.shared.rename(baby.id, to: $0) }.frame(maxWidth: 300)
-                Text("우리 아기들에 들어왔어요. 카메라에 띄워 두고 함께 찍으면 자라서, 레벨 \(FriendGrowth.growingLevel)에 성장기, \(FriendGrowth.bloomLevel)에 데이지를 단 만개가 돼요.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("\(baby.origin ?? "어딘가")에서 온 아이").font(.caption).foregroundStyle(.secondary)
+                BreedPortrait(breed: baby).frame(width: 150, height: 150)
+                NameEditor(fallback: baby.autoName) { try BreedStore.shared.rename(baby.id, to: $0) }
+                Text(baby.title).font(.caption2).foregroundStyle(.secondary)
             case .character(let species):
-                SpeciesPortrait(species: species).frame(width: 200, height: 200)
-                Text("새 모리, \(species.name)").font(.title3.weight(.semibold))
+                Text("새 모리가 왔어요").font(.caption).foregroundStyle(.secondary)
+                SpeciesPortrait(species: species).frame(width: 150, height: 150)
                 if let newest = FriendStore.shared.friends.last(where: { $0.species == species.id }) {
-                    NameEditor(fallback: species.name) { try FriendStore.shared.rename(newest.id, to: $0) }.frame(maxWidth: 300)
+                    NameEditor(fallback: species.name) { try FriendStore.shared.rename(newest.id, to: $0) }
+                } else {
+                    Text(species.name).font(.headline)
                 }
-                Text("내 모리가 됐어요. 카메라에 띄워 두고 함께 찍으면 자라고, 만개하면 교배할 때 부모로 고를 수 있어요.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             Button("반가워!") { dismiss() }
-                .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)
+                .font(.subheadline.weight(.semibold)).padding(.horizontal, 28).padding(.vertical, 9)
                 .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                .padding(.top, 6)
         }
-        .padding(28)
-        .presentationDetents([.medium, .large])
+        .padding(24)
+        .presentationDetents([.medium])
         .glassPresentation()
         .preferredColorScheme(.dark)
     }

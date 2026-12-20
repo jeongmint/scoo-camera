@@ -109,10 +109,13 @@ final class FriendStore: ObservableObject {
     }
 
     /// Moves EXP to one friend without counting a photo (걷기·대화·쓰다듬기, 기본 모리's old EXP).
-    func absorb(_ exp: Int, id: UUID) {
-        guard exp > 0, let index = friends.firstIndex(where: { $0.id == id }) else { return }
+    /// False when the friend is gone.
+    @discardableResult
+    func absorb(_ exp: Int, id: UUID) -> Bool {
+        guard exp > 0, let index = friends.firstIndex(where: { $0.id == id }) else { return false }
         friends[index].experience = friends[index].xp + exp
         save()
+        return true
     }
 
     /// The same, for the first friend of a kind.

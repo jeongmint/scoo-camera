@@ -24,7 +24,9 @@ final class PetTalkSession: NSObject, ObservableObject {
 
     var isOn: Bool { phase != .off }
 
-    /// Ask the server for replies (text only). Off: only the built-in lines.
+    /// 설정 › 대화 › AI로 대답하기. Off: only the built-in lines, neither the phone's own model nor the server.
+    var useAI = true
+    /// Ask the server for replies (text only), when the phone has no model of its own. Needs `useAI` too.
     var useServer = true
 
     private var pet = TalkPet.of(nil, moriName: "모리", personality: "다정함")
@@ -42,6 +44,20 @@ final class PetTalkSession: NSObject, ObservableObject {
     private var turn = 0
     /// Each listening round has its own id, so the callback of a cancelled round cannot restart listening.
     private var round = 0
+    /// Each start has its own ticket; a stop (or a newer start) ends it, so a start still waiting on permission or
+    /// on the audio session cannot carry on into the conversation after it.
+    private var starts = StartTicket()
+    /// The shared audio session, switched in request order (see `LatestSwitch`).
+    private var audioRequests = 0
+    private let audio = LatestSwitch { on in
+        let session = AVAudioSession.sharedInstance()
+        if on {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
+            try session.setActive(true)
+        } else {
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
 
     /// A pause this long after speech ends the turn.
     nonisolated static let endOfTurn: Duration = .milliseconds(1100)
@@ -54,10 +70,14 @@ final class PetTalkSession: NSObject, ObservableObject {
 
     func start(_ pet: TalkPet) async {
         guard phase == .off else { return }
+        let mine = starts.begin()
         self.pet = pet
         problem = nil
         phase = .starting
-        guard await Self.allowed() else {
+        let allowed = await Self.allowed()
+        // Stopped (and maybe started again) while asking for permission: that is the newer start's to finish.
+        guard starts.isCurrent(mine), phase == .starting else { return }
+        guard allowed else {
             problem = "설정에서 마이크와 음성 인식을 허용하면 \(pet.name)랑 이야기할 수 있어요."
             phase = .off
             return
@@ -67,19 +87,19 @@ final class PetTalkSession: NSObject, ObservableObject {
             phase = .off
             return
         }
+        audioRequests += 1
+        let request = audioRequests
         do {
             // Off the main thread: switching the audio session can take a moment and would hitch the camera.
-            try await Task.detached(priority: .userInitiated) {
-                let session = AVAudioSession.sharedInstance()
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
-                try session.setActive(true)
-            }.value
+            try await audio.set(true, request: request)
         } catch {
+            guard starts.isCurrent(mine) else { return }
             problem = "마이크를 켜지 못했어요."
             phase = .off
             return
         }
-        guard phase == .starting else { return }   // stopped while asking for permission
+        // Stopped while the audio was being switched on: the stop's "off" is newer and wins, nothing to undo here.
+        guard starts.isCurrent(mine), phase == .starting else { return }
         history = []
         reply = ""
         onDevice.reset()
@@ -92,6 +112,7 @@ final class PetTalkSession: NSObject, ObservableObject {
     func stop() {
         guard phase != .off else { return }
         phase = .off
+        starts.cancel()
         turn += 1
         stopListening()
         babbler.stop()
@@ -99,10 +120,10 @@ final class PetTalkSession: NSObject, ObservableObject {
         level = 0
         heard = ""
         mood = .normal
-        // Off the main thread (see start).
-        Task.detached(priority: .utility) {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
+        // Off the main thread (see start), in request order.
+        audioRequests += 1
+        let request = audioRequests
+        Task { [audio] in _ = try? await audio.set(false, request: request) }
     }
 
     private static func allowed() async -> Bool {
@@ -243,8 +264,8 @@ final class PetTalkSession: NSObject, ObservableObject {
     }
 
     private func reply(to text: String) async -> TalkReply {
-        if let answer = await onDevice.reply(to: text, pet: pet) { return answer }
-        if useServer && SupabaseConfig.isConfigured, let answer = await serverReply(to: text) { return answer }
+        if useAI, let answer = await onDevice.reply(to: text, pet: pet) { return answer }
+        if useAI && useServer && SupabaseConfig.isConfigured, let answer = await serverReply(to: text) { return answer }
         return LocalReplies.reply(to: text, roll: Double.random(in: 0..<1))
     }
 

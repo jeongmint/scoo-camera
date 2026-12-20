@@ -119,15 +119,18 @@ final class GardenStore: ObservableObject {
     }
 
     /// EXP from something other than a photo (걷기·대화·쓰다듬기, `DailyActivity`): the floating one gets it,
-    /// everyone else their share, like a photo. Returns who got it (nil before the first friend).
+    /// everyone else their share, like a photo. Returns who got it: nil before the first friend, or when the
+    /// floating one's record could not be saved (then nobody got anything, and the caller keeps the EXP owed).
     @discardableResult
     func reward(_ exp: Int, floating raw: String) -> Floater? {
         guard exp > 0, let grower = Floater.current(raw, babies: BreedStore.shared.breeds) else { return nil }
         let moments = snapshot.moments
+        let saved: Bool
         switch grower {
-        case .friend(let friend): FriendStore.shared.absorb(exp, id: friend.id)
-        case .baby(let baby): BreedStore.shared.absorb(exp, id: baby.id, moments: moments)
+        case .friend(let friend): saved = FriendStore.shared.absorb(exp, id: friend.id)
+        case .baby(let baby): saved = BreedStore.shared.absorb(exp, id: baby.id, moments: moments)
         }
+        guard saved else { return nil }
         let share = FriendGrowth.share(of: exp)
         FriendStore.shared.share(share, exceptID: grower.friend?.id)
         BreedStore.shared.share(share, except: grower.baby?.id, moments: moments)

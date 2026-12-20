@@ -107,4 +107,54 @@ final class DailyActivityTests: XCTestCase {
         XCTAssertEqual(day.claimWorkout(minutes: 60, on: now, now: later), 0)
         XCTAssertEqual(day.claimWorkout(minutes: 60, on: later.addingTimeInterval(-2 * 86_400), now: later), 30)
     }
+
+    func testAWorkoutRewardThatWasNotSavedStaysOwed() {
+        let (day, _) = activity(calendar: seoul)
+        let noon = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
+        XCTAssertEqual(day.workoutOwed(minutes: 30, on: noon, now: noon)?.exp, 15)
+        // The baby's record could not be saved, so nothing was marked: the next check still owes the 15.
+        XCTAssertEqual(day.workoutOwed(minutes: 30, on: noon, now: noon.addingTimeInterval(60))?.exp, 15)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: noon, now: noon.addingTimeInterval(120)), 15)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: noon, now: noon.addingTimeInterval(180)), 0, "한 번만")
+    }
+
+    func testTheRecordStartsOnAFirstDayWithoutWorkouts() {
+        let (day, _) = activity(calendar: seoul)
+        let evening = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 21))!
+        let nextMorning = seoul.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 7))!
+        // The first check found nothing; the watch's 30 minutes reach Health only after midnight.
+        day.startWorkoutLedger(now: evening)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: evening, now: nextMorning), 15)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: evening, now: nextMorning.addingTimeInterval(60)), 0)
+    }
+
+    func testStartingTheRecordKeepsWhatTheOldVersionPaid() {
+        let (day, defaults) = activity(calendar: seoul)
+        let evening = seoul.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 21))!
+        defaults.set("2026-12-17", forKey: "activityDay")
+        defaults.set(2, forKey: "activityWorkout")
+        day.startWorkoutLedger(now: evening)
+        let nextMorning = evening.addingTimeInterval(10 * 3600)
+        XCTAssertEqual(day.claimWorkout(minutes: 30, on: evening, now: nextMorning), 5, "이미 받은 2칸은 빼고")
+    }
+
+    func testOwedStepsAreNotMarkedUntilClaimed() {
+        let day = activity()
+        let now = Date()
+        XCTAssertEqual(day.stepsOwed(2_500, now: now).exp, 10)
+        XCTAssertEqual(day.stepsOwed(2_500, now: now).exp, 10)
+        XCTAssertEqual(day.claimSteps(2_500, now: now), 10)
+        XCTAssertEqual(day.claimSteps(2_500, now: now), 0)
+    }
+
+    func testABabyThatCouldNotBeSavedReportsIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let breeds = BreedStore(directory: folder)
+        let baby = try breeds.hatch(a: "tori", b: "sia", moments: 0)
+        breeds.failWrites = true
+        XCTAssertFalse(breeds.absorb(15, id: baby.id, moments: 0))
+        breeds.failWrites = false
+        XCTAssertTrue(breeds.absorb(15, id: baby.id, moments: 0))
+        XCTAssertEqual(breeds.breeds.first?.xp(moments: 0), 15, "정확히 한 번")
+    }
 }

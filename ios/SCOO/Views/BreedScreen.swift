@@ -243,19 +243,18 @@ private struct HatchView: View {
     var body: some View {
         ZStack {
             Color.clear.ignoresSafeArea()
-            VStack(spacing: 22) {
+            VStack(spacing: 14) {
                 if cracked {
-                    BreedPortrait(breed: breed).frame(width: 240, height: 240)
+                    Text("태어났어요!").font(.caption).foregroundStyle(.secondary)
+                    BreedPortrait(breed: breed).frame(width: 200, height: 200)
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    Text("태어났어요!").font(.title2.weight(.semibold))
-                    Text(breed.title).font(.subheadline).foregroundStyle(.secondary)
-                    if let drawNote { Text(drawNote).font(.caption2).foregroundStyle(.secondary) }
-                    NameEditor(fallback: breed.autoName, save: rename).frame(maxWidth: 300)
-                    Text("카메라에 띄워 두고 함께 찍으면 자라요. 레벨 \(FriendGrowth.growingLevel)에 성장기, \(FriendGrowth.bloomLevel)에 데이지를 단 만개. 만개하면 다시 교배할 수 있어요.")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    NameEditor(fallback: breed.autoName, font: .title3.weight(.semibold), save: rename)
+                    Text(breed.title).font(.caption2).foregroundStyle(.secondary)
+                    if let drawNote { Text(drawNote).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                     Button("반가워!") { done() }
-                        .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)
+                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 28).padding(.vertical, 9)
                         .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                        .padding(.top, 6)
                 } else {
                     Egg()
                         .frame(width: 150, height: 190)
@@ -329,8 +328,6 @@ struct BreedDetail: View {
     let moments: Int
     @Environment(\.dismiss) private var dismiss
     @AppStorage("companion") private var companionRaw = ""
-    /// The name just given here (the passed-in record does not change).
-    @State private var given: String?
     @State private var drawing = false
     @State private var redrawn = false
     @State private var drawError: String?
@@ -355,13 +352,10 @@ struct BreedDetail: View {
             ScrollView {
                 VStack(spacing: 18) {
                     BreedPortrait(breed: breed, stage: stage).frame(width: 240, height: 240)
-                    Text(given ?? breed.name).font(.title3.weight(.semibold))
-                    Text(breed.title).font(.caption).foregroundStyle(.secondary)
-                    NameEditor(fallback: breed.autoName, current: breed.nickname) { name in
-                        try BreedStore.shared.rename(breed.id, to: name)
-                        given = name ?? breed.autoName
+                    NameEditor(fallback: breed.autoName, current: breed.nickname, font: .title3.weight(.semibold)) {
+                        try BreedStore.shared.rename(breed.id, to: $0)
                     }
-                    .frame(maxWidth: 300)
+                    Text(breed.title).font(.caption).foregroundStyle(.secondary)
                     if let generation = breed.generation, generation > 1 {
                         Text("\(generation)세대 · 교배종끼리 만나 태어났어요").font(.caption).foregroundStyle(.secondary)
                     }

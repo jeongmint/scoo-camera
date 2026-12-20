@@ -44,15 +44,15 @@ def run(a, b):
     code, sent = req("/rest/v1/rpc/send_bottle", {"p_parent_a": "mello", "p_parent_b": "mello", "p_origin": "서울 마포구",
                                                   "p_wants_news": True, "p_fast": True}, a)
     check("A가 멜로를 소식 받기로 띄움", code == 200, sent)
-    code, rows = req("/rest/v1/my_bottles?select=id,direction,arrives_at", token=a)
+    code, rows = req("/rest/v1/rpc/my_bottles?select=id,direction,arrives_at", token=a)
     check("A의 병은 바다에서 짝을 기다림", code == 200 and rows and rows[0]["arrives_at"] is None, rows)
     code, _ = req("/rest/v1/rpc/send_bottle", {"p_parent_a": "luna", "p_parent_b": "luna", "p_origin": "부산 해운대구",
                                               "p_wants_news": False, "p_fast": True}, b)
     check("B가 루나를 띄움", code == 200)
-    code, rows_b = req("/rest/v1/my_bottles?select=id,direction,parent_a,arrives_at,opened", token=b)
+    code, rows_b = req("/rest/v1/rpc/my_bottles?select=id,direction,parent_a,arrives_at,opened", token=b)
     incoming = [r for r in rows_b if r["direction"] == "incoming"] if code == 200 else []
     check("서로 바뀜: B에게 A의 멜로가 감", len(incoming) == 1 and incoming[0]["parent_a"] == "mello", rows_b)
-    code, rows_a = req("/rest/v1/my_bottles?select=id,direction,parent_a,arrives_at", token=a)
+    code, rows_a = req("/rest/v1/rpc/my_bottles?select=id,direction,parent_a,arrives_at", token=a)
     check("서로 바뀜: A에게 B의 루나가 옴", code == 200 and any(r["direction"] == "incoming" and r["parent_a"] == "luna" for r in rows_a), rows_a)
     if not incoming:
         return

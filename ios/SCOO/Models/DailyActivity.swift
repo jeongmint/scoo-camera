@@ -68,39 +68,85 @@ final class DailyActivity {
         defaults.set(false, forKey: "activityPet")
     }
 
-    /// Steps walked today → EXP not given yet (0 when nothing new). `steps` is today's total.
-    func claimSteps(_ steps: Int, now: Date = Date()) -> Int {
+    // Owed EXP is marked as given only once the floating one got it: when its record cannot be saved, the EXP
+    // stays owed and the next check gives it, once.
+
+    /// Steps walked today → EXP not given yet, and the units it brings today to. Marks nothing.
+    func stepsOwed(_ steps: Int, now: Date = Date()) -> (exp: Int, units: Int) {
         roll(now)
-        let reward = ActivityRules.stepReward(steps: steps, credited: defaults.integer(forKey: "activitySteps"))
-        defaults.set(reward.units, forKey: "activitySteps")
-        return reward.exp
+        return ActivityRules.stepReward(steps: steps, credited: defaults.integer(forKey: "activitySteps"))
+    }
+
+    private func markSteps(_ units: Int, now: Date) {
+        roll(now)
+        defaults.set(max(units, defaults.integer(forKey: "activitySteps")), forKey: "activitySteps")
+    }
+
+    /// Steps walked today → EXP not given yet (0 when nothing new), marked as given. `steps` is today's total.
+    func claimSteps(_ steps: Int, now: Date = Date()) -> Int {
+        let owed = stepsOwed(steps, now: now)
+        markSteps(owed.units, now: now)
+        return owed.exp
     }
 
     /// What each recent day's workouts were already rewarded (units per day), from `workoutLedgerSince` on.
     private static let workoutLedgerKey = "activityWorkoutDays"
     private static let workoutLedgerSinceKey = "activityWorkoutSince"
 
-    /// A day's workout minutes → EXP not given yet for that day. `minutes` is that day's total; `day` defaults to
-    /// today. Days older than `ActivityRules.workoutLookbackDays`, or before this record began, give nothing.
-    func claimWorkout(minutes: Int, on day: Date? = nil, now: Date = Date()) -> Int {
+    private var workoutLedger: [String: Int] { defaults.dictionary(forKey: Self.workoutLedgerKey) as? [String: Int] ?? [:] }
+
+    /// The oldest day (yyyy-MM-dd) whose workouts still count.
+    private func oldestWorkoutDay(now: Date) -> String {
+        let firstDay = calendar.date(byAdding: .day, value: 1 - ActivityRules.workoutLookbackDays, to: calendar.startOfDay(for: now)) ?? now
+        return WorkoutGrowthLog.dayKey(firstDay, calendar: calendar)
+    }
+
+    /// Starts the per-day workout record the first time workouts can be rewarded, even on a day with none yet, so
+    /// a workout that reaches Health only after midnight still counts on its own day.
+    func startWorkoutLedger(now: Date = Date()) {
+        guard defaults.string(forKey: Self.workoutLedgerSinceKey) == nil else { return }
         roll(now)
         let today = WorkoutGrowthLog.dayKey(now, calendar: calendar)
-        var ledger = defaults.dictionary(forKey: Self.workoutLedgerKey) as? [String: Int] ?? [:]
-        if defaults.string(forKey: Self.workoutLedgerSinceKey) == nil {
-            // The version before kept only today's count: carry it over, and leave earlier days as they were paid.
-            defaults.set(today, forKey: Self.workoutLedgerSinceKey)
-            ledger[today] = defaults.integer(forKey: "activityWorkout")
-        }
+        // The version before kept only today's count: carry it over, and leave earlier days as they were paid.
+        var ledger = workoutLedger
+        ledger[today] = max(ledger[today] ?? 0, defaults.integer(forKey: "activityWorkout"))
+        defaults.set(ledger, forKey: Self.workoutLedgerKey)
+        defaults.set(today, forKey: Self.workoutLedgerSinceKey)
+    }
+
+    /// What a day's workouts still owe: the day (yyyy-MM-dd), the units it comes to, and the EXP. Marks nothing.
+    struct WorkoutOwed: Equatable {
+        let day: String
+        let units: Int
+        let exp: Int
+    }
+
+    /// A day's workout minutes → what is not given yet for that day. `minutes` is that day's total; `day` defaults
+    /// to today. Days older than `ActivityRules.workoutLookbackDays`, or before the record began, owe nothing (nil).
+    func workoutOwed(minutes: Int, on day: Date? = nil, now: Date = Date()) -> WorkoutOwed? {
+        roll(now)
+        startWorkoutLedger(now: now)
+        let today = WorkoutGrowthLog.dayKey(now, calendar: calendar)
         let since = defaults.string(forKey: Self.workoutLedgerSinceKey) ?? today
-        let firstDay = calendar.date(byAdding: .day, value: 1 - ActivityRules.workoutLookbackDays, to: calendar.startOfDay(for: now)) ?? now
-        let oldest = WorkoutGrowthLog.dayKey(firstDay, calendar: calendar)
         let key = WorkoutGrowthLog.dayKey(day ?? now, calendar: calendar)
         // The keys are yyyy-MM-dd, so they compare as dates.
-        guard key >= since, key >= oldest, key <= today else { return 0 }
-        let reward = ActivityRules.workoutReward(minutes: minutes, credited: ledger[key] ?? 0)
-        ledger[key] = reward.units
+        guard key >= since, key >= oldestWorkoutDay(now: now), key <= today else { return nil }
+        let reward = ActivityRules.workoutReward(minutes: minutes, credited: workoutLedger[key] ?? 0)
+        return WorkoutOwed(day: key, units: reward.units, exp: reward.exp)
+    }
+
+    private func markWorkout(_ owed: WorkoutOwed, now: Date) {
+        var ledger = workoutLedger
+        ledger[owed.day] = max(ledger[owed.day] ?? 0, owed.units)
+        let oldest = oldestWorkoutDay(now: now)
         defaults.set(ledger.filter { $0.key >= oldest }, forKey: Self.workoutLedgerKey)
-        return reward.exp
+    }
+
+    /// A day's workout minutes → EXP not given yet for that day, marked as given (see `workoutOwed`).
+    func claimWorkout(minutes: Int, on day: Date? = nil, now: Date = Date()) -> Int {
+        guard let owed = workoutOwed(minutes: minutes, on: day, now: now) else { return 0 }
+        markWorkout(owed, now: now)
+        return owed.exp
     }
 
     /// The first talk today: `ActivityRules.talkEXP`, then 0.
@@ -116,12 +162,30 @@ final class DailyActivity {
         return exp
     }
 
+    /// The first talk today → EXP for the floating one. Returns the EXP given (0 when already given or not saved).
+    func giveTalk(garden: GardenStore, floating raw: String, now: Date = Date()) -> Int {
+        giveOnce("activityTalk", exp: ActivityRules.talkEXP, garden: garden, floating: raw, now: now)
+    }
+
+    /// The first pat today → EXP for the floating one. Returns the EXP given (0 when already given or not saved).
+    func givePet(garden: GardenStore, floating raw: String, now: Date = Date()) -> Int {
+        giveOnce("activityPet", exp: ActivityRules.petEXP, garden: garden, floating: raw, now: now)
+    }
+
+    private func giveOnce(_ key: String, exp: Int, garden: GardenStore, floating raw: String, now: Date) -> Int {
+        roll(now)
+        guard !defaults.bool(forKey: key), garden.reward(exp, floating: raw) != nil else { return 0 }
+        defaults.set(true, forKey: key)
+        return exp
+    }
+
     /// Today's steps → EXP for the floating one (and the others' share), if anything new. Returns (steps, EXP).
     func creditSteps(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (steps: Int, exp: Int)? {
-        guard garden.snapshot.moments >= 3, let steps = await stepsToday(now: now) else { return nil }
-        let exp = claimSteps(steps, now: now)
-        guard exp > 0, garden.reward(exp, floating: raw) != nil else { return nil }
-        return (steps, exp)
+        guard garden.snapshot.moments >= 3, let steps = await stepsToday(now: now), walkingOn else { return nil }
+        let owed = stepsOwed(steps, now: now)
+        guard owed.exp > 0, garden.reward(owed.exp, floating: raw) != nil else { return nil }
+        markSteps(owed.units, now: now)
+        return (steps, owed.exp)
     }
 
     /// Settings → '걸어서 자라기'. On by default; nothing is read before the user took a few photos.
@@ -152,7 +216,11 @@ final class DailyActivity {
     /// workout that reached Health late (after the last check, or after midnight) still counts, once.
     /// The summary is the latest day that gave EXP ("어제 수영 800m" when only yesterday's was new).
     func creditWorkouts(garden: GardenStore, floating raw: String, now: Date = Date()) async -> (summary: WorkoutSummary, exp: Int)? {
-        guard garden.snapshot.moments >= 3, let workouts = await recentWorkouts(now: now) else { return nil }
+        guard garden.snapshot.moments >= 3, workoutOn, let workouts = await recentWorkouts(now: now) else { return nil }
+        // Turned off, or the camera stopped watching, while Health was being read: give nothing.
+        guard workoutOn, !Task.isCancelled else { return nil }
+        startWorkoutLedger(now: now)
+        guard !workouts.isEmpty else { return nil }
         // Wet or sweaty for a while after it (shown even when no EXP is left today).
         if let latest = workouts.max(by: { $0.endDate < $1.endDate }) {
             WorkoutAfterglow(defaults: defaults).record(end: latest.endDate, activity: latest.workoutActivityType)
@@ -161,9 +229,12 @@ final class DailyActivity {
         var total = 0
         var shown: WorkoutSummary?
         for (day, list) in days.sorted(by: { $0.key < $1.key }) {
-            guard var summary = WorkoutSummary(list) else { continue }
-            let exp = claimWorkout(minutes: summary.minutes, on: day, now: now)
-            guard exp > 0, let grower = garden.reward(exp, floating: raw) else { continue }
+            guard var summary = WorkoutSummary(list),
+                  let owed = workoutOwed(minutes: summary.minutes, on: day, now: now), owed.exp > 0 else { continue }
+            // Marked as given only after the floating one got it (a failed save is given again next time).
+            guard let grower = garden.reward(owed.exp, floating: raw) else { continue }
+            markWorkout(owed, now: now)
+            let exp = owed.exp
             // For the 모리랑 운동한 날 calendar, on the day of the workout.
             WorkoutGrowthLog(defaults: defaults, calendar: calendar).record(id: grower.tag, name: grower.name, exp: exp, on: day)
             summary.when = WorkoutSummary.when(day, now: now, calendar: calendar)
@@ -193,7 +264,7 @@ final class DailyActivity {
     }
 
     /// Today's and the last few days' workouts from Health (Apple Watch's 운동 app or any app that saves workouts).
-    /// The first call shows Health's permission sheet. nil when off, unavailable or none.
+    /// The first call shows Health's permission sheet. nil when off or unavailable, empty when there are none.
     func recentWorkouts(now: Date = Date()) async -> [HKWorkout]? {
         guard workoutOn, HKHealthStore.isHealthDataAvailable() else { return nil }
         let types: Set<HKObjectType> = [HKObjectType.workoutType()]
@@ -208,7 +279,7 @@ final class DailyActivity {
             }
             health.execute(query)
         }
-        return workouts.isEmpty ? nil : workouts
+        return workouts
     }
 }
 

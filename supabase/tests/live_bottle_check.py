@@ -22,9 +22,9 @@ a = signup(); b = signup()
 if a and b:
     A, B = a["access_token"], b["access_token"]
     print("A send", req("/rest/v1/rpc/send_bottle", {"p_parent_a": "tori", "p_parent_b": "sia", "p_origin": "마포구", "p_wants_news": True, "p_fast": True}, A))
-    print("A sees", req("/rest/v1/my_bottles?select=direction,parent_a,arrives_at", token=A))
+    print("A sees", req("/rest/v1/rpc/my_bottles?select=direction,parent_a,arrives_at", token=A))
     print("B send", req("/rest/v1/rpc/send_bottle", {"p_parent_a": "nyamo", "p_parent_b": "dia", "p_origin": "성동구", "p_wants_news": False, "p_fast": True}, B))
-    code, rows = req("/rest/v1/my_bottles?select=id,direction,parent_a,origin,arrives_at,opened", token=B)
+    code, rows = req("/rest/v1/rpc/my_bottles?select=id,direction,parent_a,origin,arrives_at,opened", token=B)
     print("B sees", code, rows)
     print("B direct insert", req("/rest/v1/bottles", {"sender": b["user"]["id"], "parent_a": "x", "parent_b": "y", "origin": "z"}, B))
     print("anon rpc", req("/rest/v1/rpc/send_bottle", {"p_parent_a": "x", "p_parent_b": "y", "p_origin": "z", "p_wants_news": False}))

@@ -18,7 +18,7 @@ final class ReportDeskTests: XCTestCase {
 
     func testSuspendedSendersReadWhenTheyCanWriteAgain() {
         let error = SupabaseClient.ServerError.http(400, #"{"code":"P0001","message":"suspended until 2026-12-02"}"#)
-        XCTAssertEqual(error.errorDescription, "운영 규칙을 어긴 편지가 있어서 2026-12-02까지 편지와 친구 요청을 보낼 수 없어요.")
+        XCTAssertEqual(error.errorDescription, "운영 규칙을 어긴 편지가 있어서 2026-12-02까지 편지·친구 요청·유리병을 보낼 수 없어요.")
         XCTAssertEqual(SupabaseClient.ServerError.http(403, "operators only").errorDescription, "운영자만 할 수 있어요.")
     }
 }

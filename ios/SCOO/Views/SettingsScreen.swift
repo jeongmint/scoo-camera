@@ -96,7 +96,7 @@ struct SettingsScreen: View {
     }
 
     private var replyLabel: String {
-        OnDeviceReplies.isAvailable ? "기기 안 AI" : (talkOnline ? "서버 AI" : "앱 안 대답")
+        !talkOnline ? "앱 안 대답" : (OnDeviceReplies.isAvailable ? "기기 안 AI" : "서버 AI")
     }
 
     private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -152,7 +152,7 @@ struct SettingsScreen: View {
     private var talkPage: some View {
         page("대화") {
             Section {
-                LabeledContent("이 iPhone의 대답", value: OnDeviceReplies.isAvailable ? "기기 안 AI (무료)" : replyLabel)
+                LabeledContent("이 iPhone의 대답", value: talkOnline && OnDeviceReplies.isAvailable ? "기기 안 AI (무료)" : replyLabel)
                 Toggle("AI로 대답하기", isOn: Binding(get: { talkOnline }, set: setTalkOnline))
                 if !OnDeviceReplies.isAvailable, let agreed = AIConsent.date() {
                     LabeledContent("바깥 AI 사용 동의", value: agreed.formatted(date: .abbreviated, time: .omitted))

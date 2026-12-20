@@ -23,30 +23,27 @@ struct NewFriendSheet: View {
         }
     }
     var body: some View {
-        VStack(spacing: 16) {
-            Text(heading).font(.subheadline).foregroundStyle(.secondary)
-            SpeciesPortrait(species: meeting.species).frame(width: 200, height: 200)
-            Text(meeting.kind == .starter ? "첫 모리, \(meeting.species.name)" : "새 모리, \(meeting.species.name)")
-                .font(.title3.weight(.semibold))
+        VStack(spacing: 12) {
+            Text(heading).font(.caption).foregroundStyle(.secondary)
+            SpeciesPortrait(species: meeting.species).frame(width: 150, height: 150)
+            Text(meeting.species.name).font(.title3.weight(.semibold))
             if let region = meeting.region, meeting.kind == .starter {
                 HStack(spacing: 6) {
                     ForEach(region.candidateSpecies) { other in
-                        SpeciesPortrait(species: other).frame(width: 34, height: 34)
+                        SpeciesPortrait(species: other).frame(width: 26, height: 26)
                             .opacity(other.id == meeting.species.id ? 1 : 0.35)
                     }
                 }
-                Text("\(region.title)의 다섯 모리 중 하나가 왔어요").font(.caption).foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(region.title)의 다섯 모리 중 하나")
             }
-            if let note = meeting.note { Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-            Text(meeting.kind == .starter
-                 ? "\(LetterWords.withSubject(meeting.species.name)) 카메라 위에 떠 있어요. 눌러서 같이 첫 사진을 찍으면 \(LetterWords.withSubject(meeting.species.name)) 자라요."
-                 : "모리 도감에 들어갔고, 이제 교배할 때 부모로 고를 수 있어요.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if let note = meeting.note { Text(note).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             Button(meeting.kind == .starter ? "같이 첫 사진 찍기" : "반가워!") { dismiss() }
-                .font(.headline).padding(.horizontal, 36).padding(.vertical, 12)
+                .font(.subheadline.weight(.semibold)).padding(.horizontal, 28).padding(.vertical, 9)
                 .background(Palette.moss, in: Capsule()).foregroundStyle(.white)
+                .padding(.top, 6)
         }
-        .padding(28)
+        .padding(24)
         .foregroundStyle(Palette.ink)
         .presentationDetents([.medium])
         .presentationBackground(Palette.cream)

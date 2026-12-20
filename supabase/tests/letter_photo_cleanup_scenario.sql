@@ -4,7 +4,7 @@
 \set ON_ERROR_STOP off
 insert into auth.users (id) values ('aaaaaaaa-0000-4000-8000-000000000001'), ('bbbbbbbb-0000-4000-8000-000000000002'),
                                    ('cccccccc-0000-4000-8000-000000000003');
-update profiles set is_tester = (id = 'cccccccc-0000-4000-8000-000000000003');   -- C is the operator
+update profiles set is_operator = (id = 'cccccccc-0000-4000-8000-000000000003');   -- C is the operator
 select friend_code as b_code from profiles where id = 'bbbbbbbb-0000-4000-8000-000000000002' \gset
 set role authenticated; set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
 select request_friend(:'b_code') is not null as a_asks;

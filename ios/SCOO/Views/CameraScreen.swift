@@ -18,6 +18,7 @@ struct CameraScreen: View {
     @AppStorage("filmedOnce") private var filmedOnce = false
     /// 3×3 guide lines over the preview (never in the photo).
     @AppStorage("showGrid") private var showGrid = false
+    @AppStorage("workoutGrowth") private var workoutGrowth = true
     @AppStorage("talkedOnce") private var talkedOnce = false
     @AppStorage("assignedCompanion") private var assignedRaw = ""
     @AppStorage("district") private var districtRaw = ""
@@ -62,6 +63,8 @@ struct CameraScreen: View {
     /// The zoom when the current pinch started; nil while not pinching.
     @State private var pinchBase: CGFloat?
     @State private var sheet: CameraSheet?
+    /// The small options panel under the mode button.
+    @State private var showOptions = false
     @State private var selectedItem: PhotosPickerItem?
     @State private var importing = false
     @State private var moving = false
@@ -247,13 +250,17 @@ struct CameraScreen: View {
         .task(id: scenePhase == .active && garden.ready && garden.snapshot.moments >= 3) {
             guard scenePhase == .active, garden.ready else { return }
             await creditSteps()
-            refreshAfterglow()
-            await creditWorkouts()
             // Wet after a swim, sweaty after anything else, for a few hours (dries up while the app stays open too).
             refreshAfterglow()
+        }
+        // Workouts: also restarts when 운동하며 자라기 is turned on or off in 설정, without leaving the app.
+        .task(id: watchingWorkouts) {
+            guard watchingWorkouts else { return }
+            await creditWorkouts()
+            refreshAfterglow()
             // A watch workout can reach Health a while later: count it (and show it) when it does, while the app is open.
-            guard garden.snapshot.moments >= 3 else { return }
             for await _ in DailyActivity.shared.workoutUpdates() {
+                guard watchingWorkouts, !Task.isCancelled else { break }
                 await creditWorkouts()
                 refreshAfterglow()
             }
@@ -283,6 +290,9 @@ struct CameraScreen: View {
                 radar.start()
                 notify("주변 친구 보기를 켰어요. 친구에게만 내 대략 위치(100m 단위)가 보이고, 끄면 바로 지워져요.")
             } else { radar.stop() }
+        }
+        .onChange(of: nearbyMeetOn) { _, on in
+            if on { notify("근처 친구 찾기를 켰어요. 켜 둔 동안 같이 켠 근처 사람에게 내 닉네임과 모리가 보여요.") }
         }
         .onChange(of: radar.problem) { _, problem in if let problem { notify(problem); radar.problem = nil; friendRadarOn = radar.isOn } }
         .onChange(of: importing) { _, value in
@@ -528,39 +538,7 @@ struct CameraScreen: View {
                 } label: { Image(systemName: "photo.on.rectangle").font(.system(size: 20)).frame(width: 48, height: 48) }
                     .disabled(blocked).accessibilityLabel("앨범과 사진 불러오기")
                 Spacer()
-                Menu {
-                    // Short rows only: the long choices live in submenus that show the current value.
-                    Picker("촬영 모드", selection: $mode) {
-                        ForEach(CaptureMode.allCases) { value in Text(value.title).tag(value) }
-                    }
-                    .pickerStyle(.inline)
-                    Section {
-                        Picker(selection: Binding(get: { look }, set: { switchLook(to: $0) })) {
-                            ForEach(FilmLook.allCases) { value in Text(value.rawValue).tag(value) }
-                        } label: { Label("필터", systemImage: "camera.filters") }
-                        .pickerStyle(.menu)
-                        .disabled(camera.isRecording)
-                        Picker(selection: Binding(get: { floater?.tag ?? "" }, set: { if !camera.isRecording { companionRaw = $0 } })) {
-                            // Each friend by its own id: two of the same kind are two choices.
-                            ForEach(friends.friends) { friend in
-                                Text(friend.name).tag(Floater.tag(friend))
-                            }
-                            ForEach(babies.breeds) { baby in Text("아기 \(baby.name)").tag(Floater.tag(baby)) }
-                        } label: { Label("떠 있는 모리", systemImage: "sparkles") }
-                        .pickerStyle(.menu)
-                        .disabled(camera.isRecording)
-                        if floater != nil {
-                            Toggle(isOn: $companionInPhoto) { Label("사진에 같이 찍기", systemImage: "person.crop.square") }
-                        }
-                    }
-                    Section {
-                        Toggle(isOn: $showGrid) { Label("격자", systemImage: "square.grid.3x3") }
-                        Toggle(isOn: $friendRadarOn) { Label("주변 친구 보기", systemImage: "location") }
-                        Toggle(isOn: $nearbyMeetOn) { Label("근처 친구 찾기", systemImage: "dot.radiowaves.left.and.right") }
-                    } footer: {
-                        Text("주변 친구 보기: 친구에게만 내 대략 위치가 보여요. 근처 친구 찾기: 켜 둔 동안 같이 켠 근처 사람에게 내 닉네임과 모리가 보여요.")
-                    }
-                } label: {
+                Button { showOptions = true } label: {
                     HStack(spacing: 5) {
                         Text(floater == nil ? mode.title : "\(mode.title) · \(heroName)")
                         if floater != nil && companionInPhoto {
@@ -571,6 +549,16 @@ struct CameraScreen: View {
                         .font(.system(size: 11, weight: .medium)).padding(.horizontal, 15).frame(height: 38)
                         .cameraGlass(in: Capsule())
                 }.disabled(blocked)
+                    .popover(isPresented: $showOptions) {
+                        CameraOptionsPanel(
+                            mode: $mode, look: look, setLook: switchLook(to:),
+                            floaters: floaterChoices,
+                            floating: floater?.tag,
+                            setFloater: { if !camera.isRecording { companionRaw = $0 } },
+                            inPhoto: $companionInPhoto, grid: $showGrid, radar: $friendRadarOn, nearby: $nearbyMeetOn,
+                            recording: camera.isRecording)
+                        .presentationCompactAdaptation(.popover)
+                    }
                     .accessibilityLabel("촬영 모드, \(mode.title), \(heroName), \(companionInPhoto ? "사진에 같이 찍기" : "화면에만")")
                 Spacer()
                 Button { camera.flip() } label: {
@@ -860,8 +848,8 @@ struct CameraScreen: View {
     /// The first talk of the day, once something was heard.
     private func rewardFirstTalk(_ turns: Int) {
         guard turns > 0 else { return }
-        let exp = DailyActivity.shared.claimTalk()
-        guard exp > 0, garden.reward(exp, floating: companionRaw) != nil else { return }
+        let exp = DailyActivity.shared.giveTalk(garden: garden, floating: companionRaw)
+        guard exp > 0 else { return }
         let name = talkPet.name
         Task {
             try? await Task.sleep(for: .seconds(4))
@@ -941,6 +929,11 @@ struct CameraScreen: View {
         afterglowUntil = afterglow == nil ? nil : glow.ends()
     }
 
+    /// Health's workouts are read (and watched) while the app is open, a few photos in, with 운동하며 자라기 on.
+    private var watchingWorkouts: Bool {
+        workoutGrowth && scenePhase == .active && garden.ready && garden.snapshot.moments >= 3
+    }
+
     /// Today's workouts from Health → EXP for the floating friend (10 minutes +5, up to +30 a day, apart from steps).
     private func creditWorkouts() async {
         guard floater != nil, let credit = await DailyActivity.shared.creditWorkouts(garden: garden, floating: companionRaw) else { return }
@@ -966,6 +959,7 @@ struct CameraScreen: View {
     private func startTalk() {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         talkedOnce = true
+        talk.useAI = talkOnline
         talk.useServer = AIConsent.mayUseServer(aiOn: talkOnline)
         let pet = talkPet
         notify("\(LetterWords.withAnd(pet.name)) 이야기 중 · 말풍선을 다시 누르면 끝나요")
@@ -1057,6 +1051,13 @@ struct CameraScreen: View {
     }
 
     /// Changes the film look; the preview follows (`onChange(of: lookRaw)`) and the next photos use it.
+    /// Everyone who can float on the camera, each by its own tag (two of the same kind are two choices).
+    private var floaterChoices: [CameraOptionsPanel.Choice] {
+        let mori = friends.friends.map { CameraOptionsPanel.Choice(id: Floater.tag($0), name: $0.name) }
+        let babyChoices = babies.breeds.map { CameraOptionsPanel.Choice(id: Floater.tag($0), name: "아기 \($0.name)") }
+        return mori + babyChoices
+    }
+
     private func switchLook(to next: FilmLook) {
         guard next != look, !camera.isRecording else { return }
         UISelectionFeedbackGenerator().selectionChanged()
