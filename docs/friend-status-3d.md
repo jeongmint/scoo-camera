@@ -1,4 +1,4 @@
-# 지도 방명록 친구 상태 3D: 1~3주 차 구현 메모
+# 지도 방명록 친구 상태 3D: 1~6주 차 구현 메모
 
 애플워치가 알아본 친구의 상태(누움 · 앉음 · 서 있음 · 걷기 · 뛰기 · 자전거 · 차량)를 지도 방명록 위 작은 3D 아바타로 보여 줘요. 이 문서는 코드가 어디에 있고, 실기기에서 무엇을 확인해야 하는지 적어요.
 
@@ -58,11 +58,43 @@ iPhone ActivityShare ──share_presence(100m) + share_activity──▶ Supaba
 | 상태 머신 · 블렌딩 | 완료. 0.4초 smoothstep 블렌딩, 서기↔앉기는 웅크리기, 누움↔서기는 앉기를 거쳐요. 블렌딩 중 상태가 또 바뀌면 그 자리에서 이어서 | `AvatarAnimator`, `AvatarSystem` (RealityKit ECS) |
 | 가짜 경로 그리지 않기 | 걷기 · 뛰기 · 자전거 · 차량은 제자리의 작은 고리를 돌고, 새 위치가 오면 핀이 1.2초 동안 부드럽게 옮겨가요 | `AvatarClip.loopAround`, `PlaceMapScreen` `.animation` |
 
-순수 로직(상태 · 규칙 · 디바운스 · 포즈 · 블렌딩) 테스트 14개는 Linux Swift 6.0.3에서 통과했어요. `FriendMapTests`와 RealityKit · WatchConnectivity 코드는 Xcode에서만 돌아가요.
+3주 차까지의 순수 로직 테스트 14개는 Linux Swift 6.0.3에서 통과했어요. `FriendMapTests`와 RealityKit · WatchConnectivity 코드는 Xcode에서만 돌아가요.
+
+## 4주 차: 테슬라 모드 (3D 도시)
+
+| 할 일 | 상태 | 어디 |
+| --- | --- | --- |
+| OSM 건물 | 완료. 친구 주변 300m의 z16 타일마다 Overpass에 건물(`building=*`)을 묻고 7일 동안 기기 캐시. 높이는 `height` › `building:levels`×3.2m › 12m | `ios/SCOO/Tesla/CityTiles.swift`, `OSMBuildings` |
+| 좌표 · 돌출 | 완료. 친구 위치 원점 ENU(x 동, y 위, z 남), 귀 자르기 삼각분할, 벽 · 지붕 돌출, 구멍 없는 외곽선만 | `ios/SCOO/Tesla/CityGeometry.swift` |
+| 타일당 메시 합치기 | 완료. 타일마다 몸통 1 + 외곽선 1 = 드로우콜 2개 | `Extruder.city`, `TeslaScene.loadCity` |
+| 어두운 재질 | 완료. Metal 서피스 셰이더 4개(건물 · 모서리 · 바닥 격자 · 친구 둘레 빛), 셰이더가 없으면 기본 재질로 | `ios/SCOO/Tesla/TeslaShaders.metal`, `TeslaMaterials` |
+
+## 5주 차: 지도에서 3D로 이어지기
+
+| 할 일 | 상태 | 어디 |
+| --- | --- | --- |
+| 진입 | 친구 핀 탭 → 지도 카메라(중심 · 거리 · heading · pitch)를 그대로 3D 카메라로 바꿔 시작 | `TeslaCamera.fromMap`, `PlaceMapScreen.openTesla` |
+| 착지 비행 | 1.8초, 구면 좌표 + 거리는 로그로 보간해서 높은 곳에서도 일정한 속도로 내려와요. 끝은 친구 뒤 45° · 90m | `TeslaCamera.blend`, `TeslaCamera.follow` |
+| 둘러보기 | 드래그하면 친구 둘레로 궤도 회전(비행 중이면 바로 끝내고). 장면은 연 순간의 친구 위치 기준이고, 걷는 친구를 따라 움직이는 건 다음 단계 | `TeslaScene.turn(by:)`, `TeslaModeView` |
+| 사진 카드 | 내 사진 중 친구 300m 안에서 찍은 것을 그 자리 공중에 카드로(384px 썸네일, 최대 6장) | `PlaceMapScreen.photoCards(near:)` |
+| 아바타 | 지도와 같은 리그 · 애니메이터를 6배로 | `TeslaScene.avatarScale` |
+
+## 6주 차: 마무리
+
+| 할 일 | 상태 | 어디 |
+| --- | --- | --- |
+| 시간 제한 공유 | 1시간 · 오늘 밤까지 · 끌 때까지. 시간이 지나면 앱이 열릴 때 지워요 | `ActivityShare.Span` |
+| 개인정보 | App Store 답변(피트니스 체크, 정확한 위치에 상태 공유 추가), 개인정보 처리방침, 앱 안 화면 수정 | `docs/app-privacy-answers.md`, `docs/privacy-policy.html`, `PrivacyScreen.swift` |
+| 프로파일링 | 절차 · 결과표 · 안 나올 때 순서. 앱 안 `통계` 토글 | [friend-3d-profiling.md](friend-3d-profiling.md) |
+| 데모 영상 60초 | 대본 | [demo-video-friend-3d.md](demo-video-friend-3d.md) |
+| 기술 블로그 · 이력서 | 초안(숫자는 실측 뒤 채우기) | [friend-3d-story.md](friend-3d-story.md) |
+
+순수 로직 테스트는 모두 24개(상태 · 규칙 · 디바운스 · 포즈 · 블렌딩 · 타일 · 돌출 · 카메라)가 Linux Swift 6.0.3에서 통과했어요.
 
 ## 알아 둘 것
 
 - **App Store**: 워치의 확장 실행 세션(`physical-therapy`)은 데모 · 측정용이에요. 심사에서 용도를 물을 수 있어서, 출시 전에 빼거나 공유를 화면이 켜진 동안으로 줄일지 정해야 해요.
-- **개인정보**: 상태 공유가 생겨서 `docs/privacy-policy.html`, `docs/app-privacy-answers.md`(위치 · 동작 데이터를 친구에게 보여 줌)를 출시 전에 고쳐야 해요. 이번엔 손대지 않았어요.
+- **개인정보**: 6주 차에 답변 · 처리방침 · 앱 화면을 고쳤어요. `PrivacyInfo.xcprivacy`는 그대로예요(추적 없음, 수집 항목 선언은 App Store Connect 답변에서).
+- **OpenStreetMap**: 테슬라 모드는 타일 경계 상자만 Overpass(overpass-api.de)에 보내요. 사용자 정보는 안 보내지만 공용 서버라 출시 전에 요청 빈도(타일당 7일 캐시)를 지키고, 화면에 `© OpenStreetMap contributors`를 둬요. 한국은 건물 높이가 비어 있는 곳이 많아 12m 블록이 자주 나와요.
 - **백그라운드 위치**: 워치가 iPhone 앱을 백그라운드에서 깨우면 새 위치를 받을 수 없어서, 15분 안의 마지막 위치를 써요. 그보다 오래되면 상태만 바꾸고 위치는 그대로 둬요.
 - **Realtime**: `friend_presence`에 읽기 정책이 없어 폴링해요(15초). 리스크 표대로 지도 열렸을 때 5초나 Realtime Broadcast로 줄일 수 있어요.
