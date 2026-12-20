@@ -141,6 +141,7 @@ struct GardenScreen: View {
     @State private var walking = WalkMode.isActive
     @State private var walkMessage: String?
     @State private var dressing = false
+    @State private var showHelp = false
     @ObservedObject private var outfit = OutfitStore.shared
     @StateObject private var locator = DistrictLocator()
     @AppStorage("keepsakePhotoID") private var keepsakeID = ""
@@ -241,63 +242,63 @@ struct GardenScreen: View {
                         Spacer(); stat("지금의 크기", String(format: "%.1f cm", heroGrowth.size))
                         Spacer(); stat("성격", personality.title)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(personality.title, systemImage: "sparkles").font(.subheadline.weight(.medium))
-                        Text(personality.habit).font(.caption).foregroundStyle(.secondary)
-                        Text("자주 찍는 사진에 따라 성격이 조금씩 달라져요.").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20).background(card, in: RoundedRectangle(cornerRadius: 16))
-                    if let keepsake = Keepsake.photo(in: garden.snapshot.photos, chosen: keepsakeID) {
-                        HStack(spacing: 14) {
-                            PhotoThumbnail(url: garden.fileURL(for: keepsake))
-                                .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(heroName)의 애착 사진").font(.subheadline.weight(.medium))
-                                Text(keepsake.date.formatted(date: .long, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                                Text(keepsake.id.uuidString == keepsakeID ? "네가 골라 준 사진이에요." : "제일 반짝이던 순간을 골라 간직하고 있어요. 앨범에서 바꿀 수 있어요.")
-                                    .font(.caption2).foregroundStyle(.secondary)
+                    VStack(spacing: 8) {
+                        Label(personality.habit, systemImage: "sparkles").font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14).padding(.vertical, 11)
+                            .background(card, in: RoundedRectangle(cornerRadius: 14))
+                        if let keepsake = Keepsake.photo(in: garden.snapshot.photos, chosen: keepsakeID) {
+                            HStack(spacing: 10) {
+                                PhotoThumbnail(url: garden.fileURL(for: keepsake))
+                                    .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 7))
+                                Text("애착 사진").font(.caption)
+                                Text("· " + keepsake.date.formatted(.dateTime.month().day())).font(.caption2).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(card, in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityHint("앨범에서 바꿀 수 있어요")
                         }
-                        .padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
                     }
-                    Button { makeFilm() } label: {
-                        menuRow(todayPhotos.isEmpty ? "오늘 찍은 사진이 생기면 필름을 만들어요" : "오늘의 작은 필름 만들기 (\(min(4, todayPhotos.count))장)",
-                                systemImage: "film")
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(todayPhotos.isEmpty)
-                    if floater != nil {
-                        Button { dressing = true } label: {
-                            menuRow(outfit.worn != nil ? "옷 갈아입히기 (지금: \(outfit.kind.title))" : "옷 입히기 (옷 사진 찍기)", systemImage: "tshirt")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                        Button { makeFilm() } label: {
+                            tile("오늘의 필름", systemImage: "film", badge: todayPhotos.isEmpty ? nil : "\(min(4, todayPhotos.count))")
                         }
-                        .buttonStyle(.plain)
-                    }
-                    VStack(spacing: 10) {
-                        if workoutGrowth {
-                            NavigationLink { WorkoutCalendarScreen() } label: { menuRow("모리랑 운동한 날 (달력)", systemImage: "calendar") }
+                        .disabled(todayPhotos.isEmpty)
+                        .opacity(todayPhotos.isEmpty ? 0.45 : 1)
+                        .accessibilityHint(todayPhotos.isEmpty ? "오늘 찍은 사진이 생기면 만들 수 있어요" : "오늘 사진으로 작은 필름을 만들어요")
+                        if floater != nil {
+                            Button { dressing = true } label: {
+                                tile(outfit.worn != nil ? "옷 갈아입기" : "옷 입히기", systemImage: "tshirt")
+                            }
                         }
-                        NavigationLink { FriendBoxScreen() } label: { menuRow("모리 상자 (레벨·성장)", systemImage: "shippingbox") }
-                        NavigationLink { CollectionScreen() } label: { menuRow("모리 도감", systemImage: "square.grid.3x3") }
-                        NavigationLink { BreedScreen() } label: { menuRow("교배하러 가기", systemImage: "heart.circle") }
-                        NavigationLink { BottleScreen() } label: { menuRow("유리병 입양", systemImage: "water.waves") }
-                        NavigationLink { InboxScreen() } label: { menuRow("편지함 · 친구", systemImage: "envelope") }
                         Button { toggleWalk() } label: {
-                            menuRow(walking ? "산책 모드 끝내기" : "산책 모드 시작 (잠금 화면에 함께)", systemImage: walking ? "figure.walk.departure" : "figure.walk")
+                            tile(walking ? "산책 끝" : "산책", systemImage: walking ? "figure.walk.departure" : "figure.walk", on: walking)
                         }
+                        .accessibilityHint(walking ? "" : "잠금 화면에 함께 걸어요")
+                        if workoutGrowth {
+                            NavigationLink { WorkoutCalendarScreen() } label: { tile("운동 달력", systemImage: "calendar") }
+                        }
+                        NavigationLink { FriendBoxScreen() } label: { tile("모리 상자", systemImage: "shippingbox") }
+                        NavigationLink { CollectionScreen() } label: { tile("도감", systemImage: "square.grid.2x2") }
+                        NavigationLink { BreedScreen() } label: { tile("교배", systemImage: "heart.circle") }
+                        NavigationLink { BottleScreen() } label: { tile("유리병", systemImage: "water.waves") }
+                        NavigationLink { InboxScreen() } label: { tile("편지함", systemImage: "envelope") }
                     }
                     .buttonStyle(.plain)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("순간을 먹고, 조금씩 자라요", systemImage: "leaf") .font(.subheadline.weight(.medium))
-                        Text("카메라에 떠 있는 모리가 함께 찍은 사진의 EXP를 받아요. 일상 사진은 +12, 음식 사진은 +20 EXP, 빛과 선명도에 따라 최대 +10을 더 받아요. 100 EXP마다 한 레벨씩 자라요.").font(.caption).lineSpacing(5).foregroundStyle(.secondary)
-                        Text("자동 모드는 기기 안에서 음식 여부를 추정해요. 사진 보너스는 밝기·명암·픽셀 변화량을 이용한 간단한 계산이에요.").font(.caption2).lineSpacing(4).foregroundStyle(.secondary)
-                    }.padding(20).background(card, in: RoundedRectangle(cornerRadius: 16))
-                }.padding(26)
+                }.padding(22)
             }
                 .glassSheet()
                 .navigationTitle(heroName).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showHelp = true } label: { Image(systemName: "questionmark.circle") }
+                            .accessibilityLabel("자라는 방법")
+                            .popover(isPresented: $showHelp) { growthHelp.presentationCompactAdaptation(.popover) }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
+                }
                 .sheet(item: $film) { film in FilmStripSheet(image: film.image) }
                 .sheet(isPresented: $dressing, onDismiss: { if outfit.worn != nil { line = outfit.kind.line } }) {
                     OutfitScreen(name: heroName, fit: heroFit) { undressedPortrait }
@@ -405,14 +406,37 @@ struct GardenScreen: View {
         if let image = renderer.uiImage { film = RenderedFilm(image: image) }
     }
 
-    private func menuRow(_ title: String, systemImage: String) -> some View {
-        HStack {
-            Label(title, systemImage: systemImage).font(.subheadline.weight(.medium))
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption)
+    /// One square button of the menu grid: an icon and a short name.
+    private func tile(_ title: String, systemImage: String, badge: String? = nil, on: Bool = false) -> some View {
+        VStack(spacing: 7) {
+            Image(systemName: systemImage).font(.system(size: 19))
+            Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 20).padding(.vertical, 16)
-        .background(card, in: RoundedRectangle(cornerRadius: 16))
+        .frame(maxWidth: .infinity).frame(height: 70)
+        .background(on ? Palette.sage.opacity(0.45) : card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(alignment: .topTrailing) {
+            if let badge {
+                Text(badge).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Palette.moss, in: Capsule())
+                    .padding(7)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// How growing works, behind the ? button (it used to be a long card at the bottom).
+    private var growthHelp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("떠 있는 모리가 함께 찍은 사진의 EXP를 받아요", systemImage: "camera")
+            Label("일상 +12 · 음식 +20 · 빛과 선명도로 최대 +10", systemImage: "plus.circle")
+            Label("100 EXP마다 한 레벨씩 자라요", systemImage: "leaf")
+            Label("자주 찍는 사진에 따라 성격이 조금씩 달라져요", systemImage: "sparkles")
+            Label("자동 모드는 기기 안에서 음식인지 추정해요", systemImage: "fork.knife")
+        }
+        .font(.caption)
+        .padding(16)
+        .frame(width: 310, alignment: .leading)
     }
 
     private func stat(_ title: String, _ value: String) -> some View {
