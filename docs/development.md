@@ -59,6 +59,7 @@ xcodebuild -project ios/SCOO.xcodeproj -scheme SCOO \
 - **신고 처리**: 운영자 모드 → 신고 처리에서 '문제 없음', '편지 지우기', '지우고 7일 정지' 중에 골라요.
 - **남용 막기**: 대화 AI와 교배 그림은 계정별·전체 하루 한도가 있어요(익명 계정은 더 적게). 친구 코드는 하루 30번까지 넣을 수 있어요. 익명 가입 속도는 Supabase 대시보드 Authentication → Rate Limits에서 정해요.
 - **프로젝트 멈춤 막기**: 무료 Supabase 프로젝트는 일주일 동안 요청이 적으면 멈춰요. GitHub Actions(`.github/workflows/keep-alive.yml`)가 매일 한 번 깨워요.
+- **PR 리뷰**: PR을 열거나 커밋을 올리면 Claude가 리뷰하고 문제 있는 줄에 댓글을 달아요(`.github/workflows/claude-code-review.yml`). 승인 · 머지를 막지는 않아요. 저장소 시크릿 `CLAUDE_CODE_OAUTH_TOKEN`(Mac에서 `claude setup-token`)이 있어야 돌고, 없으면 건너뛰어요.
 
 ## 친구 상태 3D
 
