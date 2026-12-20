@@ -14,13 +14,18 @@
 
 | 이름 | 하는 일 |
 | --- | --- |
-| `profiles` | 계정마다 한 줄(닉네임, 시작한 구, 운영자 여부). 가입하면 자동으로 생겨요 |
+| `profiles` | 계정마다 한 줄(닉네임, 시작한 구, 테스터·운영자 여부). 가입하면 자동으로 생겨요 |
 | `bottles` | 유리병. 바다에 떠 있다가(`receiver` 없음) 다른 사람이 유리병을 띄우면 서로 맞바꿔요 |
-| `my_bottles` (뷰) | 앱이 읽는 내 유리병 목록. 상대방이 누군지는 보여주지 않아요 |
-| `send_bottle(...)` | 유리병 띄우기. 하루 1번(운영자 50번), 운영자만 1분 배송 |
+| `my_bottles()` (함수) | 앱이 읽는 내 유리병 목록. 상대방이 누군지는 보여주지 않아요(2026-12-20부터 뷰 대신 함수) |
+| `send_bottle(...)` | 유리병 띄우기. 하루 1번(테스터 50번), 테스터만 1분 배송 |
 | `open_bottle(id)` | 도착한 유리병 열기(한 번만) |
 
-모든 표에 행 수준 보안(RLS)이 켜져 있고, 유리병은 함수로만 만들고 바꿀 수 있어요. 새 계정은 일반 계정(`is_tester = false`)으로 시작해요. `is_tester`는 운영자 표시예요: 운영자만 하루 50번 띄우고 1분 배송을 쓰며, 앱 설정에 운영자 모드가 보여요(`am_i_operator()`). 운영자 지정은 SQL Editor에서 `update public.profiles set is_tester = true where id = '<계정 번호>';`로 해요.
+모든 표에 행 수준 보안(RLS)이 켜져 있고, 유리병은 함수로만 만들고 바꿀 수 있어요. 새 계정은 일반 계정으로 시작해요. 표시가 둘이에요(2026-12-20부터 나눴어요).
+
+- `is_tester`: 테스트 편의. 하루 50번 띄우기, 1분 배송, 친구 코드 시도 제한 없음. `update public.profiles set is_tester = true where id = '<계정 번호>';`
+- `is_operator`: 운영자. 신고된 편지 보기·처리, 보내기 정지, 앱 설정의 운영자 모드(`am_i_operator()`). `update public.profiles set is_operator = true where id = '<계정 번호>';`
+
+베타 테스터에게는 `is_tester`만 켜요. 둘 다 사용자가 앱에서 스스로 바꿀 수 없어요.
 
 ## 로컬에서 확인
 
@@ -157,3 +162,14 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 한 번에 500장씩 최대 20번(1만 장), 남으면 다음 날 이어서 지워요.
 - 로컬 확인: `tests/letter_photo_cleanup_scenario.sql`.
 - 2026-12-17 서버에 적용했어요(함수 배포, 매일 작업 켜짐). 손으로 한 번 불러서 `{"removed":0}`(200)을 확인했어요. 결과는 SQL Editor에서 `select status_code, content from net._http_response order by created desc limit 5;`로 볼 수 있어요.
+
+## 2026-12-20 보안 점검 반영 (`20261220113044`–`20261220120300`)
+
+- `20261220113044_friend_activity`: 서버에 먼저 직접 적용돼 있던 것을 그대로 옮겨 왔어요(주변 친구의 활동 상태).
+- `bottle_privacy`: 유리병 목록을 `my_bottles()` 함수로 읽어요. `bottle_moments` 정책은 `is_my_sent_bottle()`로 확인해요.
+- `sending_rules`: 정지된 계정은 유리병 보내기·친구 요청 수락도 막혀요(`assert_not_suspended`). 서로 차단한 사람끼리 유리병이 짝지어지지 않아요. 유리병·편지 보내기는 계정마다 하나씩 처리해서(트랜잭션 잠금) 동시에 보내도 하루·분당 한도를 넘지 못해요.
+- `operator_flag`: 운영자 권한을 `is_operator`로 나눴어요(위 설명).
+- `policies_indexes_grants`: RLS 정책을 로그인한 사용자 전용·한 번 계산으로 바꾸고, 외래키 인덱스 3개를 더하고, 쓰지 않는 권한(TRUNCATE 등, 뷰 쓰기)을 걷었어요.
+- **남은 것** `pending/bottles_lockdown.sql`: `bottles` 테이블 읽기 권한과 `my_bottles` 뷰를 없애요. `rpc/my_bottles`를 쓰는 앱(2026-12-20 이후 빌드)만 설치돼 있을 때 적용하고, 적용한 날짜로 `migrations/`에 옮겨요. 그 전까지는 앱을 거치지 않고 `bottles`를 직접 읽으면 상대 계정 번호가 보여요.
+- 로컬 확인: `tests/security_fixes_scenario.sql`.
+- 유출 비밀번호 차단(대시보드 설정)은 이메일·비밀번호 로그인을 쓰지 않아서 해당 없어요.

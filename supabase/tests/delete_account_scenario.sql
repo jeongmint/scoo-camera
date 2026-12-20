@@ -18,4 +18,4 @@ select count(*) as a_gone from auth.users where id = 'aaaaaaaa-0000-4000-8000-00
 select count(*) as bottles_after, count(*) filter (where sender is null) as kept_for_b from bottles;
 select count(*) as friendships_left from friendships;
 set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
-select direction, parent_a from my_bottles order by direction;
+select direction, parent_a from my_bottles() order by direction;

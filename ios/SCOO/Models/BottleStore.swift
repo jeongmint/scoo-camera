@@ -436,7 +436,7 @@ struct SupabaseBottleBackend: BottleBackend {
     var client: SupabaseClient = .shared
     var isOnline: Bool { true }
 
-    /// A row of the `my_bottles` view.
+    /// A row of `my_bottles()` (the other side's account is never in it).
     private struct Row: Decodable {
         let id: UUID
         let direction: String
@@ -460,7 +460,8 @@ struct SupabaseBottleBackend: BottleBackend {
     }
 
     func load() async throws -> [Bottle] {
-        let rows = try await client.select("my_bottles?select=*&order=sent_at.desc", as: [Row].self)
+        // A function, not the table or a view: the bottles table is not readable from the app (20261220120000).
+        let rows = try await client.select("rpc/my_bottles?select=*&order=sent_at.desc", as: [Row].self)
         return rows.map { row in
             // A bottle still waiting at sea for a partner has no arrival time yet.
             Bottle(id: row.id, direction: row.direction == "incoming" ? .incoming : .outgoing,

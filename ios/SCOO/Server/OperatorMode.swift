@@ -1,8 +1,8 @@
 import Foundation
 
 /// 운영자 모드: the test menu (모든 모리 열기, 1분 배송, 첫 모리 다시 받기) for operator accounts only.
-/// The server decides (`am_i_operator`, profiles.is_tester), and also refuses fast delivery and extra bottles
-/// to everyone else; the answer is kept here so the menu shows without waiting.
+/// The server decides (`am_i_operator`, profiles.is_operator; a tester is not an operator). Fast delivery and extra
+/// bottles are the server's to allow (profiles.is_tester); the answer is kept here so the menu shows without waiting.
 enum OperatorMode {
     static let key = "operatorMode"
     /// Settings the test menu switches on. Turned off again for anyone who is not an operator.
