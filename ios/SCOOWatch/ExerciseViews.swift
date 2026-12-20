@@ -34,6 +34,8 @@ struct ExerciseStartView: View {
     /// The pool's lane length in meters, remembered for next time.
     @AppStorage("lapMeters") private var lapMeters = PoolLength.standard
     @State private var custom = false
+    @State private var showsActivity = false
+    @ObservedObject private var sensor = ActivitySensor.shared
 
     private var activity: WatchActivity { WatchActivity(rawValue: activityRaw) ?? .swim }
 
@@ -77,8 +79,12 @@ struct ExerciseStartView: View {
                 if let problem = session.problem {
                     Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
+                Button { showsActivity = true } label: {
+                    Label(sensor.isSharing ? "\(sensor.confirmed?.short ?? "상태") 공유 중" : "지금 상태 공유", systemImage: "figure.wave")
+                }
             }
         }
+        .sheet(isPresented: $showsActivity) { ActivityShareView() }
     }
 
     private var indoorTitle: String { activity == .cycle ? "실내 자전거" : "러닝머신 (실내)" }

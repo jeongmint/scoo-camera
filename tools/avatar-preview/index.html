@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+ body{margin:0;background:#e9ece4;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif}
+ #wrap{position:relative;width:1200px;height:700px}
+ canvas{display:block}
+ .label{position:absolute;width:300px;text-align:center;font-size:20px;font-weight:600;color:#2a3d2e}
+ h1{position:absolute;left:0;top:14px;width:1200px;text-align:center;margin:0;font-size:22px;color:#2a3d2e}
+</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body><div id="wrap"><h1>친구 아바타 · 절차적 로우폴리 리그 (AvatarRig 그대로, 포즈는 AvatarPose.swift 출력)</h1></div>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const poses = await (await fetch('poses.json')).json();
+const W = 1200, H = 700, cols = 4, rows = 2, top = 50, cellW = W / cols, cellH = (H - top) / rows;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio); renderer.setSize(W, H);
+renderer.setClearColor(0xe9ece4); renderer.setScissorTest(true);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById('wrap').appendChild(renderer.domElement);
+
+const col = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+const tint = [0.42, 0.62, 0.47];
+const mat = (c, rough = 0.6, metal = 0, opacity = 1) => new THREE.MeshStandardMaterial({ color: col(...c), roughness: rough, metalness: metal, transparent: opacity < 1, opacity });
+const body = mat(tint), skin = mat([0.98, 0.91, 0.84], 0.7), dark = mat([0.22, 0.22, 0.22], 0.8), legs = mat(tint.map(v => v * 0.65), 0.7);
+const box = (parent, size, pos, m, corner = 0.025) => { const g = new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(corner, Math.min(...size) / 2 - 1e-4)); const o = new THREE.Mesh(g, m); o.position.set(...pos); parent.add(o); return o; };
+const ball = (parent, r, pos, m, scale) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); o.position.set(...pos); if (scale) o.scale.set(...scale); parent.add(o); return o; };
+const pivot = (parent, pos) => { const e = new THREE.Object3D(); e.position.set(...pos); parent.add(e); return e; };
+
+function props() {
+  const wood = mat([0.72, 0.55, 0.38], 0.8), cloth = mat([0.85, 0.88, 0.93], 0.9), metal = mat([0.35, 0.35, 0.35], 0.4, 1), tire = mat([0.12, 0.12, 0.12], 0.9), paint = mat(tint.map(v => v * 0.85), 0.35), glass = mat([0.7, 0.85, 0.95], 0.1, 0, 0.35);
+  const wheel = (p, z, r, x = 0) => ball(p, r, [x, r, z], tire, [0.18, 1, 1]);
+  const stool = new THREE.Object3D(); box(stool, [0.3, 0.06, 0.3], [0, 0.2, -0.09], wood, 0.02); box(stool, [0.06, 0.2, 0.06], [0, 0.1, -0.09], wood, 0);
+  const matE = new THREE.Object3D(); box(matE, [0.55, 0.05, 1.25], [0, 0.025, 0.06], cloth, 0.02); box(matE, [0.34, 0.06, 0.16], [0, 0.07, 0.55], cloth, 0.03);
+  const bike = new THREE.Object3D(); wheel(bike, -0.36, 0.2); wheel(bike, 0.36, 0.2); box(bike, [0.04, 0.04, 0.72], [0, 0.32, 0], metal, 0); box(bike, [0.04, 0.24, 0.04], [0, 0.32, 0.12], metal, 0); box(bike, [0.12, 0.04, 0.16], [0, 0.45, 0.12], tire, 0.015); box(bike, [0.34, 0.03, 0.03], [0, 0.55, -0.32], metal, 0);
+  const car = new THREE.Object3D(); box(car, [0.6, 0.22, 1.0], [0, 0.2, 0], paint, 0.08); box(car, [0.54, 0.2, 0.5], [0, 0.4, 0.08], glass, 0.07);
+  for (const [x, z] of [[-0.3, -0.32], [0.3, -0.32], [-0.3, 0.32], [0.3, 0.32]]) wheel(car, z, 0.1, x);
+  return { stool, mat: matE, bike, car };
+}
+
+function build() {
+  const mover = new THREE.Object3D(), hips = pivot(mover, [0, 0, 0]);
+  const J = {};
+  const spine = pivot(hips, [0, 0, 0]); J.spine = spine;
+  const torso = box(spine, [0.26, 0.36, 0.17], [0, 0.17, 0], body, 0.07);
+  const head = pivot(spine, [0, 0.36, 0]); J.head = head;
+  ball(head, 0.135, [0, 0.13, 0], skin); ball(head, 0.018, [-0.05, 0.15, -0.125], dark); ball(head, 0.018, [0.05, 0.15, -0.125], dark);
+  for (const [side, x] of [[-1, -0.17], [1, 0.17]]) {
+    const L = side < 0 ? 'left' : 'right';
+    const sh = pivot(spine, [x, 0.32, 0]); box(sh, [0.075, 0.2, 0.075], [0, -0.1, 0], body);
+    const el = pivot(sh, [0, -0.2, 0]); box(el, [0.065, 0.17, 0.065], [0, -0.085, 0], skin); ball(el, 0.04, [0, -0.18, 0], skin);
+    J[L + 'UpperArm'] = sh; J[L + 'Forearm'] = el;
+    const hp = pivot(hips, [x * 0.42, 0, 0]); box(hp, [0.095, 0.25, 0.095], [0, -0.125, 0], legs);
+    const kn = pivot(hp, [0, -0.25, 0]); box(kn, [0.085, 0.23, 0.085], [0, -0.115, 0], legs); box(kn, [0.085, 0.035, 0.13], [0, -0.235, -0.025], dark, 0.012);
+    J[L + 'Thigh'] = hp; J[L + 'Shin'] = kn;
+  }
+  const P = props(); for (const p of Object.values(P)) mover.add(p);
+  return { mover, hips, torso, J, P };
+}
+
+const order = ['spine', 'head', 'leftUpperArm', 'leftForearm', 'rightUpperArm', 'rightForearm', 'leftThigh', 'leftShin', 'rightThigh', 'rightShin'];
+const qa = (x, y, z, a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z), a);
+// AvatarRig.apply, line for line.
+function apply(p, rig) {
+  rig.mover.position.set(p.offsetX, 0, p.offsetZ); rig.mover.quaternion.copy(qa(0, 1, 0, p.yaw));
+  rig.hips.position.set(0, p.height, 0); rig.hips.quaternion.copy(qa(1, 0, 0, -p.bodyPitch));
+  order.forEach((name, i) => {
+    const upward = name === 'spine' || name === 'head';
+    const pitch = upward ? -p.pitch[i] : p.pitch[i];
+    rig.J[name].quaternion.copy(qa(1, 0, 0, pitch).multiply(qa(0, 0, 1, -p.roll[i])));
+  });
+  const chest = 1 + p.breath; rig.torso.scale.set(chest, 1, chest);
+  for (const [name, e] of Object.entries(rig.P)) { const w = name === p.prop ? Math.max(0, Math.min(1, p.propWeight)) : 0; e.scale.setScalar(w); e.visible = w > 0.001; }
+}
+
+const scenes = poses.map((p, i) => {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c4b0, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-1.5, 3, 2); scene.add(sun);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.005; scene.add(shadow);
+  const rig = build(); scene.add(rig.mover); apply(p, rig);
+  // AvatarScene.aim at map pitch 40°: elevation 38°, looking at (0, 0.45, 0). Closer than the pin (3.0 vs 4.2) to show detail.
+  const cam = new THREE.PerspectiveCamera(34, cellW / cellH, 0.05, 50);
+  const e = 38 * Math.PI / 180, d = 3.0;
+  cam.position.set(0, 0.45 + d * Math.sin(e), d * Math.cos(e)); cam.lookAt(0, 0.45, 0);
+  const c = i % cols, r = Math.floor(i / cols);
+  const label = document.createElement('div'); label.className = 'label'; label.textContent = p.name;
+  label.style.left = (c * cellW) + 'px'; label.style.top = (top + r * cellH + cellH - 34) + 'px';
+  document.getElementById('wrap').appendChild(label);
+  return { scene, cam, c, r };
+});
+for (const s of scenes) {
+  const x = s.c * cellW, y = H - (top + (s.r + 1) * cellH);
+  renderer.setViewport(x, y, cellW, cellH); renderer.setScissor(x, y, cellW, cellH);
+  renderer.render(s.scene, s.cam);
+}
+window.done = true;
+</script></body></html>

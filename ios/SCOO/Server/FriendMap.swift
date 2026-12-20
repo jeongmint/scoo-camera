@@ -1,0 +1,86 @@
+import Foundation
+import CoreLocation
+
+/// Friends on the map guestbook: where each one is (rounded to about 100 m) and what they are doing, read with
+/// `friends_nearby_v2` every 15 seconds while the map is open. `friend_presence` has no read policy, so there is no
+/// Realtime subscription; polling stops when the map closes or the app goes to the background.
+@MainActor
+final class FriendMap: ObservableObject {
+    struct Friend: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+        let hero: String?
+        let latitude: Double
+        let longitude: Double
+        /// Nil when the friend shares a position (주변 친구 보기) but no state.
+        let activity: FriendActivity?
+        let since: Date?
+        let updatedAt: Date
+
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+
+        func caption(now: Date) -> String {
+            activity?.caption(since: since, now: now) ?? "이 근처에 있어요"
+        }
+    }
+
+    /// One row of `friends_nearby_v2`.
+    struct Row: Decodable {
+        let user_id: UUID
+        let nickname: String?
+        let hero: String?
+        let lat: Double
+        let lng: Double
+        let updated_at: Date
+        let activity: String?
+        let activity_since: Date?
+
+        var friend: Friend {
+            Friend(id: user_id, name: nickname ?? "친구", hero: hero, latitude: lat, longitude: lng,
+                   activity: activity.flatMap(FriendActivity.init(rawValue:)), since: activity_since, updatedAt: updated_at)
+        }
+    }
+
+    @Published private(set) var friends: [Friend] = []
+    @Published private(set) var problem: String?
+
+    nonisolated static let refresh: Duration = .seconds(15)
+    private var loop: Task<Void, Never>?
+
+    func start() {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.load()
+                try? await Task.sleep(for: Self.refresh)
+            }
+        }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+    }
+
+    /// Nearest first is not possible without my own position, so friends are sorted by name for a steady order.
+    static func arrange(_ rows: [Row]) -> [Friend] {
+        rows.map(\.friend).sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
+    }
+
+    private func load() async {
+        guard SupabaseConfig.isConfigured else { return }
+        // Never create an account just to look.
+        guard await SupabaseClient.shared.currentUserID != nil else {
+            friends = []
+            return
+        }
+        do {
+            let rows = try await SupabaseClient.shared.rpc("friends_nearby_v2", [:], as: [Row].self)
+            friends = Self.arrange(rows)
+            problem = nil
+        } catch is CancellationError {
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
