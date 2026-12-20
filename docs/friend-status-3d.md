@@ -83,7 +83,7 @@ iPhone ActivityShare ──share_presence(100m) + share_activity──▶ Supaba
 
 | 할 일 | 상태 | 어디 |
 | --- | --- | --- |
-| 시간 제한 공유 | 1시간 · 오늘 밤까지 · 끌 때까지. 시간이 지나면 앱이 열릴 때 지워요 | `ActivityShare.Span` |
+| 시간 제한 공유 | 1시간 · 오늘까지 · 끌 때까지. 시간이 지나면 앱이 열릴 때 지워요 | `ActivityShare.Span` |
 | 개인정보 | App Store 답변(피트니스 체크, 정확한 위치에 상태 공유 추가), 개인정보 처리방침, 앱 안 화면 수정 | `docs/app-privacy-answers.md`, `docs/privacy-policy.html`, `PrivacyScreen.swift` |
 | 프로파일링 | 절차 · 결과표 · 안 나올 때 순서. 앱 안 `통계` 토글 | [friend-3d-profiling.md](friend-3d-profiling.md) |
 | 데모 영상 60초 | 대본 | [demo-video-friend-3d.md](demo-video-friend-3d.md) |
