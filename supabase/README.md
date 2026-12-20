@@ -157,3 +157,20 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 한 번에 500장씩 최대 20번(1만 장), 남으면 다음 날 이어서 지워요.
 - 로컬 확인: `tests/letter_photo_cleanup_scenario.sql`.
 - 2026-12-17 서버에 적용했어요(함수 배포, 매일 작업 켜짐). 손으로 한 번 불러서 `{"removed":0}`(200)을 확인했어요. 결과는 SQL Editor에서 `select status_code, content from net._http_response order by created desc limit 5;`로 볼 수 있어요.
+
+## 친구 상태 (`20261220113044_friend_activity`)
+
+애플워치가 알아본 상태(누움 · 앉음 · 서 있음 · 걷기 · 뛰기 · 자전거 · 차량)를 친구 지도에 보여 주려고 `friend_presence`에 세 칸을 더했어요. 기존 `share_presence`, `friends_nearby`, `stop_presence`는 그대로예요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `activity` | `lying` · `sitting` · `standing` · `walking` · `running` · `cycling` · `vehicle` · `unknown` |
+| `activity_since` | 지금 상태가 시작된 때. 상태가 바뀔 때만 움직여서 "12분째"가 돼요 |
+| `confidence` | 인식 확신도 0~1 |
+| `share_activity(p_activity, p_confidence)` | 내 상태 올리기. 위치를 공유하고 있을 때(줄이 있을 때)만 반영돼요 |
+| `friends_nearby_v2()` | 친구 위치 + 상태. 친구 · 차단 · 30분 조건은 `friends_nearby`와 같아요 |
+
+- 상태 기록은 쌓지 않아요. 지금 한 줄만 있고, `stop_presence`가 위치와 같이 지워요.
+- `friend_presence`에는 읽기 정책이 없어서 Realtime으로 구독할 수 없어요. 앱은 지도가 열려 있는 동안 15초마다 `friends_nearby_v2`를 불러요.
+- 로컬 확인: `tests/presence_scenario.sql`과 같은 준비(친구 마이그레이션, `20261118000200`, `20261118000300`) 뒤에 이 마이그레이션과 `tests/activity_scenario.sql`. 2026-12-20 확인: 위치 없으면 저장 안 됨, 같은 상태면 시작 시각 유지, 목록 밖 값 거절, 친구만, 30분·차단 뒤 안 보임, `stop_presence`로 같이 지워짐, 비로그인 거부.
+- 2026-12-20 서버에 적용했어요(버전 `20261220113044`).
