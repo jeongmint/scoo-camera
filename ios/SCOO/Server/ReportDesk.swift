@@ -89,10 +89,13 @@ final class ReportDesk: ObservableObject {
         await load(open: open)
     }
 
-    /// The reported letter's photo (operators may read reported photos).
+    /// The reported letter's (or map guestbook, "guestbook/…") photo (operators may read reported photos).
     func photo(_ path: String) async -> Data? {
         if let cached = photos[path] { return cached }
-        guard let data = try? await client.download(bucket: "letters", path: path) else { return nil }
+        let guestbook = path.hasPrefix("guestbook/")
+        let bucket = guestbook ? "guestbook" : "letters"
+        let name = guestbook ? String(path.dropFirst("guestbook/".count)) : path
+        guard let data = try? await client.download(bucket: bucket, path: name) else { return nil }
         photos[path] = data
         return data
     }

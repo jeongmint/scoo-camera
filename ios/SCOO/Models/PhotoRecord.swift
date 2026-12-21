@@ -1,7 +1,8 @@
 import Foundation
 import ImageIO
 
-/// Where a photo was taken, for the map guestbook. Stored only on the device.
+/// Where a photo was taken, for the map guestbook. Stored on the device; a photo shared with friends (친구 공개) also
+/// goes to the server rounded to about 100 m (`Guestbook`).
 struct PhotoLocation: Codable, Equatable {
     var latitude: Double
     var longitude: Double
@@ -38,6 +39,8 @@ struct PhotoRecord: Identifiable, Codable, Equatable {
     /// When the picture itself was taken, if that is not when it was added (an imported photo keeps its own date).
     /// `date` stays the moment it came into the app (today's photos, missions). Older records decode with nil.
     var takenAt: Date? = nil
+    /// 친구 공개 in the map guestbook (uploaded, `Guestbook.share`). Nil or false: 나만 보기.
+    var shared: Bool? = nil
 
     /// The day to print and to give the Photos app: the picture's own date.
     var shotDate: Date { takenAt ?? date }
@@ -52,6 +55,7 @@ struct PhotoRecord: Identifiable, Codable, Equatable {
     }
 
     var isVideo: Bool { videoFilename != nil }
+    var isShared: Bool { shared == true }
 }
 
 struct GardenSnapshot: Codable {

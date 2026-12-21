@@ -322,11 +322,13 @@ actor SupabaseClient {
     }
 
     /// Uploads a file to Storage (`/storage/v1/object/<bucket>/<path>`) as the signed-in user; policies decide where.
-    func upload(bucket: String, path: String, data: Data, contentType: String) async throws {
+    /// `replace`: overwrite a file already there (needs an update policy).
+    func upload(bucket: String, path: String, data: Data, contentType: String, replace: Bool = false) async throws {
         guard let key = SupabaseConfig.anonKey else { throw ServerError.notConfigured }
         let session = try await signIn()
         var request = URLRequest(url: URL(string: "storage/v1/object/\(bucket)/\(path)", relativeTo: SupabaseConfig.url)!)
         request.httpMethod = "POST"
+        if replace { request.setValue("true", forHTTPHeaderField: "x-upsert") }
         request.setValue(key, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -345,6 +347,18 @@ actor SupabaseClient {
         let (data, response) = try await urlSession.data(for: request)
         try Self.check(response, data)
         return data
+    }
+
+    /// Deletes a Storage file the signed-in user may delete (policies decide).
+    func remove(bucket: String, path: String) async throws {
+        guard let key = SupabaseConfig.anonKey else { throw ServerError.notConfigured }
+        let session = try await signIn()
+        var request = URLRequest(url: URL(string: "storage/v1/object/\(bucket)/\(path)", relativeTo: SupabaseConfig.url)!)
+        request.httpMethod = "DELETE"
+        request.setValue(key, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await urlSession.data(for: request)
+        try Self.check(response, data)
     }
 
     /// Calls an Edge Function (`/functions/v1/<name>`) as the signed-in user.

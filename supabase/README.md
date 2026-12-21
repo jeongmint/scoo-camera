@@ -240,3 +240,25 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 이전 TestFlight 빌드는 `exercising`을 모르는 값으로 읽어서 그 친구를 "이 근처에 있어요"로 보여 줘요.
 - 로컬 확인: 위 마이그레이션들 뒤 `tests/status_scenario.sql` 14번. `tests/presence_scenario.sql` 결과는 적용 전과 같아요. 2026-12-21 통과.
 - 2026-12-21 서버에 적용했어요(버전 `20261221051731`).
+
+## 지도 방명록 친구 공개 (`20261221144847_guestbook`)
+
+지도 방명록 사진은 기본이 나만 보기(이 iPhone에만)예요. 사진마다 **친구 공개**로 바꾸면 1600px로 줄이고 메타데이터를 지운 JPEG를 비공개 `guestbook` 버킷 `<내 id>/<사진 id>.jpg`에 올리고, 그날(그 iPhone의 날짜)과 자리(소수점 3자리, 약 100m)를 목록에 둬요. 친구(서로 차단하지 않은)만 보고, 반응과 한 줄을 남겨요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `guestbook_photos` · `guestbook_reactions` · `guestbook_comments` | 정책 없음, 아래 함수로만. 사진이 지워지면 반응·한 줄도 같이(cascade) |
+| `guestbook` 버킷 | 비공개, 2MB, JPEG만. 쓰기·지우기는 내 폴더만, 읽기는 내 것 · 볼 수 있는 친구 사진 · 신고된 사진(운영자) |
+| `guestbook_share(p_id, p_taken_at, p_day, p_lat, p_lng)` | 파일이 올라간 뒤 목록에 넣기(이미 있으면 날짜·자리 고침). 하루 새 사진 50장, 정지된 계정은 막음 |
+| `guestbook_unshare(p_id)` | 나만 보기: 목록·반응·한 줄을 지우고 지울 파일 경로를 돌려줌 |
+| `guestbook_move(p_id, p_lat, p_lng)` | 핀 옮기기(역시 100m 단위) |
+| `guestbook_my_shared()` | 서버에 남아 있는 내 사진 id(운영자가 내린 사진은 앱에서 나만 보기로 돌려놓음) |
+| `guestbook_day(p_day)` · `guestbook_days(p_from, p_to)` | 그날 나와 친구의 사진(반응·한 줄 수 포함), 사진이 있는 날(최대 62일) |
+| `guestbook_photo_reactions` · `guestbook_react` | 💚 🥺 📸 😍 😂 👍 🔥 🎉 중에서 |
+| `guestbook_photo_comments` · `guestbook_comment` · `guestbook_delete_comment` | 한 줄 1~200자, 1분에 10개·하루 200개. 지우기는 쓴 사람이나 사진 주인. 한 줄이 달리면 사진 주인에게 알림(`kind = 'guestbook'`) |
+| `guestbook_report(p_photo, p_comment, p_reason, p_block)` | `reports`에 `photo = 'guestbook/<경로>'` 또는 한 줄 글과 `guestbook_photo` · `guestbook_comment`를 남김. 운영자 화면은 그대로 씀 |
+| `resolve_report` | 지우기 · 정지면 신고된 방명록 사진이나 한 줄도 지우고, 같은 대상의 다른 신고를 닫음 |
+| `stale_guestbook_photos(p_limit)` | `service_role`만. 목록에 없는 지 하루 지난 파일(신고된 사진 제외). `functions/letter-photo-sweep`이 편지 사진과 같이 매일 지워요 |
+
+- 로컬 확인: `operator_mode` · `report_review` · `abuse_limits` · `sending_rules` · `operator_flag` 뒤 이 마이그레이션, `tests/guestbook_scenario.sql`. 2026-12-21 통과.
+- 2026-12-21 서버에 적용했어요(버전 `20261221144847`). 함수 17개가 로컬 테스트본과 같아요(md5 비교).

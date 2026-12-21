@@ -1,10 +1,12 @@
 import SwiftUI
 import MapKit
 
-/// The map guestbook: today's photos that remember where they were taken become small round pins. It starts empty
-/// every day (at local midnight); older photos stay in the album, only the map is cleared.
-/// Friends who share show up too, as small 3D figures doing what their Apple Watch says they are doing (or what they
-/// picked by hand without a watch), rounded to about 100 m and only to friends.
+/// The map guestbook: photos that remember where they were taken become small round pins on their own day. Today is
+/// shown first (it starts empty at local midnight); the date arrows go back to earlier days. A photo stays 나만 보기
+/// unless its owner turns it to 친구 공개: then friends see it too (placed to about 100 m) and can leave a reaction
+/// or one line. Its pin can be moved by hand.
+/// Friends who share show up on today's map as small 3D figures doing what their Apple Watch says they are doing
+/// (or what they picked by hand without a watch), rounded to about 100 m and only to friends.
 struct PlaceMapScreen: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +14,21 @@ struct PlaceMapScreen: View {
     @StateObject private var friendMap = FriendMap()
     @ObservedObject private var share = ActivityShare.shared
     @State private var position: MapCameraPosition = .automatic
-    @State private var selected: PhotoRecord?
+    /// The day on the map (its start): today unless the date arrows moved it.
+    @State private var day = Calendar.current.startOfDay(for: Date())
+    /// Whether `day` is today because the user is on today (it moves on at midnight), not a day they stepped to.
+    @State private var followsToday = true
+    @State private var selected: GuestbookSelection?
+    /// My photo whose pin is being moved: the map shows a marker at its center until 여기로 옮기기 or 취소.
+    @State private var moving: PhotoRecord?
+    /// Where the moving marker's tip is, in the map's coordinate space.
+    @State private var moveSpot: CGPoint?
+    /// Friends' shared photos on `day`, and mine as the server has them (for their reaction counts).
+    @State private var friendPhotos: [Guestbook.Pin] = []
+    @State private var myServerPins: [UUID: Guestbook.Pin] = [:]
+    /// Days with friends' shared photos (last two months), for the date arrows.
+    @State private var serverDays: Set<String> = []
+    @State private var guestbookProblem: String?
     /// The friend shown in 3D 지도, and where the map camera was when they were tapped.
     @State private var map3DFriend: FriendMap.Friend?
     @State private var map3DCamera: MapCamera?
@@ -24,12 +40,14 @@ struct PlaceMapScreen: View {
     @State private var notice: String?
     /// The map camera, read every frame by the friend pins only (so the rest of this screen is not redrawn).
     @StateObject private var aim = MapAim()
-    /// Today's photos with a place, worked out when the photos or the day change rather than on every redraw.
+    /// My photos on `day` with a place, worked out when the photos or the day change rather than on every redraw.
     @State private var pinned: [Pin] = []
-    /// Moves the pins to the new day at midnight while the map stays open.
+    /// Moves today's map to the new day at midnight while the map stays open.
     @State private var midnight: Task<Void, Never>?
     @State private var showsRecordings = false
     @State private var asksSpan = false
+
+    private static let mapSpace = "guestbook-map"
 
     private struct Pin: Identifiable {
         let photo: PhotoRecord
@@ -37,15 +55,17 @@ struct PlaceMapScreen: View {
         var id: UUID { photo.id }
     }
 
-    private func pinPhotos(now: Date = Date()) {
+    private var isToday: Bool { Calendar.current.isDateInToday(day) }
+
+    private func pinPhotos() {
         let calendar = Calendar.current
         pinned = garden.snapshot.photos.compactMap { photo in
-            guard calendar.isDate(photo.date, inSameDayAs: now), let place = photo.location else { return nil }
+            guard calendar.isDate(photo.shotDate, inSameDayAs: day), let place = photo.location else { return nil }
             return Pin(photo: photo, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
         }
     }
 
-    /// Clears the pins when the day changes, then waits for the next midnight.
+    /// Back to today when the day changes while today is shown, then waits for the next midnight.
     private func waitForMidnight() {
         midnight?.cancel()
         midnight = Task {
@@ -53,58 +73,46 @@ struct PlaceMapScreen: View {
             guard let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) else { return }
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
             guard !Task.isCancelled else { return }
-            pinPhotos()
+            catchUpWithToday()
             waitForMidnight()
         }
     }
 
+    /// The map was on today and the date has changed since: show the new today (an earlier day picked with the
+    /// arrows stays).
+    private func catchUpWithToday() {
+        let today = Calendar.current.startOfDay(for: Date())
+        if followsToday && day != today { show(day: today) } else { pinPhotos() }
+    }
+
     var body: some View {
         NavigationStack {
-            Map(position: $position) {
-                ForEach(pinned) { pin in
-                    Annotation(pin.photo.date.formatted(date: .abbreviated, time: .omitted), coordinate: pin.coordinate) {
-                        Button { selected = pin.photo } label: {
-                            PhotoThumbnail(url: garden.fileURL(for: pin.photo))
-                                .frame(width: 44, height: 44)
-                                .clipShape(Circle())
-                                .overlay { Circle().stroke(.white, lineWidth: 2.5) }
-                                .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(pin.photo.date.formatted(date: .long, time: .shortened))에 찍은 사진")
+            MapReader { proxy in
+                map
+                    .safeAreaInset(edge: .top) { topBar }
+                    .safeAreaInset(edge: .bottom) {
+                        if let moving { movePanel(moving, proxy: proxy) } else { bottomPanel }
                     }
-                }
-                ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
-                    Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
-                        AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D, aim: aim) {
-                            openMap3D(friend)
-                        }
-                    }
-                    .annotationTitles(.hidden)
-                }
             }
-            .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-            .mapControls {
-                MapCompass()
-                MapPitchToggle()
-            }
-            // The 3D figures turn and tilt with the map. Only `AimedFriendPin` observes `aim`.
-            .onMapCameraChange(frequency: .continuous) { context in
-                aim.follow(context.camera)
-            }
-            .safeAreaInset(edge: .bottom) { bottomPanel }
             .navigationTitle("지도 방명록")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Palette.cream, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button { showsRecordings = true } label: { Label("워치 녹화 파일", systemImage: "waveform.path.ecg") }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel("더 보기")
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
             }
-            .sheet(item: $selected) { photo in PhotoDetail(photo: photo).environmentObject(garden) }
+            .sheet(item: $selected, onDismiss: { Task { await loadGuestbook() } }) { selection in
+                GuestbookPhotoSheet(selection: selection) { photo in startMoving(photo) }
+                    .environmentObject(garden)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showsRecordings) { RecordingsSheet() }
             .confirmationDialog("얼마 동안 공유할까요?", isPresented: $asksSpan, titleVisibility: .visible) {
                 ForEach(ActivityShare.Span.allCases, id: \.self) { span in
@@ -129,6 +137,7 @@ struct PlaceMapScreen: View {
             friendMap.start()
             share.expireIfNeeded()
         }
+        .task { await openGuestbook() }
         .onDisappear {
             friendMap.stop()
             midnight?.cancel()
@@ -136,14 +145,15 @@ struct PlaceMapScreen: View {
             opening = nil
         }
         .onChange(of: friendMap.refreshes) { _, _ in friendsRefreshed() }
-        .onChange(of: garden.snapshot.photos.count) { _, _ in pinPhotos() }
+        .onChange(of: garden.snapshot.photos) { _, _ in pinPhotos() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 // The day may have changed while the app was away (a sleeping task can wake late).
-                pinPhotos()
+                catchUpWithToday()
                 waitForMidnight()
                 share.expireIfNeeded()
                 friendMap.start()
+                Task { await loadGuestbook() }
             } else {
                 friendMap.stop()
             }
@@ -151,35 +161,266 @@ struct PlaceMapScreen: View {
         .animation(.easeInOut(duration: 1.2), value: friendMap.friends)
     }
 
-    private var bottomPanel: some View {
-        VStack(spacing: 8) {
-            Toggle(isOn: Binding(get: { share.isOn }, set: { on in if on { asksSpan = true } else { share.setOn(false) } })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("내 상태 공유").font(.subheadline.weight(.semibold))
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Text(myLine(now: context.date)).font(.caption).foregroundStyle(.secondary)
+    // MARK: Map
+
+    private var map: some View {
+        Map(position: $position) {
+            ForEach(pinned.filter { $0.id != moving?.id }) { pin in
+                Annotation("", coordinate: pin.coordinate, anchor: .bottom) {
+                    GuestbookPhotoPin(label: pin.photo.shotDate.formatted(date: .omitted, time: .shortened),
+                                      hearts: myServerPins[pin.id]?.reactions ?? 0,
+                                      ringed: pin.photo.isShared) {
+                        selected = .mine(pin.photo.id)
+                    } thumbnail: {
+                        PhotoThumbnail(url: garden.fileURL(for: pin.photo), maxPixel: 160)
                     }
+                    .accessibilityLabel("\(pin.photo.shotDate.formatted(date: .long, time: .shortened))에 찍은 내 사진")
+                }
+                .annotationTitles(.hidden)
+            }
+            ForEach(friendPhotos) { photo in
+                Annotation("", coordinate: CLLocationCoordinate2D(latitude: photo.lat, longitude: photo.lng), anchor: .bottom) {
+                    GuestbookPhotoPin(label: photo.name, hearts: photo.reactions, ringed: true) {
+                        selected = .friend(photo)
+                    } thumbnail: {
+                        GuestbookImage(path: photo.path)
+                    }
+                    .accessibilityLabel("\(photo.name)님의 사진, \(photo.taken_at.formatted(date: .omitted, time: .shortened))")
+                }
+                .annotationTitles(.hidden)
+            }
+            // What friends are doing is about now: only on today's map.
+            if isToday && moving == nil {
+                ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
+                    Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
+                        AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D, aim: aim) {
+                            openMap3D(friend)
+                        }
+                    }
+                    .annotationTitles(.hidden)
                 }
             }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                if share.watchIsActive(now: context.date) {
-                    Label("워치가 상태를 알아서 바꿔요", systemImage: "applewatch")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    statePicker
+        }
+        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls { MapScaleView() }
+        // The 3D figures turn and tilt with the map. Only `AimedFriendPin` and `MapAngleButtons` observe `aim`.
+        .onMapCameraChange(frequency: .continuous) { context in
+            aim.follow(context.camera)
+        }
+        .overlay {
+            if let moving {
+                GeometryReader { geometry in
+                    let frame = geometry.frame(in: .named(Self.mapSpace))
+                    MovingPhotoMarker(url: garden.fileURL(for: moving))
+                        .position(x: geometry.size.width / 2, y: geometry.size.height / 2 - MovingPhotoMarker.height / 2)
+                        .onAppear { moveSpot = CGPoint(x: frame.midX, y: frame.midY) }
+                        .onChange(of: geometry.size) { _, _ in moveSpot = CGPoint(x: frame.midX, y: frame.midY) }
                 }
+                .allowsHitTesting(false)
+            }
+        }
+        // The marker and the map share this space, so the marker's tip converts to the coordinate under it.
+        .coordinateSpace(.named(Self.mapSpace))
+    }
+
+    /// The date arrows, with the 3D and north buttons on the right.
+    private var topBar: some View {
+        ZStack(alignment: .top) {
+            HStack(spacing: 2) {
+                Button { if let previous = previousDay { show(day: previous) } } label: {
+                    Image(systemName: "chevron.left").font(.subheadline.weight(.semibold)).frame(width: 40, height: 38)
+                }
+                .disabled(previousDay == nil || moving != nil)
+                .accessibilityLabel("이전 날")
+                Text(dayTitle).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                    .frame(minWidth: 96)
+                    .accessibilityAddTraits(.isHeader)
+                Button { if let next = nextDay { show(day: next) } } label: {
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).frame(width: 40, height: 38)
+                }
+                .disabled(nextDay == nil || moving != nil)
+                .accessibilityLabel("다음 날")
+            }
+            .background(Palette.cream, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+            MapAngleButtons(aim: aim) { camera in
+                withAnimation(.easeInOut(duration: 0.5)) { position = .camera(camera) }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 12)
+        }
+        .padding(.top, 8)
+    }
+
+    // MARK: Days
+
+    private var dayTitle: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "오늘" }
+        if calendar.isDateInYesterday(day) { return "어제" }
+        return day.formatted(.dateTime.month().day().weekday(.abbreviated))
+    }
+
+    /// Days that have something on the map: my photos with a place, and friends' shared photos.
+    private var photoDays: Set<String> {
+        var days = serverDays
+        for photo in garden.snapshot.photos where photo.location != nil { days.insert(Guestbook.dayKey(photo.shotDate)) }
+        return days
+    }
+
+    private var previousDay: Date? {
+        let current = Guestbook.dayKey(day)
+        return photoDays.filter { $0 < current }.max().flatMap(Self.date(from:))
+    }
+
+    private var nextDay: Date? {
+        let today = Calendar.current.startOfDay(for: Date())
+        guard day < today else { return nil }
+        let current = Guestbook.dayKey(day), todayKey = Guestbook.dayKey(today)
+        let next = photoDays.filter { $0 > current && $0 < todayKey }.min().flatMap(Self.date(from:))
+        return next ?? today
+    }
+
+    private static func date(from key: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: key).map { Calendar.current.startOfDay(for: $0) }
+    }
+
+    private func show(day newDay: Date) {
+        day = newDay
+        followsToday = Calendar.current.isDateInToday(newDay)
+        selected = nil
+        pinPhotos()
+        friendPhotos = []
+        myServerPins = [:]
+        // Frame that day's photos (the map stays where it is on a day without any).
+        let points = pinned.map(\.coordinate)
+        if !points.isEmpty { withAnimation { position = .region(Self.region(around: points)) } }
+        Task { await loadGuestbook(frameFriends: points.isEmpty) }
+    }
+
+    private static func region(around points: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
+        let lats = points.map(\.latitude), lngs = points.map(\.longitude)
+        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lngs.min()! + lngs.max()!) / 2)
+        let span = MKCoordinateSpan(latitudeDelta: max(0.006, (lats.max()! - lats.min()!) * 1.6),
+                                    longitudeDelta: max(0.006, (lngs.max()! - lngs.min()!) * 1.6))
+        return MKCoordinateRegion(center: center, span: span)
+    }
+
+    // MARK: Guestbook
+
+    /// First open: which of my photos are still 친구 공개, the days to step through, then today's shared photos.
+    private func openGuestbook() async {
+        guard await Guestbook.shared.isAvailable() else { return }
+        if let ids = try? await Guestbook.shared.mySharedIDs() { await garden.reconcileShared(ids) }
+        if let days = try? await Guestbook.shared.recentDays(until: Date()) { serverDays = days }
+        await loadGuestbook()
+    }
+
+    /// Friends' shared photos on the day shown, and my shared ones' counts. Without an account the map is mine only.
+    private func loadGuestbook(frameFriends: Bool = false) async {
+        guard await Guestbook.shared.isAvailable() else { friendPhotos = []; myServerPins = [:]; return }
+        let asked = day
+        do {
+            let pins = try await Guestbook.shared.day(asked)
+            guard asked == day else { return }
+            friendPhotos = pins.filter { !$0.mine }
+            myServerPins = Dictionary(pins.filter(\.mine).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            guestbookProblem = nil
+            if frameFriends, !friendPhotos.isEmpty {
+                let points = friendPhotos.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
+                withAnimation { position = .region(Self.region(around: points)) }
+            }
+        } catch {
+            guestbookProblem = error.localizedDescription
+        }
+    }
+
+    private func startMoving(_ photo: PhotoRecord) {
+        selected = nil
+        moving = photo
+        guard let place = photo.location else { return }
+        let camera = aim.camera
+        withAnimation {
+            position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                                         distance: min(camera?.distance ?? 800, 800), heading: camera?.heading ?? 0, pitch: 0))
+        }
+    }
+
+    private func movePanel(_ photo: PhotoRecord, proxy: MapProxy) -> some View {
+        VStack(spacing: 10) {
+            Text("지도를 움직여 사진을 둘 자리에 맞춰 주세요.").font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if photo.isShared {
+                Text("친구에게는 옮긴 자리도 100m 단위로 보여요.").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 10) {
+                Button("취소") { moving = nil }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                Button("여기로 옮기기") {
+                    guard let spot = moveSpot, let coordinate = proxy.convert(spot, from: .named(Self.mapSpace)) else { return }
+                    moving = nil
+                    Task {
+                        await garden.move(photo, to: PhotoLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+                        await loadGuestbook()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: Bottom panel
+
+    private var bottomPanel: some View {
+        VStack(spacing: 8) {
+            if isToday {
+                Toggle(isOn: Binding(get: { share.isOn }, set: { on in if on { asksSpan = true } else { share.setOn(false) } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("내 상태 공유").font(.subheadline.weight(.semibold))
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            Text(myLine(now: context.date)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    if share.watchIsActive(now: context.date) {
+                        Label("워치가 상태를 알아서 바꿔요", systemImage: "applewatch")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        statePicker
+                    }
+                }
+            } else {
+                Button { show(day: Calendar.current.startOfDay(for: Date())) } label: {
+                    Label("오늘로 돌아가기", systemImage: "arrow.uturn.forward").font(.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let notice {
                 Text(notice).font(.caption.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let problem = share.problem ?? friendMap.problem {
+            if let problem = share.problem ?? friendMap.problem ?? guestbookProblem {
                 Text(problem).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(summary).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.cream.opacity(0.96), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }
@@ -294,8 +535,17 @@ struct PlaceMapScreen: View {
     }
 
     private var summary: String {
-        let photos = pinned.isEmpty ? "오늘 사진을 찍으면 그 자리에 작은 핀이 남아요. 지도는 매일 새로 시작해요." : "오늘 다녀간 곳 \(pinned.count)군데"
-        return friendMap.friends.isEmpty ? photos : "\(photos) · 친구 \(friendMap.friends.count)명"
+        let mine = pinned.count, friends = friendPhotos.count
+        var parts: [String] = []
+        if mine == 0 && friends == 0 {
+            parts.append(isToday ? "오늘 사진을 찍으면 그 자리에 작은 핀이 남아요. 지도는 매일 새로 시작해요."
+                                 : "이날은 지도에 남은 사진이 없어요.")
+        } else {
+            if mine > 0 { parts.append("\(isToday ? "오늘" : "이날") 다녀간 곳 \(mine)군데") }
+            if friends > 0 { parts.append("친구 사진 \(friends)장") }
+        }
+        if isToday && !friendMap.friends.isEmpty { parts.append("친구 \(friendMap.friends.count)명") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -330,7 +580,8 @@ struct AimedFriendPin: View {
     }
 }
 
-/// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) over a caption.
+/// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) standing on a green disc,
+/// with what they are doing in a speech bubble.
 struct FriendPin: View {
     /// RealityKit views cost memory and GPU time each; past this many friends the rest are emoji.
     static let limit3D = 6
@@ -345,30 +596,165 @@ struct FriendPin: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                if in3D {
-                    FriendAvatar3D(activity: friend.activity, seed: friend.id, heading: heading, pitch: pitch)
-                        .frame(width: side, height: side)
-                        .animation(.easeOut(duration: 0.25), value: side)
-                } else {
-                    Text(friend.activity?.emoji ?? "📍")
-                        .font(.system(size: 26))
-                        .frame(width: 44, height: 44)
-                        .background(.white, in: Circle())
-                        .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
-                }
+            VStack(spacing: 0) {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text("\(friend.name) · \(friend.caption(now: context.date))")
-                        .font(.caption2.weight(.medium))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.ultraThinMaterial, in: Capsule())
+                    SpeechBubble(name: friend.name, line: friend.caption(now: context.date))
+                }
+                .padding(.bottom, 2)
+                ZStack(alignment: .bottom) {
+                    // The ground under their feet.
+                    Ellipse()
+                        .fill(Palette.sage.opacity(0.45))
+                        .overlay { Ellipse().stroke(Palette.moss.opacity(0.7), lineWidth: 1.5) }
+                        .frame(width: (in3D ? side : 44) * 0.7, height: (in3D ? side : 44) * 0.2)
+                    if in3D {
+                        FriendAvatar3D(activity: friend.activity, seed: friend.id, heading: heading, pitch: pitch)
+                            .frame(width: side, height: side)
+                            .animation(.easeOut(duration: 0.25), value: side)
+                    } else {
+                        Text(friend.activity?.emoji ?? "📍")
+                            .font(.system(size: 26))
+                            .frame(width: 44, height: 44)
+                            .background(.white, in: Circle())
+                            .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
+                            .padding(.bottom, 4)
+                    }
                 }
             }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(friend.name), \(friend.caption(now: Date()))")
+    }
+}
+
+/// "테스트친구 / 앉아 있어요" over a friend.
+struct SpeechBubble: View {
+    let name: String
+    let line: String
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(name).font(.caption2.weight(.bold)).foregroundStyle(Palette.moss)
+            Text(line).font(.caption2.weight(.medium)).foregroundStyle(Palette.ink)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(alignment: .bottom) {
+            BubbleTail().fill(.white).frame(width: 12, height: 6).offset(y: 5.5)
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+        .padding(.bottom, 6)
+    }
+}
+
+private struct BubbleTail: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// A photo on the map guestbook: a round thumbnail (green ring when friends can see it), a heart when it has
+/// reactions, and a small label (the time for mine, the name for a friend's).
+struct GuestbookPhotoPin<Thumbnail: View>: View {
+    let label: String
+    let hearts: Int
+    let ringed: Bool
+    let action: () -> Void
+    @ViewBuilder let thumbnail: () -> Thumbnail
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                thumbnail()
+                    .frame(width: 48, height: 48)
+                    .clipShape(Circle())
+                    .overlay { Circle().stroke(ringed ? Palette.moss : .white, lineWidth: 3) }
+                    .overlay(alignment: .topTrailing) {
+                        if hearts > 0 {
+                            HStack(spacing: 1) {
+                                Image(systemName: "heart.fill").font(.system(size: 9, weight: .bold))
+                                if hearts > 1 { Text("\(hearts)").font(.system(size: 9, weight: .bold)) }
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4).frame(minWidth: 18, minHeight: 18)
+                            .background(Color(red: 0.93, green: 0.39, blue: 0.45), in: Capsule())
+                            .overlay { Capsule().stroke(.white, lineWidth: 1.5) }
+                            .offset(x: 6, y: -4)
+                        }
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Palette.cream, in: Capsule())
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The marker held at the map's center while a photo's pin is being moved; its tip is the new spot.
+struct MovingPhotoMarker: View {
+    static let height: CGFloat = 64
+    let url: URL
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PhotoThumbnail(url: url, maxPixel: 160)
+                .frame(width: 52, height: 52)
+                .clipShape(Circle())
+                .overlay { Circle().stroke(Palette.moss, lineWidth: 3) }
+            BubbleTail().fill(Palette.moss).frame(width: 14, height: 12)
+        }
+        .frame(height: Self.height)
+        .shadow(color: .black.opacity(0.3), radius: 4, y: 3)
+    }
+}
+
+/// 3D/2D and 북 (north up), next to the date arrows. They move the map camera from where it is now.
+struct MapAngleButtons: View {
+    @ObservedObject var aim: MapAim
+    let move: (MapCamera) -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button {
+                guard let camera = aim.camera else { return }
+                move(MapCamera(centerCoordinate: camera.centerCoordinate, distance: camera.distance,
+                               heading: camera.heading, pitch: aim.pitch > 5 ? 0 : 60))
+            } label: {
+                Text(aim.pitch > 5 ? "2D" : "3D").font(.caption.weight(.bold))
+                    .frame(width: 40, height: 40)
+                    .background(Palette.cream, in: Circle())
+            }
+            .accessibilityLabel(aim.pitch > 5 ? "위에서 보기" : "비스듬히 보기")
+            Button {
+                guard let camera = aim.camera else { return }
+                move(MapCamera(centerCoordinate: camera.centerCoordinate, distance: camera.distance, heading: 0, pitch: camera.pitch))
+            } label: {
+                VStack(spacing: 0) {
+                    Image(systemName: "location.north.fill").font(.system(size: 9))
+                        .foregroundStyle(.red)
+                        .rotationEffect(.degrees(-aim.heading))
+                    Text("북").font(.caption2.weight(.bold))
+                }
+                .frame(width: 40, height: 40)
+                .background(Palette.cream, in: Circle())
+            }
+            .accessibilityLabel("북쪽을 위로")
+        }
+        .foregroundStyle(Palette.ink)
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
     }
 }
 
