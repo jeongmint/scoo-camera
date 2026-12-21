@@ -32,9 +32,11 @@ final class FriendActivityTests: XCTestCase {
         let hanging = try XCTUnwrap(WristFeatures(samples(gravity: (0.98, 0.1, 0.1), wobble: 0.01)))
         XCTAssertGreaterThan(hanging.armTilt, 75)
         XCTAssertEqual(hanging.sway, 0.01, accuracy: 0.0001)
-        // Left or right wrist: the sign of x does not matter.
-        let otherWrist = try XCTUnwrap(WristFeatures(samples(gravity: (-0.98, 0.1, 0.1), wobble: 0.01)))
-        XCTAssertEqual(otherWrist.armTilt, hanging.armTilt, accuracy: 0.0001)
+        XCTAssertGreaterThan(hanging.handDown, 0.95)
+        // Hand raised (holding the phone up): just as steep, but up.
+        let raised = try XCTUnwrap(WristFeatures(samples(gravity: (-0.98, 0.1, 0.1), wobble: 0.01)))
+        XCTAssertEqual(raised.armTilt, hanging.armTilt, accuracy: 0.0001)
+        XCTAssertLessThan(raised.handDown, -0.95)
         let flat = try XCTUnwrap(WristFeatures(samples(gravity: (0.05, 0, -1), wobble: 0)))
         XCTAssertLessThan(flat.armTilt, 5)
         XCTAssertEqual(flat.sway, 0, accuracy: 1e-9)
@@ -54,6 +56,8 @@ final class FriendActivityTests: XCTestCase {
     func testPostures() {
         var rules = PostureHeuristic()
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 80, sway: 0.01), motion: nil, now: 0).activity, .standing)
+        // Lying in bed looking at the phone: the forearm is steep but the hand is up. Not "standing".
+        XCTAssertEqual(rules.classify(WristFeatures(armTilt: 80, sway: 0.01, handDown: false), motion: nil, now: 0).activity, .unknown)
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 40, sway: 0.01), motion: nil, now: 0).activity, .unknown, "애매하면 '가만히 있어요'")
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 10, sway: 0.02), motion: nil, now: 0).activity, .sitting)
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 10, sway: 0.01, count: 3), motion: nil, now: 0).activity, .unknown, "읽은 게 너무 적으면 모름")

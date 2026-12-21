@@ -21,6 +21,10 @@ struct ActivityShareView: View {
                         if sensor.isSharing {
                             Text("지금 \(sensor.guess.short) · \(Int((sensor.confidence * 100).rounded()))% · \(sensor.source)")
                                 .font(.footnote).foregroundStyle(.secondary)
+                            if let arm = sensor.features {
+                                Text("팔 \(arm.handDown >= 0 ? "↓" : "↑")\(Int(arm.armTilt.rounded()))°")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                             if let battery = sensor.battery.label(now: context.date) {
                                 Text(battery).font(.footnote).foregroundStyle(.secondary)
                             }

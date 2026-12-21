@@ -82,8 +82,9 @@ struct MotionReading: Equatable, Sendable {
     var confidence: Int
 }
 
-/// One wrist reading from device motion, in g, in the watch's frame. On the wrist the watch's x axis runs along the
-/// forearm (3 o'clock toward the hand on the left wrist), so how much of gravity falls on x says how steep the arm is.
+/// One wrist reading from device motion, in g. On the wrist the watch's x axis runs along the forearm, so how much of
+/// gravity falls on x says how steep the arm is. The watch turns its readings so that +x always points toward the hand
+/// (`ActivitySensor`): then gravity on +x means the hand hangs down, on −x that it is raised.
 struct WristSample: Equatable, Sendable {
     var time: TimeInterval
     var gravity: (x: Double, y: Double, z: Double)
@@ -109,6 +110,8 @@ struct WristFeatures: Equatable, Sendable {
     var sway: Double
     /// How far the screen faces sideways, 0 (up or down) … 1 (on its side), from gravity on the y axis.
     var sideways: Double
+    /// −1 (hand straight up) … 0 (forearm flat) … 1 (hand hanging straight down).
+    var handDown: Double
     var count: Int
 
     init?(_ window: [WristSample]) {
@@ -119,6 +122,7 @@ struct WristFeatures: Equatable, Sendable {
         let gz = window.map(\.gravity.z).reduce(0, +) / n
         let length = max((gx * gx + gy * gy + gz * gz).squareRoot(), 1e-6)
         armTilt = asin(min(abs(gx) / length, 1)) * 180 / .pi
+        handDown = max(-1, min(gx / length, 1))
         sideways = min(abs(gy) / length, 1)
         let magnitudes = window.map { ($0.acceleration.x * $0.acceleration.x + $0.acceleration.y * $0.acceleration.y + $0.acceleration.z * $0.acceleration.z).squareRoot() }
         let mean = magnitudes.reduce(0, +) / n
@@ -126,10 +130,11 @@ struct WristFeatures: Equatable, Sendable {
         count = window.count
     }
 
-    init(armTilt: Double, sway: Double, sideways: Double = 0, count: Int = 50) {
+    init(armTilt: Double, sway: Double, sideways: Double = 0, handDown: Bool = true, count: Int = 50) {
         self.armTilt = armTilt
         self.sway = sway
         self.sideways = sideways
+        self.handDown = (handDown ? 1 : -1) * sin(armTilt * .pi / 180)
         self.count = count
     }
 }
@@ -137,6 +142,7 @@ struct WristFeatures: Equatable, Sendable {
 /// The v0 rules (기획서 · 워치 상태 인식):
 /// - moving: what the coprocessor says, when it is at least medium sure;
 /// - arm hanging down → standing; arm flat (desk, lap) → sitting; flat and very still for 5 minutes → lying;
+/// - hand raised steeply (holding the phone up, in bed or anywhere) says nothing about the body → `unknown`;
 /// - in between, or too few readings → `unknown` ("가만히 있어요") with a low confidence.
 /// Keeps how long the wrist has been still, so feed it windows in order.
 struct PostureHeuristic: Sendable {
@@ -173,6 +179,8 @@ struct PostureHeuristic: Sendable {
         }
         if features.armTilt >= Self.hangingTilt {
             stillSince = nil
+            // Hand up, not down: lying in bed holding the phone looks the same as standing with it. Not "standing".
+            guard features.handDown > 0 else { return (.unknown, 0.3) }
             // Steeper is surer, up to 0.8: the wrist alone cannot rule out sitting with the arm hanging off a chair.
             return (.standing, min(0.5 + (features.armTilt - Self.hangingTilt) / 40 * 0.3, 0.8))
         }

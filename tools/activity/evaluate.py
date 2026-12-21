@@ -110,6 +110,7 @@ def features(rows: list[list[float]]) -> dict[str, float] | None:
     spread = [math.sqrt(sum((r[i] - g) ** 2 for r in rows) / n) for i, g in zip(range(3), (gx, gy, gz))]
     return {
         'armTilt': math.degrees(math.asin(min(abs(gx) / length, 1))),
+        'handDown': max(-1.0, min(gx / length, 1.0)),
         'sway': sway,
         'sideways': min(abs(gy) / length, 1),
         'count': n,
@@ -139,6 +140,8 @@ class Rules:
             return 'unknown', 0.2
         if f['armTilt'] >= c['hangingTilt']:
             self.still_since = None
+            if f['handDown'] <= 0:
+                return 'unknown', 0.3
             return 'standing', min(0.5 + (f['armTilt'] - c['hangingTilt']) / 40 * 0.3, 0.8)
         if f['armTilt'] <= c['flatTilt']:
             if f['sway'] < c['stillSway']:
