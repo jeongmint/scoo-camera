@@ -25,75 +25,138 @@ struct MoriPicture: View {
     }
 }
 
-/// Pick what to do with Mori (remembered), then the pool's lane length or indoors/outdoors.
+/// Two pages, turned with the crown. Page 1: Mori, what we will do (last time's choice, tap to change) and one big
+/// start button. Page 2: 지금 상태 공유. The round button at the top left of page 1 shows the shared state and jumps
+/// to page 2, so the second page is never hidden.
 struct ExerciseStartView: View {
     @EnvironmentObject private var session: ExerciseSession
     @EnvironmentObject private var phone: PhoneLink
     @AppStorage("watchActivity") private var activityRaw = WatchActivity.swim.rawValue
     @AppStorage("watchIndoor") private var indoor = false
-    /// The pool's lane length in meters, remembered for next time.
     @AppStorage("lapMeters") private var lapMeters = PoolLength.standard
-    @State private var custom = false
-    @State private var showsActivity = false
+    @State private var page = 0
+    @State private var showsSetup = false
     @ObservedObject private var sensor = ActivitySensor.shared
 
     private var activity: WatchActivity { WatchActivity(rawValue: activityRaw) ?? .swim }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                MoriPicture().frame(height: 60)
-                Text("\(Particle.with(phone.name)) 뭐 할까?").font(.headline).multilineTextAlignment(.center)
-                Picker("운동", selection: $activityRaw) {
-                    ForEach(WatchActivity.allCases) { item in
-                        Label(item.title, systemImage: item.symbol).tag(item.rawValue)
-                    }
-                }
-                .frame(height: 50)
-                if activity == .swim {
-                    Picker("레인 길이", selection: presetSelection) {
-                        ForEach(PoolLength.presets, id: \.self) { Text(PoolLength.label($0)).tag($0) }
-                        Text("직접 고르기").tag(PoolLength.customTag)
-                    }
-                    .frame(height: 50)
-                    if custom || !PoolLength.isPreset(lapMeters) {
-                        Picker("길이", selection: customMeters) {
-                            ForEach(Array(PoolLength.customRange), id: \.self) { Text("\($0)m").tag($0) }
-                        }
-                        .frame(height: 50)
-                    }
-                } else if activity.canBeIndoor {
-                    Toggle(indoorTitle, isOn: $indoor)
-                }
-                Button {
-                    Task { await session.start(activity, lapLength: lapMeters, indoor: indoor) }
-                } label: {
-                    if session.phase == .starting {
-                        Label("준비 중…", systemImage: "hourglass")
-                    } else {
-                        Label(startTitle, systemImage: activity.symbol)
-                    }
-                }
-                .tint(activity.tint)
-                .disabled(session.phase == .starting)
-                if let problem = session.problem {
-                    Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                Button { showsActivity = true } label: {
-                    Label(sensor.isSharing ? "\(sensor.confirmed?.short ?? "상태") 공유 중" : "지금 상태 공유", systemImage: "figure.wave")
-                }
+        NavigationStack {
+            TabView(selection: $page) {
+                startPage.tag(0)
+                ActivityShareView().tag(1)
             }
+            .tabViewStyle(.verticalPage)
         }
-        .sheet(isPresented: $showsActivity) { ActivityShareView() }
+        .sheet(isPresented: $showsSetup) { ExerciseSetupView() }
     }
 
-    private var indoorTitle: String { activity == .cycle ? "실내 자전거" : "러닝머신 (실내)" }
+    private var startPage: some View {
+        VStack(spacing: 6) {
+            MoriPicture()
+                .frame(minHeight: 36, maxHeight: 80)
+                .layoutPriority(-1)
+            Text("\(Particle.with(phone.name)) 뭐 할까?")
+                .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            Button { showsSetup = true } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: activity.symbol)
+                    Text(summary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Color.gray.opacity(0.25), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(summary), 바꾸기")
+            if let problem = session.problem {
+                Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Task { await session.start(activity, lapLength: lapMeters, indoor: indoor) }
+            } label: {
+                if session.phase == .starting {
+                    Label("준비 중…", systemImage: "hourglass")
+                } else {
+                    Text("같이 시작").font(.headline)
+                }
+            }
+            .tint(activity.tint)
+            .disabled(session.phase == .starting)
+            .accessibilityLabel(startTitle)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { withAnimation { page = 1 } } label: {
+                    if sensor.isSharing {
+                        Text(sensor.confirmed?.emoji ?? "…")
+                    } else {
+                        Image(systemName: "figure.wave")
+                    }
+                }
+                .tint(sensor.isSharing ? Color.indigo : nil)
+                .accessibilityLabel(sensor.isSharing ? "\(sensor.confirmed?.short ?? "상태") 공유 중" : "지금 상태 공유")
+            }
+        }
+    }
+
+    /// "수영 · 25m", "달리기 · 실내", "요가".
+    private var summary: String {
+        if activity == .swim { return "\(activity.title) · \(PoolLength.label(lapMeters))" }
+        if activity.canBeIndoor { return "\(activity.title) · \(indoor ? "실내" : "실외")" }
+        return activity.title
+    }
 
     private var startTitle: String {
         switch activity {
         case .swim: "\(PoolLength.label(lapMeters)) 같이 수영"
         case .other: "같이 운동"
         default: "같이 \(activity.title)"
+        }
+    }
+}
+
+/// What to do with Mori (remembered), then the pool's lane length or indoors/outdoors. Opened from the start page.
+struct ExerciseSetupView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("watchActivity") private var activityRaw = WatchActivity.swim.rawValue
+    @AppStorage("watchIndoor") private var indoor = false
+    /// The pool's lane length in meters, remembered for next time.
+    @AppStorage("lapMeters") private var lapMeters = PoolLength.standard
+    @State private var custom = false
+
+    private var activity: WatchActivity { WatchActivity(rawValue: activityRaw) ?? .swim }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Picker("운동", selection: $activityRaw) {
+                    ForEach(WatchActivity.allCases) { item in
+                        Label(item.title, systemImage: item.symbol).tag(item.rawValue)
+                    }
+                }
+                if activity == .swim {
+                    Picker("레인 길이", selection: presetSelection) {
+                        ForEach(PoolLength.presets, id: \.self) { Text(PoolLength.label($0)).tag($0) }
+                        Text("직접 고르기").tag(PoolLength.customTag)
+                    }
+                    if custom || !PoolLength.isPreset(lapMeters) {
+                        Picker("길이", selection: customMeters) {
+                            ForEach(Array(PoolLength.customRange), id: \.self) { Text("\($0)m").tag($0) }
+                        }
+                        .pickerStyle(.wheel)
+                        .frame(height: 60)
+                    }
+                } else if activity.canBeIndoor {
+                    Toggle(activity == .cycle ? "실내 자전거" : "러닝머신 (실내)", isOn: $indoor)
+                }
+            }
+            .navigationTitle("뭐 할까?")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("완료") { dismiss() } }
+            }
         }
     }
 

@@ -1,57 +1,57 @@
 import SwiftUI
 
 /// 지금 상태 공유: what the watch thinks you are doing, whether it is being shared, and the week-2 tools
-/// (labeled recordings, battery runs). Opened from the start screen.
+/// (labeled recordings, battery runs) further down. The start screen's second page (inside its NavigationStack).
 struct ActivityShareView: View {
     @ObservedObject private var sensor = ActivitySensor.shared
     @ObservedObject private var recorder = SensorRecorder.shared
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 8) {
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        VStack(spacing: 2) {
-                            Text((sensor.confirmed ?? sensor.guess).emoji).font(.system(size: 44))
-                            if let confirmed = sensor.confirmed {
-                                Text(confirmed.caption(since: sensor.confirmedSince, now: context.date))
-                                    .font(.headline).multilineTextAlignment(.center)
-                            } else {
-                                Text(sensor.isSharing ? "알아보는 중…" : "꺼져 있어요").font(.headline)
-                            }
-                            if sensor.isSharing {
-                                Text("지금 \(sensor.guess.short) · \(Int((sensor.confidence * 100).rounded()))% · \(sensor.source)")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                if let battery = sensor.battery.label(now: context.date) {
-                                    Text(battery).font(.footnote).foregroundStyle(.secondary)
-                                }
+        ScrollView {
+            VStack(spacing: 8) {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    VStack(spacing: 2) {
+                        Text((sensor.confirmed ?? sensor.guess).emoji).font(.system(size: 44))
+                        if let confirmed = sensor.confirmed {
+                            Text(confirmed.caption(since: sensor.confirmedSince, now: context.date))
+                                .font(.headline).multilineTextAlignment(.center)
+                        } else {
+                            Text(sensor.isSharing ? "알아보는 중…" : "꺼져 있어요").font(.headline)
+                        }
+                        if sensor.isSharing {
+                            Text("지금 \(sensor.guess.short) · \(Int((sensor.confidence * 100).rounded()))% · \(sensor.source)")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            if let battery = sensor.battery.label(now: context.date) {
+                                Text(battery).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    Button {
-                        sensor.isSharing ? sensor.stopSharing() : sensor.startSharing()
-                    } label: {
-                        Label(sensor.isSharing ? "공유 멈추기" : "친구에게 상태 공유",
-                              systemImage: sensor.isSharing ? "stop.fill" : "figure.wave")
-                    }
-                    .tint(sensor.isSharing ? .red : .green)
-                    .disabled(recorder.label != nil)
-                    if let problem = sensor.problem {
-                        Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    Text("iPhone 스쿠의 지도 방명록에서 ‘내 상태 공유’를 켜야 친구에게 보여요.")
-                        .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    NavigationLink("녹화 모드") { RecordingView() }
-                    NavigationLink("배터리 기록") { BatteryRunsView() }
-                    Picker("읽는 빈도", selection: $sensor.rate) {
-                        Text("5Hz").tag(5.0)
-                        Text("10Hz").tag(10.0)
-                    }
-                    .frame(height: 44)
                 }
+                Button {
+                    sensor.isSharing ? sensor.stopSharing() : sensor.startSharing()
+                } label: {
+                    Label(sensor.isSharing ? "공유 멈추기" : "친구에게 상태 공유",
+                          systemImage: sensor.isSharing ? "stop.fill" : "figure.wave")
+                }
+                .tint(sensor.isSharing ? .red : .green)
+                .disabled(recorder.label != nil)
+                if let problem = sensor.problem {
+                    Text(problem).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                Text("iPhone 스쿠의 지도 방명록에서 ‘내 상태 공유’를 켜야 친구에게 보여요.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("만드는 사람용").font(.caption2).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                NavigationLink("녹화 모드") { RecordingView() }
+                NavigationLink("배터리 기록") { BatteryRunsView() }
+                Picker("읽는 빈도", selection: $sensor.rate) {
+                    Text("5Hz").tag(5.0)
+                    Text("10Hz").tag(10.0)
+                }
+                .frame(height: 44)
             }
-            .navigationTitle("지금 상태")
         }
+        .navigationTitle("내 상태")
     }
 }
 

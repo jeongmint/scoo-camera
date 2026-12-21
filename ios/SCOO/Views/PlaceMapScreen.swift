@@ -220,7 +220,7 @@ struct PlaceMapScreen: View {
             return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))\(how)" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
         }
         return share.isOn
-            ? "워치 스쿠에서 ‘지금 상태 공유’를 켜거나, 아래에서 지금 상태를 골라 주세요. 위치는 100m 단위로만."
+            ? "워치 스쿠의 ‘내 상태’에서 공유를 켜거나, 아래에서 지금 상태를 골라 주세요. 위치는 100m 단위로만."
             : "켜면 워치가 알아본 상태(또는 직접 고른 상태)와 100m 단위 위치를 친구에게만 보여 줘요."
     }
 
@@ -381,7 +381,7 @@ struct RecordingsSheet: View {
         NavigationStack {
             List {
                 if files.isEmpty {
-                    Text("워치 스쿠 › 지금 상태 공유 › 녹화 모드에서 자세마다 10분씩 녹화하면 여기로 와요.")
+                    Text("워치 스쿠 › 내 상태 › 녹화 모드에서 자세마다 10분씩 녹화하면 여기로 와요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     Section {
