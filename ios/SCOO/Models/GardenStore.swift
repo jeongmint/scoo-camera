@@ -66,6 +66,15 @@ actor PhotoRepository {
         return next
     }
 
+    /// Changes one photo's record (its place on the map, 친구 공개). Nil when the photo is gone.
+    func update(_ id: UUID, _ change: (inout PhotoRecord) -> Void) throws -> GardenSnapshot? {
+        var next = try load()
+        guard let index = next.photos.firstIndex(where: { $0.id == id }) else { return nil }
+        change(&next.photos[index])
+        try persist(next)
+        return next
+    }
+
     func delete(_ photo: PhotoRecord) throws -> GardenSnapshot {
         var next = try load()
         next.photos.removeAll { $0.id == photo.id }
@@ -144,8 +153,42 @@ final class GardenStore: ObservableObject {
     }
 
     func delete(_ photo: PhotoRecord) async {
-        do { snapshot = try await repository.delete(photo); WidgetBridge.publish(snapshot) }
+        do {
+            snapshot = try await repository.delete(photo)
+            WidgetBridge.publish(snapshot)
+            // A photo shared in the map guestbook leaves friends' maps with it.
+            if photo.isShared { Task { try? await Guestbook.shared.unshare(photo.id) } }
+        }
         catch { message = error.localizedDescription }
+    }
+
+    /// Moves a photo's pin on the map guestbook (and on friends' maps, rounded, when it is shared).
+    func move(_ photo: PhotoRecord, to place: PhotoLocation) async {
+        do {
+            guard let next = try await repository.update(photo.id, { $0.location = place }) else { return }
+            snapshot = next
+            if photo.isShared { try await Guestbook.shared.move(photo.id, to: place) }
+        } catch { message = error.localizedDescription }
+    }
+
+    /// Photos the server no longer lists (an operator took one down, or this phone uses another account now)
+    /// go back to 나만 보기.
+    func reconcileShared(_ onServer: Set<UUID>) async {
+        let gone = snapshot.photos.filter { $0.isShared && !onServer.contains($0.id) }
+        for photo in gone {
+            if let next = try? await repository.update(photo.id, { $0.shared = nil }) { snapshot = next }
+        }
+    }
+
+    /// 친구 공개 (uploads the photo, its day and its place rounded to about 100 m) or 나만 보기 (takes it off the server).
+    func setShared(_ photo: PhotoRecord, _ shared: Bool) async throws {
+        if shared {
+            guard let place = photo.location else { throw SCOOError.message("자리가 있는 사진만 지도 방명록에 올릴 수 있어요.") }
+            try await Guestbook.shared.share(photo, file: fileURL(for: photo), place: place)
+        } else {
+            try await Guestbook.shared.unshare(photo.id)
+        }
+        if let next = try await repository.update(photo.id, { $0.shared = shared }) { snapshot = next }
     }
 
     func fileURL(for photo: PhotoRecord) -> URL {
