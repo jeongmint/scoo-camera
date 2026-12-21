@@ -13,7 +13,7 @@ struct ActivityShareView: View {
                     VStack(spacing: 2) {
                         Text((sensor.confirmed ?? sensor.guess).emoji).font(.system(size: 44))
                         if let confirmed = sensor.confirmed {
-                            Text(confirmed.caption(since: sensor.confirmedSince, now: context.date))
+                            Text(confirmed.caption(detail: sensor.workout, since: sensor.confirmedSince, now: context.date))
                                 .font(.headline).multilineTextAlignment(.center)
                         } else {
                             Text(sensor.isSharing ? "알아보는 중…" : "꺼져 있어요").font(.headline)

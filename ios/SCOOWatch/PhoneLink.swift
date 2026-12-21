@@ -55,8 +55,11 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     /// Sends a confirmed state to the iPhone. `sendMessage` wakes the iPhone app so it can upload at once; when the
     /// iPhone cannot be reached the latest state waits in the application context (only the last one matters).
-    func sendActivity(_ activity: FriendActivity, confidence: Double) {
-        deliver(["activity": activity.rawValue, "confidence": confidence, "at": Date().timeIntervalSince1970])
+    /// `detail`: the workout's raw value with `exercising` ("swim"), shown to friends as "운동 중 · 수영".
+    func sendActivity(_ activity: FriendActivity, confidence: Double, detail: String? = nil) {
+        var payload: [String: Any] = ["activity": activity.rawValue, "confidence": confidence, "at": Date().timeIntervalSince1970]
+        if let detail { payload["detail"] = detail }
+        deliver(payload)
     }
 
     /// Sharing was turned off on the watch: the iPhone takes the state (and the rounded position) off the server.

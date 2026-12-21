@@ -1,10 +1,14 @@
 import Foundation
 
 /// What a friend is doing right now, as the Apple Watch recognizes it. The raw values are the server's
-/// `friend_presence.activity` values (`20261220113044_friend_activity`). Shared by the iPhone app and the watch app.
+/// `friend_presence.activity` values (`20261220113044_friend_activity`, `exercising` from `20261221051731_exercising`).
+/// Shared by the iPhone app and the watch app.
 /// Plain Foundation only, so the rules can be tested anywhere.
 enum FriendActivity: String, CaseIterable, Codable, Sendable {
     case lying, sitting, standing, walking, running, cycling, vehicle
+    /// A workout runs on the watch that is not one of the moving states (swimming, yoga, tennis…). Which one goes
+    /// alongside as `detail` (the watch workout's raw value, `exerciseName`).
+    case exercising
     /// Stopped, but the posture is not clear enough to say which (low confidence). Shown as "가만히 있어요".
     case unknown
 
@@ -18,6 +22,7 @@ enum FriendActivity: String, CaseIterable, Codable, Sendable {
         case .running: "🏃"
         case .cycling: "🚴"
         case .vehicle: "🚗"
+        case .exercising: "🤸"
         case .unknown: "🙂"
         }
     }
@@ -32,6 +37,7 @@ enum FriendActivity: String, CaseIterable, Codable, Sendable {
         case .running: "뛰는 중"
         case .cycling: "자전거 타는 중"
         case .vehicle: "차로 이동 중"
+        case .exercising: "운동 중"
         case .unknown: "가만히 있어요"
         }
     }
@@ -46,6 +52,7 @@ enum FriendActivity: String, CaseIterable, Codable, Sendable {
         case .running: "뛰기"
         case .cycling: "자전거"
         case .vehicle: "차량"
+        case .exercising: "운동"
         case .unknown: "멈춤"
         }
     }
@@ -55,6 +62,16 @@ enum FriendActivity: String, CaseIterable, Codable, Sendable {
 
     /// The postures a recording can be labeled with (week 2), in the order they are offered.
     static let recordable: [FriendActivity] = [.lying, .sitting, .standing, .walking, .running, .cycling, .vehicle]
+    /// What can be picked by hand on an iPhone with no watch.
+    static let pickable: [FriendActivity] = recordable + [.exercising]
+
+    /// The watch workouts (`WatchActivity` raw values) and their names, for "운동 중 · 수영". Unknown ones show no name.
+    static let exerciseNames: [String: String] = [
+        "swim": "수영", "run": "달리기", "walk": "걷기", "cycle": "자전거", "hike": "등산", "strength": "근력 운동",
+        "yoga": "요가", "pilates": "필라테스", "dance": "춤", "tennis": "테니스", "badminton": "배드민턴",
+    ]
+
+    static func exerciseName(_ detail: String?) -> String? { detail.flatMap { exerciseNames[$0] } }
 
     /// "방금", "12분째", "1시간 5분째". Under a minute is "방금"; a time in the future (clock skew) is "방금" too.
     static func durationLabel(since: Date, now: Date) -> String {
@@ -65,10 +82,12 @@ enum FriendActivity: String, CaseIterable, Codable, Sendable {
         return rest == 0 ? "\(hours)시간째" : "\(hours)시간 \(rest)분째"
     }
 
-    /// "앉아 있어요 · 12분째", or just the title when the start is not known.
-    func caption(since: Date?, now: Date) -> String {
-        guard let since else { return title }
-        return "\(title) · \(Self.durationLabel(since: since, now: now))"
+    /// "앉아 있어요 · 12분째", "운동 중 · 수영 · 12분째", or without the time when the start is not known.
+    func caption(detail: String? = nil, since: Date?, now: Date) -> String {
+        var line = title
+        if self == .exercising, let name = Self.exerciseName(detail) { line += " · \(name)" }
+        guard let since else { return line }
+        return "\(line) · \(Self.durationLabel(since: since, now: now))"
     }
 }
 

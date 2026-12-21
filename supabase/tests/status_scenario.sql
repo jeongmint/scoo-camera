@@ -1,6 +1,6 @@
 -- Run after the activity_scenario.sql setup (friends migrations, 20261118000200, 20261118000300,
--- 20261220113044_friend_activity.sql), 20261220130820_friend_status_split.sql and 20261221045145_manual_status.sql,
--- on a fresh database.
+-- 20261220113044_friend_activity.sql), 20261220130820_friend_status_split.sql, 20261221045145_manual_status.sql and
+-- 20261221051731_exercising.sql, on a fresh database.
 -- A and B are friends, C is a stranger. Expected values are in the column names.
 \set ON_ERROR_STOP off
 \pset format unaligned
@@ -138,7 +138,29 @@ set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000
 select stop_status();
 select stop_presence();
 
--- 14. Signed-out callers are refused; the old share_activity is gone.
+-- 14. A workout on the watch: "운동 중" with its name. Another workout moves the start; a posture clears the name;
+--     a name that is not a plain word is refused, and one sent with a posture is not kept.
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('exercising', 0.95, 37.5, 127.0, null, false, 'swim') as true_exercising;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
+select activity as exercising, activity_detail as swim from friends_nearby_v2();
+reset role; update friend_presence set activity_since = now() - interval '12 minutes' where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('exercising', 0.95, null, null, null, false, 'swim') as true_same_workout;
+reset role; select extract(minute from now() - activity_since)::int as minutes_12_kept from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('exercising', 0.95, null, null, null, false, 'yoga') as true_other_workout;
+reset role; select (now() - activity_since) < interval '1 minute' as true_since_moved_for_yoga from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('sitting', 0.6, null, null, null, false, 'swim') as true_sitting_with_name;
+reset role; select activity_detail is null as true_name_dropped from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select share_status('exercising', 0.95, null, null, null, false, 'Swim; drop') as error_bad_detail;
+select share_status('walking', 0.9) as true_old_build_call;
+select stop_status();
+reset role; select count(*) as rows_0_after_off from friend_presence where user_id = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+-- 15. Signed-out callers are refused; the old share_activity is gone.
 set role anon;
 select share_status('walking', 0.5) as error_anon_share;
 select stop_status() as error_anon_stop;

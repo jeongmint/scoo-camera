@@ -15,6 +15,11 @@ final class AvatarPoseTests: XCTestCase {
         XCTAssertEqual(AvatarClip.state(.lying).pose(at: 0).bodyPitch, -.pi / 2, accuracy: 1e-6)
         XCTAssertEqual(AvatarClip.state(.cycling).pose(at: 0).prop, .bike)
         XCTAssertEqual(AvatarClip.state(.vehicle).pose(at: 0).prop, .car)
+        // 운동 중: jumping jacks in place, arms overhead half a beat in, facing the viewer.
+        XCTAssertEqual(AvatarClip.state(.exercising).pose(at: 0).yaw, .pi)
+        XCTAssertGreaterThan(AvatarClip.state(.exercising).pose(at: 0.4)[roll: .leftUpperArm], 2.5)
+        XCTAssertLessThan(AvatarClip.state(.exercising).pose(at: 0)[roll: .leftUpperArm], 0.2)
+        XCTAssertEqual(AvatarAnimator.route(from: .state(.exercising), to: .state(.sitting)), [AvatarClip.crouch, .state(.sitting)])
         XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).height, 0.5)
         // In place, the figure turns to the pin camera (+Z); lying already shows its face.
         XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).yaw, .pi)

@@ -225,3 +225,18 @@ python3 scripts/generate_xcodeproj.py --paid-team
 
 - 로컬 확인: 위 두 마이그레이션 + 이 마이그레이션 뒤 `tests/status_scenario.sql` 13번(열 이름이 기댓값). 2026-12-20 모두 통과.
 - 2026-12-21 서버에 적용했어요(버전 `20261221045145`).
+
+## 운동 중 (`20261221051731_exercising`)
+
+워치로 수영 · 요가 · 근력 · 테니스 같은 운동을 하는 동안에는 팔 자세로 짐작하면 엉뚱한 상태가 나와서, 상태를 `exercising`으로 보내고 운동 종류를 같이 보내요. 친구에게는 `운동 중 · 수영 · 12분째`. 달리기 · 걷기 · 등산 · 자전거는 지금처럼 뛰는 중 · 걷는 중 · 자전거예요. 심박수 · 거리 같은 운동 기록은 보내지 않아요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `activity` 제약 | `exercising` 추가 |
+| `activity_detail` | 운동 종류(`swim`, `yoga` …, 영문 소문자 1~20자). `exercising`일 때만 남기고 다른 상태면 비워요. 운동이 바뀌면 `activity_since`도 새로 |
+| `share_status(…, p_detail default null)` | 이전 빌드 호출은 그대로 동작 |
+| `friends_nearby_v2()` | 끝에 `activity_detail` 열 추가 |
+
+- 이전 TestFlight 빌드는 `exercising`을 모르는 값으로 읽어서 그 친구를 "이 근처에 있어요"로 보여 줘요.
+- 로컬 확인: 위 마이그레이션들 뒤 `tests/status_scenario.sql` 14번. `tests/presence_scenario.sql` 결과는 적용 전과 같아요. 2026-12-21 통과.
+- 2026-12-21 서버에 적용했어요(버전 `20261221051731`).

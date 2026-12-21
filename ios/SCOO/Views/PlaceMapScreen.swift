@@ -189,7 +189,7 @@ struct PlaceMapScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(FriendActivity.recordable, id: \.self) { activity in
+                    ForEach(FriendActivity.pickable, id: \.self) { activity in
                         let chosen = share.mineManual && share.mine == activity
                         Button {
                             share.pick(activity)
@@ -217,7 +217,7 @@ struct PlaceMapScreen: View {
         let until = share.until.map { " · \($0.formatted(date: .omitted, time: .shortened))까지" } ?? ""
         if let mine = share.mine {
             let how = share.mineManual ? " · 직접 고름" : ""
-            return "\(mine.emoji) \(mine.caption(since: share.mineSince, now: now))\(how)" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
+            return "\(mine.emoji) \(mine.caption(detail: share.mineDetail, since: share.mineSince, now: now))\(how)" + (share.isOn ? " · 친구에게 보여요" + until : " · 나만 보여요")
         }
         return share.isOn
             ? "워치 스쿠의 ‘내 상태’에서 공유를 켜거나, 아래에서 지금 상태를 골라 주세요. 위치는 100m 단위로만."

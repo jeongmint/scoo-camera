@@ -80,7 +80,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         }
         guard let raw = payload["activity"] as? String, let activity = FriendActivity(rawValue: raw) else { return }
         let confidence = payload["confidence"] as? Double ?? 0.5
-        Task { @MainActor in ActivityShare.shared.received(activity, confidence: confidence, at: date) }
+        // The workout's name with "운동 중" ("swim").
+        let detail = activity == .exercising ? payload["detail"] as? String : nil
+        Task { @MainActor in ActivityShare.shared.received(activity, confidence: confidence, detail: detail, at: date) }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}

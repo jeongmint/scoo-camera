@@ -102,6 +102,7 @@ enum AvatarClip: Equatable, Sendable {
             case .running: Self.stride(t, period: 0.62, swing: 0.85, knee: 1.5, lean: 0.18, bob: 0.05, loop: 0.45, lap: 5)
             case .cycling: Self.cycling(t)
             case .vehicle: Self.vehicle(t)
+            case .exercising: Self.exercising(t)
             case .standing, .unknown, nil: Self.standing(t)
             }
         }
@@ -239,6 +240,23 @@ enum AvatarClip: Equatable, Sendable {
         return pose
     }
 
+    /// 운동 중 (whatever the workout): jumping jacks in place, facing the viewer.
+    static func exercising(_ t: Double) -> AvatarPose {
+        var pose = AvatarPose()
+        pose.yaw = facingViewer
+        // 0 (arms down, feet together) … 1 (arms overhead, feet apart), eased at both ends.
+        let open = Float(0.5 - 0.5 * cos(2 * .pi * t / 0.8))
+        pose.height = 0.5 + 0.05 * Float(abs(sin(2 * .pi * t / 0.8)))
+        pose.breath = 0.04
+        pose[roll: .leftUpperArm] = 0.12 + 2.5 * open
+        pose[roll: .rightUpperArm] = -0.12 - 2.5 * open
+        pose[pitch: .leftForearm] = 0.12 * (1 - open)
+        pose[pitch: .rightForearm] = 0.12 * (1 - open)
+        pose[roll: .leftThigh] = 0.3 * open
+        pose[roll: .rightThigh] = -0.3 * open
+        return pose
+    }
+
     /// Counter-clockwise seen from above, facing along the loop.
     private static func loopAround(_ pose: inout AvatarPose, t: Double, radius: Float, lap: Double) {
         let angle = Float(2 * Double.pi * t / lap)
@@ -300,7 +318,7 @@ struct AvatarAnimator: Sendable {
             if case .state(let activity) = clip { return activity ?? .standing }
             return nil
         }
-        let upright: Set<FriendActivity> = [.standing, .unknown, .walking, .running]
+        let upright: Set<FriendActivity> = [.standing, .unknown, .walking, .running, .exercising]
         switch (posture(from), posture(to)) {
         case (let a?, .sitting?) where upright.contains(a): return [.crouch, to]
         case (.sitting?, let b?) where upright.contains(b): return [.crouch, to]

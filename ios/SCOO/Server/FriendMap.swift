@@ -18,12 +18,14 @@ final class FriendMap: ObservableObject {
         let updatedAt: Date
         /// Picked by hand on an iPhone without a watch (it may be up to 2 hours old), not sent by the watch.
         var manual = false
+        /// The workout with "운동 중" ("swim").
+        var detail: String?
 
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
         func caption(now: Date) -> String {
             guard let activity else { return "이 근처에 있어요" }
-            return activity.caption(since: since, now: now) + (manual ? " · 직접" : "")
+            return activity.caption(detail: detail, since: since, now: now) + (manual ? " · 직접" : "")
         }
     }
 
@@ -39,11 +41,13 @@ final class FriendMap: ObservableObject {
         let activity_since: Date?
         /// Missing before the 20261221045145 migration.
         let activity_manual: Bool?
+        /// Missing before the 20261221051731 migration.
+        let activity_detail: String?
 
         var friend: Friend {
             Friend(id: user_id, name: nickname ?? "친구", hero: hero, latitude: lat, longitude: lng,
                    activity: activity.flatMap(FriendActivity.init(rawValue:)), since: activity_since, updatedAt: updated_at,
-                   manual: activity_manual ?? false)
+                   manual: activity_manual ?? false, detail: activity_detail)
         }
     }
 
