@@ -262,3 +262,12 @@ python3 scripts/generate_xcodeproj.py --paid-team
 
 - 로컬 확인: `operator_mode` · `report_review` · `abuse_limits` · `sending_rules` · `operator_flag` 뒤 이 마이그레이션, `tests/guestbook_scenario.sql`. 2026-12-21 통과.
 - 2026-12-21 서버에 적용했어요(버전 `20261221144847`). 함수 17개가 로컬 테스트본과 같아요(md5 비교).
+
+### 리뷰 반영 (`20261221150558_guestbook_fixes`, 2026-12-21 적용)
+
+- 신고된 사진 파일은 주인이 지우거나 덮어쓸 수 없고, `guestbook_unshare`도 경로를 돌려주지 않아요(운영자 확인용으로 남음).
+- 운영자가 내린 사진은 같은 id로 다시 올릴 수 없어요(`taken down`).
+- 사진 id는 처음 올린 계정의 것(`guestbook_ids`)이라, id를 본 친구가 주인이 내린 뒤 가로챌 수 없어요.
+- 하루 50장은 `guestbook_ids`의 첫 공유로 세서, 내렸다 올려도 늘지 않아요.
+- 앱: 오프라인에서 공유 사진을 지우면 기억해 두었다가 다음에 지도를 열 때 서버에서 내려요. 지도를 열자마자 공개를 바꿔도 서버 목록과 맞추는 단계가 덮어쓰지 않아요.
+- 로컬 확인: `tests/guestbook_scenario.sql` 11번. 서버 함수 2개가 로컬과 같아요(md5).

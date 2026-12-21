@@ -316,7 +316,9 @@ struct PlaceMapScreen: View {
     /// First open: which of my photos are still 친구 공개, the days to step through, then today's shared photos.
     private func openGuestbook() async {
         guard await Guestbook.shared.isAvailable() else { return }
-        if let ids = try? await Guestbook.shared.mySharedIDs() { await garden.reconcileShared(ids) }
+        await Guestbook.shared.retryPendingUnshares()
+        let asked = Date()
+        if let ids = try? await Guestbook.shared.mySharedIDs() { await garden.reconcileShared(ids, asked: asked) }
         if let days = try? await Guestbook.shared.recentDays(until: Date()) { serverDays = days }
         await loadGuestbook()
     }

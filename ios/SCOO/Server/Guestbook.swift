@@ -111,6 +111,26 @@ actor Guestbook {
         }
     }
 
+    /// For a photo deleted from the album: takes it off the server, or, if that fails (offline), remembers it and
+    /// tries again the next time the map opens (`retryPendingUnshares`), so it never stays on friends' maps.
+    func unshareDeleted(_ id: UUID) async {
+        do { try await unshare(id) }
+        catch { Self.pending.insert(id.uuidString) }
+    }
+
+    /// Unshares photos whose earlier unshare failed.
+    func retryPendingUnshares() async {
+        for text in Self.pending {
+            guard let id = UUID(uuidString: text) else { Self.pending.remove(text); continue }
+            if (try? await unshare(id)) != nil { Self.pending.remove(text) }
+        }
+    }
+
+    private static var pending: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "guestbookPendingUnshares") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "guestbookPendingUnshares") }
+    }
+
     func move(_ id: UUID, to place: PhotoLocation) async throws {
         guard await isAvailable() else { return }
         _ = try await client.rpc("guestbook_move", ["p_id": id.uuidString, "p_lat": place.latitude, "p_lng": place.longitude],
@@ -204,6 +224,10 @@ actor Guestbook {
             throw SCOOError.message("이 사진은 이제 볼 수 없어요.")
         } catch SupabaseClient.ServerError.http(_, let body) where body.contains("photo limit reached") {
             throw SCOOError.message("지도 방명록에는 하루 50장까지 올릴 수 있어요.")
+        } catch SupabaseClient.ServerError.http(_, let body) where body.contains("taken down") {
+            throw SCOOError.message("운영 규칙에 어긋나 내려간 사진이라 다시 올릴 수 없어요.")
+        } catch SupabaseClient.ServerError.http(_, let body) where body.contains("not yours") {
+            throw SCOOError.message("이 사진은 친구 공개로 올릴 수 없어요.")
         }
     }
 

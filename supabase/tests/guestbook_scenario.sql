@@ -1,5 +1,6 @@
 -- Run on a fresh database after the local stubs, the friends migrations, 20261118000200, 20261119000000_operator_mode,
--- 20261125000000_report_review, 20261125010000_abuse_limits, 20261220120100_sending_rules, 20261220120200_operator_flag and 20261221144847_guestbook.sql.
+-- 20261125000000_report_review, 20261125010000_abuse_limits, 20261220120100_sending_rules, 20261220120200_operator_flag, 20261221144847_guestbook.sql and
+-- 20261221150558_guestbook_fixes.sql.
 -- A and B are friends, C is a stranger. Expected values are in the column names.
 \set ON_ERROR_STOP off
 \pset format unaligned
@@ -90,6 +91,37 @@ select comments as comments_0_from_blocked from guestbook_day('2026-12-21');
 -- 9. 나만 보기: the row goes and the file to delete comes back; my_shared is empty.
 select guestbook_unshare('22222222-0000-4000-8000-000000000002') as path_back;
 select count(*) as shared_0 from guestbook_my_shared();
+
+-- 11. Review fixes.
+-- A photo an operator took down cannot come back under the same id.
+select guestbook_share('11111111-0000-4000-8000-000000000001', now(), '2026-12-21', 37.5, 127.0) as error_taken_down;
+-- An unshared id stays B's: C cannot claim it.
+set request.jwt.claim.sub = 'cccccccc-0000-4000-8000-000000000003';
+insert into storage.objects (bucket_id, name) values ('guestbook', 'cccccccc-0000-4000-8000-000000000003/22222222-0000-4000-8000-000000000002.jpg');
+select guestbook_share('22222222-0000-4000-8000-000000000002', now(), '2026-12-21', 35.1, 129.0) as error_not_yours_after_unshare;
+-- B shares it again (same id is fine for its owner).
+set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select guestbook_share('22222222-0000-4000-8000-000000000002', now(), '2026-12-21', 37.5, 127.0);
+select count(*) as reshared_1 from guestbook_my_shared();
+-- A reported file: unshare hands back no path, and B can neither delete nor overwrite it.
+insert into storage.objects (bucket_id, name) values ('guestbook', 'bbbbbbbb-0000-4000-8000-000000000002/33333333-0000-4000-8000-000000000003.jpg');
+select guestbook_share('33333333-0000-4000-8000-000000000003', now(), '2026-12-21', 37.5, 127.0);
+select count(*) as shared_2 from guestbook_my_shared();
+reset role;
+insert into reports (reporter, reported, photo, guestbook_photo)
+values ('cccccccc-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000002',
+        'guestbook/bbbbbbbb-0000-4000-8000-000000000002/33333333-0000-4000-8000-000000000003.jpg',
+        '33333333-0000-4000-8000-000000000003');
+set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-4000-8000-000000000002';
+select guestbook_unshare('33333333-0000-4000-8000-000000000003') is null as true_no_path_for_reported;
+delete from storage.objects where name = 'bbbbbbbb-0000-4000-8000-000000000002/33333333-0000-4000-8000-000000000003.jpg';
+delete from storage.objects where name = 'bbbbbbbb-0000-4000-8000-000000000002/22222222-0000-4000-8000-000000000002.jpg';
+reset role;
+select count(*) filter (where name like '%33333333%') as reported_file_1,
+       count(*) filter (where name like 'bbbb%22222222%') as own_file_0
+  from storage.objects;
+-- Unsharing does not free daily slots: three ids are B's.
+select count(*) as b_ids_3 from guestbook_ids where owner = 'bbbbbbbb-0000-4000-8000-000000000002';
 
 -- 10. Signed out: refused.
 set role anon;

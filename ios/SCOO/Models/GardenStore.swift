@@ -89,6 +89,8 @@ actor PhotoRepository {
 @MainActor
 final class GardenStore: ObservableObject {
     @Published private(set) var snapshot = GardenSnapshot()
+    /// When 친구 공개 was last changed on this phone (`reconcileShared` skips server lists older than that).
+    private var lastShareChange: Date?
     @Published private(set) var ready = false
     @Published var message: String?
     private let repository = PhotoRepository()
@@ -157,7 +159,7 @@ final class GardenStore: ObservableObject {
             snapshot = try await repository.delete(photo)
             WidgetBridge.publish(snapshot)
             // A photo shared in the map guestbook leaves friends' maps with it.
-            if photo.isShared { Task { try? await Guestbook.shared.unshare(photo.id) } }
+            if photo.isShared { Task { await Guestbook.shared.unshareDeleted(photo.id) } }
         }
         catch { message = error.localizedDescription }
     }
@@ -173,7 +175,10 @@ final class GardenStore: ObservableObject {
 
     /// Photos the server no longer lists (an operator took one down, or this phone uses another account now)
     /// go back to 나만 보기.
-    func reconcileShared(_ onServer: Set<UUID>) async {
+    /// `asked`: when the server list was requested. A photo shared or unshared since then is left alone (the list
+    /// may predate it).
+    func reconcileShared(_ onServer: Set<UUID>, asked: Date) async {
+        guard lastShareChange.map({ $0 < asked }) ?? true else { return }
         let gone = snapshot.photos.filter { $0.isShared && !onServer.contains($0.id) }
         for photo in gone {
             if let next = try? await repository.update(photo.id, { $0.shared = nil }) { snapshot = next }
@@ -182,6 +187,8 @@ final class GardenStore: ObservableObject {
 
     /// 친구 공개 (uploads the photo, its day and its place rounded to about 100 m) or 나만 보기 (takes it off the server).
     func setShared(_ photo: PhotoRecord, _ shared: Bool) async throws {
+        lastShareChange = Date()
+        defer { lastShareChange = Date() }
         if shared {
             guard let place = photo.location else { throw SCOOError.message("자리가 있는 사진만 지도 방명록에 올릴 수 있어요.") }
             try await Guestbook.shared.share(photo, file: fileURL(for: photo), place: place)
