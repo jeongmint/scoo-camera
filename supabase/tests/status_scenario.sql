@@ -1,5 +1,5 @@
 -- Run after the activity_scenario.sql setup (friends migrations, 20261118000200, 20261118000300,
--- 20261220113044_friend_activity.sql), 20261220130820_friend_status_split.sql and 20261220150000_manual_status.sql,
+-- 20261220113044_friend_activity.sql), 20261220130820_friend_status_split.sql and 20261221045145_manual_status.sql,
 -- on a fresh database.
 -- A and B are friends, C is a stranger. Expected values are in the column names.
 \set ON_ERROR_STOP off

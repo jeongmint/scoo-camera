@@ -37,7 +37,7 @@ final class FriendMap: ObservableObject {
         let updated_at: Date
         let activity: String?
         let activity_since: Date?
-        /// Missing before the 20261220150000 migration.
+        /// Missing before the 20261221045145 migration.
         let activity_manual: Bool?
 
         var friend: Friend {

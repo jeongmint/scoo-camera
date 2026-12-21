@@ -1,4 +1,5 @@
 -- SCOO: 내 상태 공유 without an Apple Watch.
+-- Applied to the project on 2026-12-21 (version 20261221045145); this file is the SQL as applied.
 -- The watch sends its state every 5 minutes, so a state lasts 30 minutes after its last refresh. On an iPhone with no
 -- watch the user picks the state by hand (p_manual), and it is sent once: it lasts 2 hours, then disappears unless
 -- picked again. Friends see that it was picked by hand (activity_manual), so an old "뛰는 중" is not taken as live.

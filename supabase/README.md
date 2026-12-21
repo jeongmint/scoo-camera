@@ -212,7 +212,7 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 로컬 확인: 위 준비 + 두 마이그레이션 뒤 `tests/status_scenario.sql`(열 이름이 기댓값). 2026-12-20 모두 통과.
 - 2026-12-20 서버에 적용했어요(버전 `20261220130820`).
 
-## 워치 없이 상태 고르기 (`20261220150000_manual_status`)
+## 워치 없이 상태 고르기 (`20261221045145_manual_status`)
 
 워치는 상태를 5분마다 다시 보내서 30분 만료에 안 걸려요. 워치가 없는 iPhone은 상태를 직접 고르고 한 번만 보내니, 고른 상태는 2시간 유지해요. 친구는 직접 고른 상태인지 알 수 있어요.
 
@@ -224,3 +224,4 @@ python3 scripts/generate_xcodeproj.py --paid-team
 | `friends_nearby_v2()` | 끝에 `activity_manual` 열이 하나 늘었어요(이전 빌드는 무시해요) |
 
 - 로컬 확인: 위 두 마이그레이션 + 이 마이그레이션 뒤 `tests/status_scenario.sql` 13번(열 이름이 기댓값). 2026-12-20 모두 통과.
+- 2026-12-21 서버에 적용했어요(버전 `20261221045145`).
