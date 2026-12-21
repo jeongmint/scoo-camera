@@ -23,8 +23,8 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 | 마이그레이션 커밋 | 완료. 로컬 PostgreSQL 16 시나리오 통과 | `supabase/migrations/20261220113044_friend_activity.sql`, `supabase/tests/activity_scenario.sql` |
 | watchOS 타깃 · `NSMotionUsageDescription` | 타깃은 이미 있음(`SCOOWatch`). 동작 권한 문구 추가. 스타터 zip 대신 기존 워치 앱에 붙임 | `ios/SCOOWatch/Info.plist` |
 | 상태 인식 · 디바운스 | 완료(규칙 v0, 8초 유지, 같은 상태는 5분마다 다시 보내 30분 만료를 막되 1분 안엔 안 보냄) | `ios/SCOOCommon/FriendActivity.swift`, `ios/SCOOWatch/ActivitySensor.swift` |
-| 워치 화면 | 시작 화면 맨 아래 **지금 상태 공유** | `ios/SCOOWatch/ActivityViews.swift` |
-| iPhone 업로드 | 지도 방명록 아래 **내 상태 공유** 스위치(기본 꺼짐). 끄면 `stop_status`로 지움(주변 친구 보기는 그대로). 서버 호출은 순서대로 하나씩, 끈 뒤에 늦게 끝난 업로드는 버림 | `ios/SCOO/Server/ActivityShare.swift` |
+| 워치 화면 | 시작 화면은 크라운으로 넘기는 두 쪽. 1쪽: 모리 · "수영 · 25m ›"(누르면 바꾸기) · **같이 시작**. 2쪽: **내 상태**(공유 켜기 · 끄기, 아래에 녹화 모드 · 배터리 기록). 1쪽 왼쪽 위 동그라미가 지금 공유 중인 상태를 보여 주고 누르면 2쪽으로 | `ios/SCOOWatch/ExerciseViews.swift`, `ios/SCOOWatch/ActivityViews.swift` |
+| iPhone 업로드 | 지도 방명록 아래 **내 상태 공유** 스위치(기본 꺼짐). 끄면 `stop_status`로 지움(주변 친구 보기는 그대로). 서버 호출은 순서대로 하나씩, 끈 뒤에 늦게 끝난 업로드는 버림. 워치가 없으면 스위치 아래에서 상태를 직접 골라요(2시간 유지, 친구에게 `· 직접`으로 보임). 워치가 15분 안에 상태를 보냈으면 고르는 칸 대신 "워치가 상태를 알아서 바꿔요" | `ios/SCOO/Server/ActivityShare.swift` |
 | 친구 지도 | 15초 폴링, 이모지 핀 → 3주 차에 3D로 교체(7번째 친구부터는 이모지) | `ios/SCOO/Server/FriendMap.swift`, `ios/SCOO/Views/PlaceMapScreen.swift` |
 | **실기기 확인** | 남음 | 아래 체크리스트 |
 
@@ -33,10 +33,13 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 1. `python3 scripts/generate_xcodeproj.py` → Xcode로 빌드. 빌드 에러는 이 단계에서 잡아요(이 코드는 Linux에서 순수 로직만 컴파일 · 테스트했고 Xcode 빌드는 아직이에요).
 2. 테스트 계정과 친구 맺기(편지함 › 친구 코드).
 3. 내 폰: 지도 방명록 › **내 상태 공유** 켜기 → 위치 허용.
-4. 워치: 스쿠 › **지금 상태 공유** → 동작 및 피트니스 허용. 걷기 시작하고 8초 뒤 워치에 `걷는 중`.
+4. 워치: 스쿠 › 크라운을 돌려 2쪽 **내 상태** › **친구에게 상태 공유** → 동작 및 피트니스 허용. 걷기 시작하고 8초 뒤 워치에 `걷는 중`.
 5. 친구 폰: 지도 방명록에 내 아바타가 15초 안에 걷기로 보여요.
 6. 의자에 앉기 → 워치가 `앉아 있어요`로 바뀌고 친구 폰 아바타가 웅크렸다 앉아요.
 7. 내 폰에서 공유 끄기 → 친구 폰에서 15초 안에 사라져요.
+8. 워치 없이: 워치 스쿠의 공유를 끄고, 내 폰 지도 방명록에서 `🪑 앉음`을 누르기 → 공유 시간 고르기 → 친구 폰에 `앉아 있어요 · 방금 · 직접`.
+9. 지도 방명록 핀은 오늘 찍은 사진만. 어제 사진은 앨범에만 있어요.
+10. 워치 상태 공유를 켠 채 워치로 수영(또는 요가 등)을 시작 → 8초 뒤 친구 폰에 `운동 중 · 수영 · 방금`, 아바타는 팔 벌려 뛰기. 운동을 끝내면 다시 자세로 돌아와요. 달리기 · 걷기 · 등산 · 자전거 운동은 뛰는 중 · 걷는 중 · 자전거로 보여요.
 
 ## 2주 차: 인식 정확도
 

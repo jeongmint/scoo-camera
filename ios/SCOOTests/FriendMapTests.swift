@@ -6,18 +6,25 @@ final class FriendMapTests: XCTestCase {
     private let json = """
     [
       {"user_id":"bbbbbbbb-0000-4000-8000-000000000002","nickname":"졸린 모리","hero":"mori","lat":37.557,"lng":126.923,
-       "updated_at":"2026-12-20T11:39:21.559018+00:00","activity":"sitting","activity_since":"2026-12-20T11:27:21.5+00:00"},
+       "updated_at":"2026-12-20T11:39:21.559018+00:00","activity":"sitting","activity_since":"2026-12-20T11:27:21.5+00:00",
+       "activity_manual":false},
       {"user_id":"aaaaaaaa-0000-4000-8000-000000000001","nickname":null,"hero":null,"lat":37.5,"lng":126.9,
        "updated_at":"2026-12-20T11:39:00+00:00","activity":null,"activity_since":null},
       {"user_id":"cccccccc-0000-4000-8000-000000000003","nickname":"가나","hero":null,"lat":37.5,"lng":126.9,
-       "updated_at":"2026-12-20T11:39:00+00:00","activity":"teleporting","activity_since":"2026-12-20T11:39:00+00:00"}
+       "updated_at":"2026-12-20T11:39:00+00:00","activity":"teleporting","activity_since":"2026-12-20T11:39:00+00:00"},
+      {"user_id":"dddddddd-0000-4000-8000-000000000004","nickname":"라마","hero":null,"lat":37.5,"lng":126.9,
+       "updated_at":"2026-12-20T11:39:00+00:00","activity":"lying","activity_since":"2026-12-20T10:39:00+00:00",
+       "activity_manual":true},
+      {"user_id":"eeeeeeee-0000-4000-8000-000000000005","nickname":"마루","hero":null,"lat":37.5,"lng":126.9,
+       "updated_at":"2026-12-20T11:39:00+00:00","activity":"exercising","activity_since":"2026-12-20T11:27:30+00:00",
+       "activity_manual":false,"activity_detail":"swim"}
     ]
     """
 
     func testRowsBecomeFriends() throws {
         let rows = try SupabaseClient.decoder.decode([FriendMap.Row].self, from: Data(json.utf8))
         let friends = FriendMap.arrange(rows)
-        XCTAssertEqual(friends.map(\.name), ["가나", "졸린 모리", "친구"])
+        XCTAssertEqual(friends.map(\.name), ["가나", "라마", "마루", "졸린 모리", "친구"])
         let sitting = try XCTUnwrap(friends.first { $0.name == "졸린 모리" })
         XCTAssertEqual(sitting.activity, .sitting)
         XCTAssertEqual(sitting.coordinate.latitude, 37.557, accuracy: 1e-9)
@@ -26,6 +33,10 @@ final class FriendMapTests: XCTestCase {
         // Position only (주변 친구 보기), or a value this app version does not know: no state, still on the map.
         XCTAssertEqual(friends.first { $0.name == "친구" }?.caption(now: now), "이 근처에 있어요")
         XCTAssertNil(friends.first { $0.name == "가나" }?.activity)
+        // Picked by hand on an iPhone without a watch: friends can tell.
+        XCTAssertEqual(friends.first { $0.name == "라마" }?.caption(now: now), "누워 있어요 · 1시간째 · 직접")
+        // A workout on the watch.
+        XCTAssertEqual(friends.first { $0.name == "마루" }?.caption(now: now), "운동 중 · 수영 · 12분째")
     }
 
     func testSharingSpans() throws {

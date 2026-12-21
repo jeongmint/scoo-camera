@@ -103,12 +103,13 @@ final class AvatarScene {
     }
 
     /// Follows the map: the heading turns the ground (north stays where the map's north is), the pitch moves the
-    /// camera from 60° above (map seen from straight above) down to 25° (map tilted all the way).
+    /// camera from 45° above (flat map) down to 22° (map tilted all the way). Close enough that the figure fills
+    /// most of the pin (`AvatarFraming`).
     func aim(heading: Double, pitch: Double) {
         world.orientation = simd_quatf(angle: Float(heading * .pi / 180), axis: [0, 1, 0])
-        let elevation = Float(max(25, min(60, 60 - pitch * 0.55)) * .pi / 180)
-        let distance: Float = 4.2
-        let target: SIMD3<Float> = [0, 0.45, 0]
+        let elevation = Float(AvatarFraming.elevation(mapPitch: pitch) * .pi / 180)
+        let distance = AvatarFraming.cameraDistance
+        let target: SIMD3<Float> = [0, AvatarFraming.lookHeight, 0]
         camera.look(at: target, from: target + [0, distance * sin(elevation), distance * cos(elevation)], relativeTo: nil)
     }
 

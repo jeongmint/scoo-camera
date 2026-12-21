@@ -5,10 +5,16 @@ final class FriendActivityTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     func testRawValuesMatchTheServer() {
-        // friend_presence.activity check constraint (20261220113044_friend_activity.sql)
+        // friend_presence.activity check constraint (20261220113044_friend_activity.sql, 20261221051731_exercising.sql)
         XCTAssertEqual(FriendActivity.allCases.map(\.rawValue),
-                       ["lying", "sitting", "standing", "walking", "running", "cycling", "vehicle", "unknown"])
+                       ["lying", "sitting", "standing", "walking", "running", "cycling", "vehicle", "exercising", "unknown"])
         XCTAssertFalse(FriendActivity.recordable.contains(.unknown), "녹화 라벨에 '멈춤'은 없어요")
+        XCTAssertFalse(FriendActivity.recordable.contains(.exercising), "운동 중은 워치 운동이 정해요")
+        XCTAssertTrue(FriendActivity.pickable.contains(.exercising))
+        // Workout names fit the server's activity_detail check (^[a-z]{1,20}$).
+        for key in FriendActivity.exerciseNames.keys {
+            XCTAssertNotNil(key.range(of: "^[a-z]{1,20}$", options: .regularExpression), key)
+        }
     }
 
     func testCaptions() {
@@ -18,6 +24,9 @@ final class FriendActivityTests: XCTestCase {
         XCTAssertEqual(FriendActivity.durationLabel(since: start, now: start.addingTimeInterval(60 * 60)), "1시간째")
         XCTAssertEqual(FriendActivity.durationLabel(since: start, now: start.addingTimeInterval(65 * 60)), "1시간 5분째")
         XCTAssertEqual(FriendActivity.sitting.caption(since: start, now: start.addingTimeInterval(12 * 60)), "앉아 있어요 · 12분째")
+        XCTAssertEqual(FriendActivity.exercising.caption(detail: "swim", since: start, now: start.addingTimeInterval(12 * 60)), "운동 중 · 수영 · 12분째")
+        XCTAssertEqual(FriendActivity.exercising.caption(detail: "curling", since: nil, now: start), "운동 중", "모르는 운동은 이름 없이")
+        XCTAssertEqual(FriendActivity.sitting.caption(detail: "swim", since: nil, now: start), "앉아 있어요", "운동 중일 때만 이름")
         XCTAssertEqual(FriendActivity.walking.caption(since: nil, now: start), "걷는 중")
     }
 
@@ -32,9 +41,11 @@ final class FriendActivityTests: XCTestCase {
         let hanging = try XCTUnwrap(WristFeatures(samples(gravity: (0.98, 0.1, 0.1), wobble: 0.01)))
         XCTAssertGreaterThan(hanging.armTilt, 75)
         XCTAssertEqual(hanging.sway, 0.01, accuracy: 0.0001)
-        // Left or right wrist: the sign of x does not matter.
-        let otherWrist = try XCTUnwrap(WristFeatures(samples(gravity: (-0.98, 0.1, 0.1), wobble: 0.01)))
-        XCTAssertEqual(otherWrist.armTilt, hanging.armTilt, accuracy: 0.0001)
+        XCTAssertGreaterThan(hanging.handDown, 0.95)
+        // Hand raised (holding the phone up): just as steep, but up.
+        let raised = try XCTUnwrap(WristFeatures(samples(gravity: (-0.98, 0.1, 0.1), wobble: 0.01)))
+        XCTAssertEqual(raised.armTilt, hanging.armTilt, accuracy: 0.0001)
+        XCTAssertLessThan(raised.handDown, -0.95)
         let flat = try XCTUnwrap(WristFeatures(samples(gravity: (0.05, 0, -1), wobble: 0)))
         XCTAssertLessThan(flat.armTilt, 5)
         XCTAssertEqual(flat.sway, 0, accuracy: 1e-9)
@@ -54,6 +65,8 @@ final class FriendActivityTests: XCTestCase {
     func testPostures() {
         var rules = PostureHeuristic()
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 80, sway: 0.01), motion: nil, now: 0).activity, .standing)
+        // Lying in bed looking at the phone: the forearm is steep but the hand is up. Not "standing".
+        XCTAssertEqual(rules.classify(WristFeatures(armTilt: 80, sway: 0.01, handDown: false), motion: nil, now: 0).activity, .unknown)
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 40, sway: 0.01), motion: nil, now: 0).activity, .unknown, "애매하면 '가만히 있어요'")
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 10, sway: 0.02), motion: nil, now: 0).activity, .sitting)
         XCTAssertEqual(rules.classify(WristFeatures(armTilt: 10, sway: 0.01, count: 3), motion: nil, now: 0).activity, .unknown, "읽은 게 너무 적으면 모름")

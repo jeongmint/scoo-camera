@@ -18,9 +18,14 @@ final class Map3DScene: ObservableObject {
 
     enum Status: Equatable {
         case loading
+        /// The friend went far: the city is being rebuilt around the new position.
+        case moving
         case ready(buildings: Int, tiles: Int, drawCalls: Int)
         case offline
     }
+
+    /// My guestbook photos near a point, as cards (made off the main thread by the caller).
+    typealias PhotoSource = @MainActor (GeoPoint) async -> [PhotoCard]
 
     @Published private(set) var status: Status = .loading
     @Published var showsStatistics = false { didSet { applyDebug() } }
@@ -28,16 +33,28 @@ final class Map3DScene: ObservableObject {
     @Published var outlinesOnly = false { didSet { cityBodies.forEach { $0.isEnabled = !outlinesOnly } } }
 
     let view: ARView
-    let origin: GeoPoint
+    /// The scene's (0, 0): the friend's position when the scene was built, or when it was last rebuilt.
+    private(set) var origin: GeoPoint
     private let anchor = AnchorEntity(world: .zero)
     private let camera = PerspectiveCamera()
     private let figure: Entity
+    /// The figure and its glow, moved together when the friend walks inside the loaded city.
+    private let friendHolder = Entity()
+    private var groundPlane: ModelEntity?
     private var cityBodies: [ModelEntity] = []
+    private var cityEntities: [Entity] = []
     private var fogged: [ModelEntity] = []
     private var cards: [Entity] = []
     private var subscription: Cancellable?
     private var clock: TimeInterval = 0
-    private let start: CameraPose
+    private var start: CameraPose
+    private var lastPose: CameraPose
+    /// Where the camera follows (scene coordinates), easing toward `focusGoal` when the friend moves.
+    private var focus = SIMD3<Double>.zero
+    private var focusGoal = SIMD3<Double>.zero
+    /// Moves on every rebuild, so a city or cards still loading for an older position are dropped.
+    private var generation = 0
+    private let photoSource: PhotoSource?
     /// Extra turn from dragging, degrees.
     private var orbit: Double = 0
     private let heading: Double
@@ -49,11 +66,16 @@ final class Map3DScene: ObservableObject {
     /// Fog is complete at this distance from the camera.
     static let fogDistance: Float = 650
 
-    init(friend: FriendMap.Friend, mapCenter: GeoPoint, mapDistance: Double, mapHeading: Double, mapPitch: Double, photos: [PhotoCard]) {
-        origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
+    init(friend: FriendMap.Friend, mapCenter: GeoPoint, mapDistance: Double, mapHeading: Double, mapPitch: Double,
+         photos: [PhotoCard], photoSource: PhotoSource? = nil) {
+        let origin = GeoPoint(latitude: friend.latitude, longitude: friend.longitude)
+        self.origin = origin
         heading = mapHeading
-        start = Map3DCamera.fromMap(center: LocalFrame.project(mapCenter, origin: origin), distance: mapDistance,
-                                    heading: mapHeading, pitch: mapPitch)
+        self.photoSource = photoSource
+        let start = Map3DCamera.fromMap(center: LocalFrame.project(mapCenter, origin: origin), distance: mapDistance,
+                                        heading: mapHeading, pitch: mapPitch)
+        self.start = start
+        lastPose = start
         AvatarScene.registerOnce()
         view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         view.environment.background = .color(UIColor(red: 0.043, green: 0.055, blue: 0.075, alpha: 1))
@@ -71,16 +93,66 @@ final class Map3DScene: ObservableObject {
         sun.light.intensity = 3_000
         sun.look(at: .zero, from: [-40, 80, 50], relativeTo: nil)
         anchor.addChild(sun)
-        anchor.addChild(ground())
-        anchor.addChild(glow())
-        anchor.addChild(holder)
-        for card in photos.prefix(6) { if let entity = Self.card(card, origin: origin) { cards.append(entity); anchor.addChild(entity) } }
+        let plane = ground()
+        groundPlane = plane
+        anchor.addChild(plane)
+        friendHolder.addChild(glow())
+        friendHolder.addChild(holder)
+        anchor.addChild(friendHolder)
+        showCards(photos)
         place(Map3DCamera.blend(start, Map3DCamera.follow(heading: heading), 0))
 
         subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             MainActor.assumeIsolated { self?.tick(event.deltaTime) }
         }
-        Task { await loadCity() }
+        Task { await loadCity(generation: generation) }
+    }
+
+    /// The friend's shared position changed: walk there inside the loaded city, or rebuild around it.
+    func moveFriend(to point: GeoPoint) {
+        switch Map3DMove.plan(origin: origin, current: SIMD2(focusGoal.x, focusGoal.z), to: point) {
+        case .stay:
+            break
+        case .walk(let p):
+            focusGoal = SIMD3(p.x, 0, p.y)
+        case .recenter:
+            recenter(on: point)
+        }
+    }
+
+    /// Rebuilds the city and the cards around `point`. The camera keeps its place on screen (shifted into the new
+    /// scene) and flies to the friend again, so the jump reads as a move rather than a cut.
+    private func recenter(on point: GeoPoint) {
+        let offset = LocalFrame.project(point, origin: origin)
+        start = Map3DCamera.shifted(lastPose, by: SIMD3(offset.x, 0, offset.y))
+        clock = 0
+        origin = point
+        focus = .zero
+        focusGoal = .zero
+        generation += 1
+        cityEntities.forEach { $0.removeFromParent() }
+        cityEntities = []
+        cityBodies = []
+        fogged = groundPlane.map { [$0] } ?? []
+        showCards([])
+        status = .moving
+        let generation = generation
+        Task { await loadCity(generation: generation) }
+        if let photoSource {
+            Task {
+                let photos = await photoSource(point)
+                guard generation == self.generation else { return }
+                showCards(photos)
+            }
+        }
+    }
+
+    private func showCards(_ photos: [PhotoCard]) {
+        cards.forEach { $0.removeFromParent() }
+        cards = []
+        for card in photos.prefix(6) {
+            if let entity = Self.card(card, origin: origin) { cards.append(entity); anchor.addChild(entity) }
+        }
     }
 
     func show(_ activity: FriendActivity?) {
@@ -107,7 +179,10 @@ final class Map3DScene: ObservableObject {
 
     private func tick(_ delta: TimeInterval) {
         clock += delta
-        let follow = Map3DCamera.follow(heading: heading + orbit)
+        // The friend walks to a new position over a couple of seconds; the camera follows.
+        focus += (focusGoal - focus) * min(1, delta * 1.2)
+        friendHolder.position = SIMD3(Float(focus.x), 0, Float(focus.z))
+        let follow = Map3DCamera.follow(heading: heading + orbit, around: focus)
         place(Map3DCamera.blend(start, follow, clock / Map3DCamera.transition))
         // Photo cards turn to face the camera (yaw only, so they stay upright).
         let eye = camera.position(relativeTo: nil)
@@ -118,6 +193,7 @@ final class Map3DScene: ObservableObject {
     }
 
     private func place(_ pose: CameraPose) {
+        lastPose = pose
         let eye = SIMD3<Float>(Float(pose.eye.x), Float(pose.eye.y), Float(pose.eye.z))
         let target = SIMD3<Float>(Float(pose.target.x), Float(pose.target.y), Float(pose.target.z))
         camera.look(at: target, from: eye, relativeTo: nil)
@@ -134,13 +210,15 @@ final class Map3DScene: ObservableObject {
 
     // MARK: City
 
-    private func loadCity() async {
-        let (tiles, failed) = await CityTiles.shared.around(origin)
+    private func loadCity(generation: Int) async {
         let origin = self.origin
+        let (tiles, failed) = await CityTiles.shared.around(origin)
         // Geometry off the main thread; only the GPU upload happens here.
         let built = await Task.detached(priority: .userInitiated) {
             tiles.map { Extruder.city($0.value, origin: origin, radius: CityTiles.radius) }
         }.value
+        // The friend moved far again while this was loading: this city is for an old position.
+        guard generation == self.generation else { return }
         var buildings = 0
         for city in built where city.count > 0 {
             buildings += city.count
@@ -148,10 +226,12 @@ final class Map3DScene: ObservableObject {
                 cityBodies.append(body)
                 fogged.append(body)
                 body.isEnabled = !outlinesOnly
+                cityEntities.append(body)
                 anchor.addChild(body)
             }
             if let lines = Self.model(city.outline, material: materials.edge) {
                 fogged.append(lines)
+                cityEntities.append(lines)
                 anchor.addChild(lines)
             }
         }

@@ -6,7 +6,7 @@ func json(_ p: AvatarPose) -> [String: Any] {
 let shots: [(String, AvatarClip, Double)] = [
     ("서 있음", .state(.standing), 1.0), ("앉음", .state(.sitting), 1.0), ("누움", .state(.lying), 1.0),
     ("걷기", .state(.walking), 0.275), ("뛰기", .state(.running), 0.155), ("자전거", .state(.cycling), 0.2),
-    ("차량", .state(.vehicle), 0.5), ("웅크리기 (전환)", .crouch, 0),
+    ("차량", .state(.vehicle), 0.5), ("운동 중", .state(.exercising), 0.4), ("웅크리기 (전환)", .crouch, 0),
 ]
 let out = shots.map { name, clip, t -> [String: Any] in
     var pose = json(clip.pose(at: t)); pose["name"] = name

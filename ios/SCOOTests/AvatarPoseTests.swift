@@ -15,6 +15,11 @@ final class AvatarPoseTests: XCTestCase {
         XCTAssertEqual(AvatarClip.state(.lying).pose(at: 0).bodyPitch, -.pi / 2, accuracy: 1e-6)
         XCTAssertEqual(AvatarClip.state(.cycling).pose(at: 0).prop, .bike)
         XCTAssertEqual(AvatarClip.state(.vehicle).pose(at: 0).prop, .car)
+        // 운동 중: jumping jacks in place, arms overhead half a beat in, facing the viewer.
+        XCTAssertEqual(AvatarClip.state(.exercising).pose(at: 0).yaw, .pi)
+        XCTAssertGreaterThan(AvatarClip.state(.exercising).pose(at: 0.4)[roll: .leftUpperArm], 2.5)
+        XCTAssertLessThan(AvatarClip.state(.exercising).pose(at: 0)[roll: .leftUpperArm], 0.2)
+        XCTAssertEqual(AvatarAnimator.route(from: .state(.exercising), to: .state(.sitting)), [AvatarClip.crouch, .state(.sitting)])
         XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).height, 0.5)
         // In place, the figure turns to the pin camera (+Z); lying already shows its face.
         XCTAssertEqual(AvatarClip.state(.standing).pose(at: 0).yaw, .pi)
@@ -36,9 +41,9 @@ final class AvatarPoseTests: XCTestCase {
         // Arms swing against the legs.
         XCTAssertLessThan(a[pitch: .leftUpperArm], 0)
         // Stays on its little loop and faces along it.
-        for t in stride(from: 0.0, to: 16, by: 0.7) {
+        for t in stride(from: 0.0, to: 12, by: 0.7) {
             let pose = walk.pose(at: t)
-            XCTAssertEqual((pose.offsetX * pose.offsetX + pose.offsetZ * pose.offsetZ).squareRoot(), 0.55, accuracy: 1e-4)
+            XCTAssertEqual((pose.offsetX * pose.offsetX + pose.offsetZ * pose.offsetZ).squareRoot(), 0.35, accuracy: 1e-4)
             let next = walk.pose(at: t + 0.01)
             let dx = next.offsetX - pose.offsetX, dz = next.offsetZ - pose.offsetZ
             let length = (dx * dx + dz * dz).squareRoot()
@@ -103,5 +108,23 @@ final class AvatarPoseTests: XCTestCase {
         XCTAssertEqual(AvatarPose.mix(a, b, 0.25).prop, .stool)
         XCTAssertEqual(AvatarPose.mix(a, b, 0.25).propWeight, 0.5, accuracy: 1e-6)
         XCTAssertEqual(AvatarPose.mix(a, b, 0.75).prop, .none)
+    }
+
+    func testFramingGrowsWithZoomAndKeepsLoopsInside() {
+        XCTAssertEqual(AvatarFraming.pinSide(mapDistance: 5_000), 84)
+        XCTAssertEqual(AvatarFraming.pinSide(mapDistance: 1_200), 84, accuracy: 1e-9)
+        XCTAssertEqual(AvatarFraming.pinSide(mapDistance: 300), 168, accuracy: 1e-9)
+        XCTAssertEqual(AvatarFraming.pinSide(mapDistance: 50), 200)
+        XCTAssertEqual(AvatarFraming.pinSide(mapDistance: 0), 84)
+        XCTAssertEqual(AvatarFraming.elevation(mapPitch: 0), 45)
+        XCTAssertEqual(AvatarFraming.elevation(mapPitch: 80), 22)
+        // Every moving clip stays within the half width the camera sees at the figure (fov 34°), with a margin.
+        let halfWidth = AvatarFraming.cameraDistance * tan(17 * .pi / 180)
+        for state in [FriendActivity.walking, .running, .cycling, .vehicle] {
+            for t in stride(from: 0.0, to: 12, by: 0.25) {
+                let pose = AvatarClip.state(state).pose(at: t)
+                XCTAssertLessThan((pose.offsetX * pose.offsetX + pose.offsetZ * pose.offsetZ).squareRoot() + 0.3, halfWidth, "\(state)")
+            }
+        }
     }
 }

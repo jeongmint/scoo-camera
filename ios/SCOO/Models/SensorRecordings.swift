@@ -10,11 +10,29 @@ enum SensorRecordings {
         return folder
     }
 
-    /// Moves a received file in (called from the WatchConnectivity queue, before the system deletes it).
-    static func keep(_ url: URL, metadata: [String: Any]) {
+    /// Keeps a received file (called from the WatchConnectivity queue, before the system deletes it). The file name
+    /// is the recording's id ("sitting_20261220-213000.csv"): the same recording sent twice ends up as one file, and
+    /// an earlier copy is only replaced once the new one is safely in the folder. Throws when it could not be kept,
+    /// so the watch keeps its original and sends it again.
+    static func keep(_ url: URL, metadata: [String: Any]) throws {
+        let manager = FileManager.default
+        let folder = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Recordings", isDirectory: true)
+        // Created here with `try` (the `folder` property ignores a failure), so a failure is reported.
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let target = folder.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: target)
-        try? FileManager.default.moveItem(at: url, to: target)
+        let incoming = folder.appendingPathComponent(".incoming-" + UUID().uuidString)
+        try manager.copyItem(at: url, to: incoming)
+        do {
+            if manager.fileExists(atPath: target.path) {
+                _ = try manager.replaceItemAt(target, withItemAt: incoming)
+            } else {
+                try manager.moveItem(at: incoming, to: target)
+            }
+        } catch {
+            try? manager.removeItem(at: incoming)
+            throw error
+        }
     }
 
     /// Newest first.

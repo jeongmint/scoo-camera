@@ -55,8 +55,11 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     /// Sends a confirmed state to the iPhone. `sendMessage` wakes the iPhone app so it can upload at once; when the
     /// iPhone cannot be reached the latest state waits in the application context (only the last one matters).
-    func sendActivity(_ activity: FriendActivity, confidence: Double) {
-        deliver(["activity": activity.rawValue, "confidence": confidence, "at": Date().timeIntervalSince1970])
+    /// `detail`: the workout's raw value with `exercising` ("swim"), shown to friends as "운동 중 · 수영".
+    func sendActivity(_ activity: FriendActivity, confidence: Double, detail: String? = nil) {
+        var payload: [String: Any] = ["activity": activity.rawValue, "confidence": confidence, "at": Date().timeIntervalSince1970]
+        if let detail { payload["detail"] = detail }
+        deliver(payload)
     }
 
     /// Sharing was turned off on the watch: the iPhone takes the state (and the rounded position) off the server.
@@ -106,17 +109,37 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    /// The transfer reached the iPhone (or failed). The original stays until the iPhone says it saved the file
+    /// (`recordingSaved`), because a delivered file can still fail to be kept there.
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
-        guard error == nil else {
-            // Try again in a minute (not at once, so a lasting failure does not spin).
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(60))
-                self.sendUnsentRecordings()
-            }
-            return
+        guard error != nil else { return }
+        Task { @MainActor in
+            SensorRecorder.shared.transferProblem = "iPhone으로 못 보냈어요. 1분 뒤 다시 보낼게요."
+            self.retryLater()
         }
-        // The iPhone has it: the watch copy can go.
-        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
-        Task { @MainActor in SensorRecorder.shared.refreshPending() }
+    }
+
+    /// The iPhone's answer about one recording, by file name (the recording's id). Saving twice is harmless:
+    /// a second "saved" finds nothing left to delete.
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        if let name = userInfo["recordingSaved"] as? String {
+            Task { @MainActor in
+                SensorRecorder.shared.delivered(name)
+            }
+        } else if let name = userInfo["recordingFailed"] as? String {
+            Task { @MainActor in
+                SensorRecorder.shared.transferProblem = "iPhone에 저장하지 못했어요(\(name)). 1분 뒤 다시 보낼게요."
+                self.retryLater()
+            }
+        }
+    }
+
+    /// Sends the unsent recordings again in a minute (not at once, so a lasting failure does not spin).
+    @MainActor
+    private func retryLater() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(60))
+            self.sendUnsentRecordings()
+        }
     }
 }

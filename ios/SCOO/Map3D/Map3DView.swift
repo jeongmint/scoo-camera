@@ -10,14 +10,20 @@ struct Map3DView: View {
     @StateObject private var scene: Map3DScene
     @State private var lastDrag: CGFloat = 0
 
-    init(friend: FriendMap.Friend, camera: MapCamera, photos: [Map3DScene.PhotoCard], close: @escaping () -> Void) {
+    /// `friend` is always the latest from the map's polling; `photoSource` makes cards for a new place when the
+    /// friend moves far enough that the scene is rebuilt.
+    init(friend: FriendMap.Friend, camera: MapCamera, photos: [Map3DScene.PhotoCard],
+         photoSource: Map3DScene.PhotoSource? = nil, close: @escaping () -> Void) {
         self.friend = friend
         self.close = close
         _scene = StateObject(wrappedValue: Map3DScene(
             friend: friend,
             mapCenter: GeoPoint(latitude: camera.centerCoordinate.latitude, longitude: camera.centerCoordinate.longitude),
-            mapDistance: camera.distance, mapHeading: camera.heading, mapPitch: camera.pitch, photos: photos))
+            mapDistance: camera.distance, mapHeading: camera.heading, mapPitch: camera.pitch, photos: photos,
+            photoSource: photoSource))
     }
+
+    private var position: GeoPoint { GeoPoint(latitude: friend.latitude, longitude: friend.longitude) }
 
     var body: some View {
         Map3DARView(view: scene.view)
@@ -31,6 +37,7 @@ struct Map3DView: View {
             .overlay(alignment: .top) { header }
             .overlay(alignment: .bottom) { footer }
             .onChange(of: friend.activity) { _, activity in scene.show(activity) }
+            .onChange(of: position) { _, point in scene.moveFriend(to: point) }
             .onDisappear { scene.stop() }
             .preferredColorScheme(.dark)
     }
@@ -72,6 +79,7 @@ struct Map3DView: View {
     private var statusLine: String {
         switch scene.status {
         case .loading: "건물 불러오는 중…"
+        case .moving: "친구가 멀리 이동했어요 · 새 위치로 옮기는 중…"
         case .offline: "건물을 못 불러왔어요"
         case .ready(let buildings, let tiles, let draws): "건물 \(buildings.formatted()) · 타일 \(tiles) · 도시 드로우콜 \(draws)"
         }

@@ -98,10 +98,11 @@ enum AvatarClip: Equatable, Sendable {
             switch activity {
             case .sitting: Self.sitting(t)
             case .lying: Self.lying(t)
-            case .walking: Self.stride(t, period: 1.1, swing: 0.5, knee: 0.7, lean: 0.04, bob: 0.02, loop: 0.55, lap: 16)
-            case .running: Self.stride(t, period: 0.62, swing: 0.85, knee: 1.5, lean: 0.18, bob: 0.05, loop: 0.75, lap: 7)
+            case .walking: Self.stride(t, period: 1.1, swing: 0.5, knee: 0.7, lean: 0.04, bob: 0.02, loop: 0.35, lap: 12)
+            case .running: Self.stride(t, period: 0.62, swing: 0.85, knee: 1.5, lean: 0.18, bob: 0.05, loop: 0.45, lap: 5)
             case .cycling: Self.cycling(t)
             case .vehicle: Self.vehicle(t)
+            case .exercising: Self.exercising(t)
             case .standing, .unknown, nil: Self.standing(t)
             }
         }
@@ -222,7 +223,7 @@ enum AvatarClip: Equatable, Sendable {
         pose[pitch: .rightForearm] = 0.2
         pose.prop = .bike
         pose.propWeight = 1
-        loopAround(&pose, t: t, radius: 0.8, lap: 8)
+        loopAround(&pose, t: t, radius: 0.5, lap: 6)
         return pose
     }
 
@@ -235,7 +236,24 @@ enum AvatarClip: Equatable, Sendable {
         pose[pitch: .rightForearm] = 0.3
         pose.prop = .car
         pose.propWeight = 1
-        loopAround(&pose, t: t, radius: 0.9, lap: 6)
+        loopAround(&pose, t: t, radius: 0.55, lap: 5)
+        return pose
+    }
+
+    /// 운동 중 (whatever the workout): jumping jacks in place, facing the viewer.
+    static func exercising(_ t: Double) -> AvatarPose {
+        var pose = AvatarPose()
+        pose.yaw = facingViewer
+        // 0 (arms down, feet together) … 1 (arms overhead, feet apart), eased at both ends.
+        let open = Float(0.5 - 0.5 * cos(2 * .pi * t / 0.8))
+        pose.height = 0.5 + 0.05 * Float(abs(sin(2 * .pi * t / 0.8)))
+        pose.breath = 0.04
+        pose[roll: .leftUpperArm] = 0.12 + 2.5 * open
+        pose[roll: .rightUpperArm] = -0.12 - 2.5 * open
+        pose[pitch: .leftForearm] = 0.12 * (1 - open)
+        pose[pitch: .rightForearm] = 0.12 * (1 - open)
+        pose[roll: .leftThigh] = 0.3 * open
+        pose[roll: .rightThigh] = -0.3 * open
         return pose
     }
 
@@ -300,7 +318,7 @@ struct AvatarAnimator: Sendable {
             if case .state(let activity) = clip { return activity ?? .standing }
             return nil
         }
-        let upright: Set<FriendActivity> = [.standing, .unknown, .walking, .running]
+        let upright: Set<FriendActivity> = [.standing, .unknown, .walking, .running, .exercising]
         switch (posture(from), posture(to)) {
         case (let a?, .sitting?) where upright.contains(a): return [.crouch, to]
         case (.sitting?, let b?) where upright.contains(b): return [.crouch, to]
@@ -316,4 +334,24 @@ struct AvatarAnimator: Sendable {
         current = clip
         changedAt = t
     }
+}
+
+/// How a friend pin is framed on the map guestbook. Pure numbers, so they are tested without RealityKit.
+enum AvatarFraming {
+    /// The pin's side in points for a map camera `distance` meters away: 84 when the map shows a neighborhood
+    /// (1.2 km and farther), growing as the user zooms in, up to 200.
+    static func pinSide(mapDistance distance: Double) -> Double {
+        guard distance.isFinite, distance > 0 else { return 84 }
+        return min(200, max(84, 84 * (1_200 / distance).squareRoot()))
+    }
+
+    /// The little camera's angle above the ground, degrees: 45° over a flat map, lower as the map tilts.
+    static func elevation(mapPitch pitch: Double) -> Double {
+        max(22, min(45, 45 - pitch * 0.4))
+    }
+
+    /// Distance from the little camera to the figure (its loops stay inside the frame at this distance).
+    static let cameraDistance: Float = 2.9
+    /// Where the camera looks: a bit below the standing figure's chest.
+    static let lookHeight: Float = 0.4
 }

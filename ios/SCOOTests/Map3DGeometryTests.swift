@@ -137,4 +137,28 @@ final class Map3DGeometryTests: XCTestCase {
         let middle = Map3DCamera.spherical(Map3DCamera.blend(a, b, 0.5).eye - Map3DCamera.blend(a, b, 0.5).target).radius
         XCTAssertEqual(middle, (3000 * Map3DCamera.followDistance).squareRoot(), accuracy: 1)
     }
+
+    /// The review's case: a friend moves within the same block, then to another part of town.
+    func testFriendMovesWalkInsideTheCityAndRecenterFarAway() {
+        let origin = GeoPoint(latitude: 37.486, longitude: 127.122)
+        // Rounded positions jitter by nothing: no move.
+        XCTAssertEqual(Map3DMove.plan(origin: origin, current: .zero, to: origin), .stay)
+        // One rounding step (0.001° ≈ 111 m north): walk there, inside the loaded city.
+        guard case .walk(let p) = Map3DMove.plan(origin: origin, current: .zero, to: GeoPoint(latitude: 37.487, longitude: 127.122)) else {
+            return XCTFail("expected a walk")
+        }
+        XCTAssertEqual(p.y, -111, accuracy: 1)
+        XCTAssertEqual(p.x, 0, accuracy: 0.01)
+        // Another neighborhood (about 2 km): rebuild there.
+        XCTAssertEqual(Map3DMove.plan(origin: origin, current: .zero, to: GeoPoint(latitude: 37.505, longitude: 127.122)), .recenter)
+        // Rebuilt around the new place, the friend is at the new origin and stays.
+        let far = GeoPoint(latitude: 37.505, longitude: 127.122)
+        XCTAssertEqual(Map3DMove.plan(origin: far, current: .zero, to: far), .stay)
+        // The camera keeps its place on screen across the rebuild.
+        let pose = CameraPose(eye: [10, 60, 80], target: [5, 2, -3], fieldOfView: 40)
+        let offset = SIMD3<Double>(0, 0, -111)
+        let shifted = Map3DCamera.shifted(pose, by: offset)
+        XCTAssertEqual(shifted.eye - shifted.target, pose.eye - pose.target)
+        XCTAssertEqual(shifted.target, [5, 2, 108])
+    }
 }

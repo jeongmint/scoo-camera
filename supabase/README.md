@@ -211,3 +211,32 @@ python3 scripts/generate_xcodeproj.py --paid-team
 - 출시된 앱이 쓰는 `share_presence` · `stop_presence` · `friends_nearby`는 그대로 동작해요(`tests/presence_scenario.sql` 결과가 적용 전과 같아요).
 - 로컬 확인: 위 준비 + 두 마이그레이션 뒤 `tests/status_scenario.sql`(열 이름이 기댓값). 2026-12-20 모두 통과.
 - 2026-12-20 서버에 적용했어요(버전 `20261220130820`).
+
+## 워치 없이 상태 고르기 (`20261221045145_manual_status`)
+
+워치는 상태를 5분마다 다시 보내서 30분 만료에 안 걸려요. 워치가 없는 iPhone은 상태를 직접 고르고 한 번만 보내니, 고른 상태는 2시간 유지해요. 친구는 직접 고른 상태인지 알 수 있어요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `activity_manual` | 직접 고른 상태면 `true`. 워치 상태가 오면 `false` |
+| `activity_fresh_until` | 상태가 유효한 마지막 시각(워치 30분, 직접 2시간). 모든 확인이 이 칸 하나를 봐요 |
+| `share_status(…, p_manual default false)` | `p_manual`을 안 보내는 빌드는 이전처럼 워치 기준 |
+| `friends_nearby_v2()` | 끝에 `activity_manual` 열이 하나 늘었어요(이전 빌드는 무시해요) |
+
+- 로컬 확인: 위 두 마이그레이션 + 이 마이그레이션 뒤 `tests/status_scenario.sql` 13번(열 이름이 기댓값). 2026-12-20 모두 통과.
+- 2026-12-21 서버에 적용했어요(버전 `20261221045145`).
+
+## 운동 중 (`20261221051731_exercising`)
+
+워치로 수영 · 요가 · 근력 · 테니스 같은 운동을 하는 동안에는 팔 자세로 짐작하면 엉뚱한 상태가 나와서, 상태를 `exercising`으로 보내고 운동 종류를 같이 보내요. 친구에게는 `운동 중 · 수영 · 12분째`. 달리기 · 걷기 · 등산 · 자전거는 지금처럼 뛰는 중 · 걷는 중 · 자전거예요. 심박수 · 거리 같은 운동 기록은 보내지 않아요.
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `activity` 제약 | `exercising` 추가 |
+| `activity_detail` | 운동 종류(`swim`, `yoga` …, 영문 소문자 1~20자). `exercising`일 때만 남기고 다른 상태면 비워요. 운동이 바뀌면 `activity_since`도 새로 |
+| `share_status(…, p_detail default null)` | 이전 빌드 호출은 그대로 동작 |
+| `friends_nearby_v2()` | 끝에 `activity_detail` 열 추가 |
+
+- 이전 TestFlight 빌드는 `exercising`을 모르는 값으로 읽어서 그 친구를 "이 근처에 있어요"로 보여 줘요.
+- 로컬 확인: 위 마이그레이션들 뒤 `tests/status_scenario.sql` 14번. `tests/presence_scenario.sql` 결과는 적용 전과 같아요. 2026-12-21 통과.
+- 2026-12-21 서버에 적용했어요(버전 `20261221051731`).

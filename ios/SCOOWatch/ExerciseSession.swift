@@ -120,7 +120,10 @@ final class ExerciseSession: NSObject, ObservableObject {
         var saved: Bool
     }
 
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle {
+        // 지금 상태 공유 shows "운동 중 · 수영" while a workout runs.
+        didSet { ActivitySensor.shared.workoutChanged(phase == .active ? activity.rawValue : nil) }
+    }
     @Published private(set) var activity: WatchActivity = .swim
     @Published private(set) var indoor = false
     @Published private(set) var meters = 0

@@ -24,6 +24,11 @@ final class ActivitySensor: NSObject, ObservableObject {
     @Published private(set) var problem: String?
     /// Where the guess comes from: "규칙" (v0) or "학습 모델" (v1).
     @Published private(set) var source = "규칙"
+    /// The workout running on this watch (`WatchActivity` raw value), set by `ExerciseSession`. While one runs that is
+    /// not walking, running, hiking or cycling, the state is "운동 중" with the workout's name, not a wrist guess.
+    @Published private(set) var workout: String?
+    /// The last window's numbers (for the 만드는 사람용 line: is the hand down or up, how steep).
+    @Published private(set) var features: WristFeatures?
     /// Battery while sharing (week 2: how much one hour costs).
     @Published private(set) var battery = BatteryMeter()
 
@@ -130,13 +135,22 @@ final class ActivitySensor: NSObject, ObservableObject {
     private func restartMotion() {
         motion.stopDeviceMotionUpdates()
         motion.deviceMotionUpdateInterval = 1 / max(rate, 1)
+        let turn = Self.handward()
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
             guard let data else { return }
+            // Turned half a circle about the screen when worn the other way, so +x always points toward the hand.
             let sample = WristSample(time: data.timestamp,
-                                     gravity: (data.gravity.x, data.gravity.y, data.gravity.z),
-                                     acceleration: (data.userAcceleration.x, data.userAcceleration.y, data.userAcceleration.z))
+                                     gravity: (turn * data.gravity.x, turn * data.gravity.y, data.gravity.z),
+                                     acceleration: (turn * data.userAcceleration.x, turn * data.userAcceleration.y, data.userAcceleration.z))
             Task { @MainActor in self?.take(sample) }
         }
+    }
+
+    /// The watch's +x runs toward the Digital Crown. Worn the usual ways (left wrist with the crown on the right,
+    /// right wrist with the crown on the left) the crown faces the hand: 1. Otherwise the watch is turned around: −1.
+    private static func handward() -> Double {
+        let device = WKInterfaceDevice.current()
+        return (device.wristLocation == .left) == (device.crownOrientation == .right) ? 1 : -1
     }
 
     private func take(_ sample: WristSample) {
@@ -148,22 +162,42 @@ final class ActivitySensor: NSObject, ObservableObject {
         onSample?(sample, reading)
     }
 
+    /// Workouts whose movement the coprocessor reads itself (and that have their own states and avatars).
+    static let movingWorkouts: Set<String> = ["run", "walk", "hike", "cycle"]
+
+    /// A workout started (`raw`) or ended (nil). The next state is sent after its usual hold.
+    func workoutChanged(_ raw: String?) {
+        guard raw != workout else { return }
+        workout = raw
+        debouncer.reset()
+    }
+
+    /// The workout that decides the state now, if any.
+    private var exercise: String? {
+        guard let workout, !Self.movingWorkouts.contains(workout) else { return nil }
+        return workout
+    }
+
     private func decide() {
         guard isSharing else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let features = WristFeatures(samples)
+        self.features = features
         var result = rules.classify(features, motion: reading, now: now)
         // A learned model only decides postures; moving still comes from the coprocessor.
         if let learned, !result.activity.isMoving, let guess = learned.predict(samples) {
             result = guess
         }
+        // Swimming or yoga is not a posture: the workout says what is going on.
+        if exercise != nil { result = (.exercising, 0.95) }
         guess = result.activity
         confidence = result.confidence
         guard let report = debouncer.feed(result.activity, confidence: result.confidence, at: now) else { return }
         if report.activity != confirmed { confirmedSince = Date() }
         confirmed = report.activity
         lastSent = Date()
-        PhoneLink.shared.sendActivity(report.activity, confidence: report.confidence)
+        PhoneLink.shared.sendActivity(report.activity, confidence: report.confidence,
+                                      detail: report.activity == .exercising ? exercise : nil)
     }
 
     // MARK: Staying on with the wrist down

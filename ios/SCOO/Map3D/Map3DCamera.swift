@@ -74,3 +74,32 @@ enum Map3DCamera {
         return (radius, atan2(v.x, v.z), asin(max(-1, min(1, v.y / radius))))
     }
 }
+
+extension Map3DCamera {
+    /// The same view seen from a scene whose origin moved by `offset` (old-scene coordinates of the new origin).
+    static func shifted(_ pose: CameraPose, by offset: SIMD3<Double>) -> CameraPose {
+        CameraPose(eye: pose.eye - offset, target: pose.target - offset, fieldOfView: pose.fieldOfView)
+    }
+}
+
+/// What the 3D 지도 does when the friend's shared position changes while it is open.
+enum Map3DMove: Equatable {
+    /// Moved less than a few meters (the position is rounded to about 100 m anyway).
+    case stay
+    /// Still inside the loaded city: the figure walks there (scene coordinates, x east, y south).
+    case walk(SIMD2<Double>)
+    /// Too far from the loaded buildings: rebuild the city and the photo cards around the new position.
+    case recenter
+
+    /// Beyond this distance from the scene's origin the city is rebuilt (the loaded radius is `CityTiles.radius`,
+    /// and the follow camera looks about 100 m around the friend).
+    static let recenterDistance = 150.0
+
+    static func plan(origin: GeoPoint, current: SIMD2<Double>, to point: GeoPoint) -> Map3DMove {
+        let p = LocalFrame.project(point, origin: origin)
+        let fromOrigin = (p.x * p.x + p.y * p.y).squareRoot()
+        if fromOrigin > recenterDistance { return .recenter }
+        let d = p - current
+        return (d.x * d.x + d.y * d.y).squareRoot() < 3 ? .stay : .walk(p)
+    }
+}
