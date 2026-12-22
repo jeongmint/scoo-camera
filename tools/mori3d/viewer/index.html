@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>모리 3D 도감</title>
+<meta name="claude:search" content="스쿠카메라 모리 캐릭터 41종을 3D 모델로 돌려 보는 도감이에요. 아래에서 캐릭터를 고르고, 드래그로 돌리고, 원본 그림의 표정과 숨쉬기 · 깜빡임을 확인해요. 캐릭터마다 바탕색이 바뀌는 3D 모델 뷰어, 캐릭터 갤러리.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<style>
+:root{color-scheme:light;--c:#cfdfa6;--ink:#26382b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--c);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;transition:background .4s}
+header{display:flex;align-items:baseline;gap:14px;padding:16px 20px 0;flex-wrap:wrap}
+h1{font:400 clamp(34px,6vw,52px)/1.05 Jua,sans-serif;margin:0}
+#sub{font-size:15px}
+main{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;outline-offset:-6px}
+canvas:active{cursor:grabbing}
+#msg{position:absolute;left:0;right:0;top:46%;text-align:center;pointer-events:none}
+.tools{display:flex;gap:8px;padding:0 20px 12px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.tools button{min-height:44px;padding:0 16px;border-radius:22px;background:#ffffff8c}
+.tools button[aria-pressed=true]{background:var(--ink);color:#fff}
+:focus-visible{outline:3px solid var(--ink)}
+#list{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x proximity;background:#ffffff80;padding:10px 16px 12px}
+#list button{flex:0 0 84px;scroll-snap-align:center;background:none;border-radius:16px;padding:6px 4px;font-size:14px;line-height:1.25}
+#list button[aria-current=true]{background:#fff}
+#list img{display:block;width:64px;height:64px;margin:0 auto 4px}
+@media(min-width:1000px) and (min-height:640px){#list{flex-wrap:wrap;justify-content:center;max-height:236px;overflow-y:auto}}
+@media(prefers-reduced-motion:reduce){body{transition:none}}
+</style></head><body>
+<header><h1 id="name">모리</h1><span id="sub"></span></header>
+<main><canvas id="view" tabindex="0" aria-label="3D 모델. 드래그하거나 좌우 화살표로 돌려요"></canvas><p id="msg" role="status">3D 모델을 불러오는 중</p></main>
+<div class="tools"><button id="prev">이전</button><button id="next">다음</button><button id="spin" aria-pressed="false">자동 회전</button><button id="fur" aria-pressed="true">털</button><button id="front">정면</button></div>
+<nav id="list" aria-label="캐릭터"></nav>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+// [id, 이름, 바탕색, 계절]
+const MORI = [
+  ["gwiyo", "귀요", "#f0d9a8", ""],
+  ["kuru", "쿠르", "#c9d8ee", ""],
+  ["mori", "모리", "#cfdfa6", ""],
+  ["nyamo", "냐모", "#fbd9ab", ""],
+  ["happy", "해피", "#cfdcc2", "겨울"],
+  ["huu", "후우", "#e3cabb", ""],
+  ["chiko", "치코", "#fbd690", ""],
+  ["dochi", "도치", "#e6c6a8", ""],
+  ["luna", "루나", "#efe3a6", ""],
+  ["toto", "토토", "#e3cdec", ""],
+  ["sunny", "써니", "#ffdf7a", ""],
+  ["suri", "수리", "#cfe39a", ""],
+  ["mellu", "멜루", "#e4e9a4", ""],
+  ["riru", "리루", "#f8c2ba", ""],
+  ["popo", "포포", "#d3dfc6", ""],
+  ["tangerine", "귤", "#ffc987", ""],
+  ["baseball", "도도", "#f0c4bd", ""],
+  ["otter", "튜브를 한 수달", "#b5e6d6", ""],
+  ["yarn", "실타래", "#f6c9c8", ""],
+  ["tori", "토리", "#f9d3ca", ""],
+  ["mupu", "무푸", "#dcc3a5", ""],
+  ["deogi", "더기", "#f2cf9c", ""],
+  ["hechi", "헤치", "#d9bfae", ""],
+  ["sia", "시아", "#bfc9ec", ""],
+  ["dia", "디아", "#f7b7ac", ""],
+  ["komi", "코미", "#ecd2a0", ""],
+  ["mello", "멜로", "#e4cbe6", ""],
+  ["bandi", "반디", "#d3dfa5", ""],
+  ["lumi", "루미", "#dccdee", ""],
+  ["bosong", "보송", "#f9cfcd", ""],
+  ["chiru", "치루", "#d5d0e2", ""],
+  ["cro", "크로", "#f6d08c", ""],
+  ["inky", "잉키", "#bcc3e6", ""],
+  ["momo", "모모", "#fbc7b4", ""],
+  ["mumu", "무무", "#f6c6da", ""],
+  ["pico", "피코", "#e6b3d0", ""],
+  ["posil", "포실", "#f3d6c6", ""],
+  ["rora", "로라", "#dfcaf0", ""],
+  ["bomi", "보미", "#d5deae", "봄"],
+  ["soru", "소르", "#c3e2f5", "여름"],
+  ["doto", "도토", "#f6c795", "가을"]]
+const $ = id => document.getElementById(id)
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+$('list').innerHTML = MORI.map(([id, name]) => `<button data-id="${id}"><img src="img/${id}.webp" alt="" loading="lazy">${name}</button>`).join('')
+
+const canvas = $('view')
+const gl = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true})
+gl.setPixelRatio(Math.min(devicePixelRatio, 2))
+gl.toneMapping = THREE.NoToneMapping
+gl.shadowMap.enabled = true
+const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
+scene.environmentIntensity = 0.42
+const key = new THREE.DirectionalLight('#fff3e0', 1.05)
+key.position.set(-0.35, 0.65, 0.5)
+key.castShadow = true
+key.shadow.mapSize.set(1024, 1024)
+Object.assign(key.shadow.camera, {left: -0.2, right: 0.2, top: 0.3, bottom: -0.2, near: 0.1, far: 2})
+key.shadow.radius = 8
+key.shadow.normalBias = 0.004
+scene.add(key, new THREE.HemisphereLight('#ffffff', '#ffe9d6', 0.5))
+const floor = new THREE.Mesh(new THREE.CircleGeometry(0.6, 48), new THREE.ShadowMaterial({opacity: 0.2, color: '#3a2a1a'}))
+floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
+scene.add(floor)
+const cam = new THREE.PerspectiveCamera(26, 1, 0.01, 10)
+const orbit = new OrbitControls(cam, canvas)
+orbit.enableDamping = !calm
+orbit.enablePan = false
+orbit.minDistance = 0.3
+orbit.maxDistance = 1.2
+orbit.maxPolarAngle = 1.75
+orbit.autoRotateSpeed = 2.4
+
+const loader = new GLTFLoader(), cache = new Map()
+let now = null, mixer = null, want = '', wide = 1
+function home() {
+  const s = now?.size ?? new THREE.Vector3(0.21, 0.21, 0.2)
+  orbit.target.set(0, s.y / 2, 0)
+  const half = Math.max(s.y / 2, s.x / 2 / Math.min(wide, 1.2)) * 1.22
+  const d = half / Math.tan(13 * Math.PI / 180)
+  cam.position.set(0, s.y / 2 + d * 0.13, d)
+  orbit.update()
+}
+function fit() {
+  const w = canvas.clientWidth, h = canvas.clientHeight
+  if (!w || !h) return
+  wide = w / h
+  gl.setSize(w, h, false)
+  cam.aspect = wide
+  cam.updateProjectionMatrix()
+  home()
+}
+function fur() { now?.scene.traverse(o => { if (o.name.endsWith('_Fur')) o.visible = $('fur').ariaPressed === 'true' }) }
+async function show(id) {
+  const m = MORI.find(x => x[0] === id) ?? MORI[2]
+  want = id = m[0]
+  $('name').textContent = m[1]
+  document.body.style.setProperty('--c', m[2])
+  for (const b of $('list').children) b.ariaCurrent = b.dataset.id === id
+  $('list').querySelector(`[data-id=${id}]`).scrollIntoView({block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth'})
+  $('msg').textContent = '3D 모델을 불러오는 중'
+  try {
+    if (!cache.has(id)) cache.set(id, loader.loadAsync(`glb/${id}.glb`, e => {
+      if (want === id) $('msg').textContent = `불러오는 중 ${(e.loaded / 1e6).toFixed(1)}MB`
+    }))
+    const g = await cache.get(id)
+    if (want !== id) return
+    if (now) scene.remove(now.scene)
+    let tris = 0
+    g.scene.traverse(o => {
+      if (!o.isMesh) return
+      const big = !o.name.includes('Fur') && !o.name.includes('Glass')
+      o.castShadow = big
+      o.receiveShadow = big
+      tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
+    })
+    g.size ??= new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3())
+    now = g
+    scene.add(g.scene)
+    mixer = new THREE.AnimationMixer(g.scene)
+    if (!calm) for (const a of g.animations) mixer.clipAction(a).play()
+    $('sub').textContent = [m[3] && m[3] + ' 친구', `높이 ${(g.size.y * 100).toFixed(0)}cm`, `삼각형 ${Math.round(tris).toLocaleString('ko')}개`].filter(Boolean).join(' · ')
+    $('msg').textContent = ''
+    fur()
+    home()
+  } catch (e) {
+    cache.delete(id)
+    if (want === id) $('msg').textContent = '모델을 불러오지 못했어요. 다시 눌러 주세요.'
+    console.error(e)
+  }
+}
+const go = d => { const i = MORI.findIndex(m => m[0] === want); location.hash = MORI[(i + d + MORI.length) % MORI.length][0] }
+$('list').onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.id === location.hash.slice(1) ? show(b.dataset.id) : location.hash = b.dataset.id }
+$('prev').onclick = () => go(-1)
+$('next').onclick = () => go(1)
+$('front').onclick = home
+$('spin').onclick = e => { orbit.autoRotate = !orbit.autoRotate; e.target.ariaPressed = orbit.autoRotate }
+$('fur').onclick = e => { e.target.ariaPressed = e.target.ariaPressed !== 'true'; fur() }
+canvas.onkeydown = e => {
+  const k = {ArrowLeft: -0.2, ArrowRight: 0.2}[e.key]
+  if (k) { cam.position.sub(orbit.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), k).add(orbit.target); e.preventDefault() }
+}
+onhashchange = () => show(location.hash.slice(1))
+const ro = new ResizeObserver(fit)
+ro.observe(canvas.parentElement)
+const clock = new THREE.Clock()
+gl.setAnimationLoop(() => { mixer?.update(clock.getDelta()); orbit.update(); gl.render(scene, cam) })
+show(location.hash.slice(1) || 'mori')
+</script></body></html>
