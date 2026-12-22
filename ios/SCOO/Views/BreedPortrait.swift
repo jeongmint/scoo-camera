@@ -10,8 +10,9 @@ struct BreedPortrait: View {
     var stage: GrowthStage? = nil
     /// The living 3D model instead of its picture: for the one big Mori of a screen.
     var live = false
-    /// With `live`: the outfit and the face it makes.
+    /// Its outfit.
     var pattern: UIImage? = nil
+    /// With `live`: the face it makes.
     var expression: MoriExpression = .normal
 
     var body: some View {
@@ -31,9 +32,9 @@ struct BreedPortrait: View {
         if let mother = breed.mother {
             let look = MoriLook(species: mother, color: breed.father, daisy: adult || stage == .bloom)
             if live {
-                LiveMori(look: look, pattern: pattern, expression: expression) { MoriPicture(look: look) }
+                LiveMori(look: look, pattern: pattern, expression: expression) { DressedPicture(look: look, pattern: pattern) }
             } else {
-                MoriPicture(look: look)
+                DressedPicture(look: look, pattern: pattern)
             }
         } else {
             Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
@@ -46,14 +47,29 @@ struct SpeciesPortrait: View {
     let species: Species
     /// The living 3D model instead of its picture: for the one big Mori of a screen.
     var live = false
-    /// With `live`: the outfit and the face it makes.
+    /// Its outfit.
     var pattern: UIImage? = nil
+    /// With `live`: the face it makes.
     var expression: MoriExpression = .normal
 
     var body: some View {
         let look = MoriLook(species: species)
         if live {
-            LiveMori(look: look, pattern: pattern, expression: expression) { MoriPicture(look: look) }
+            LiveMori(look: look, pattern: pattern, expression: expression) { DressedPicture(look: look, pattern: pattern) }
+        } else {
+            DressedPicture(look: look, pattern: pattern)
+        }
+    }
+}
+
+/// The picture in an outfit: what stands in for the live model while it loads, or rests under a sheet.
+private struct DressedPicture: View {
+    let look: MoriLook
+    let pattern: UIImage?
+
+    var body: some View {
+        if let pattern {
+            Dressed(pattern: pattern, fit: .of(asset: look.species.assetName)) { MoriPicture(look: look) }
         } else {
             MoriPicture(look: look)
         }

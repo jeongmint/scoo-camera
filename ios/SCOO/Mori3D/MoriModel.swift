@@ -19,12 +19,19 @@ struct MoriLook: Hashable {
 
 /// The 3D models, `Resources/Mori/Mori-<id>.usdz` (made by tools/mori3d). In a model the front is +Z, up is +Y, and its
 /// outline fills the square x −0.5…0.5, y 0…1. Its parts are entities by name: `Body`, `Fur`, `FurLow` (the fur an
-/// outfit covers), `Extra`, `Glass`, `Eyes`, `Mouth`, `Nose`, `Cloth` (an outfit's cloth) and `Daisy`.
+/// outfit covers), `Extra`, `Glass`, `Eyes`, `Face` (mouth and nose), `Cloth` (an outfit's cloth) and `Daisy`.
 @MainActor
 enum MoriModel {
-    private static var originals: [String: Entity] = [:]
+    /// The models read last. Only a few are kept: a copy on screen holds on to its own meshes and textures.
+    private static var originals = Recent<Entity>(limit: 6)
     private static var loading: [String: Task<Entity?, Never>] = [:]
-    private static var grays: [String: TextureResource] = [:]
+    private static var grays = Recent<TextureResource>(limit: 3)
+
+    /// Lets go of every model that is not on screen.
+    static func forget() {
+        originals.removeAll()
+        grays.removeAll()
+    }
 
     static func url(_ id: String) -> URL? { Bundle.main.url(forResource: "Mori-\(id)", withExtension: "usdz") }
 
@@ -67,6 +74,7 @@ enum MoriModel {
     }
 
     private static func original(_ id: String) async -> Entity? {
+        forgetWhenLow()
         if let ready = originals[id] { return ready }
         if let task = loading[id] { return await task.value }
         let task = Task { () -> Entity? in
@@ -102,6 +110,16 @@ enum MoriModel {
               let texture = try? TextureResource.generate(from: image, options: .init(semantic: .color)) else { return nil }
         grays[id] = texture
         return texture
+    }
+
+    private static var listening = false
+    private static func forgetWhenLow() {
+        guard !listening else { return }
+        listening = true
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated { forget() }
+        }
     }
 
     /// Changes every material under `entity`.

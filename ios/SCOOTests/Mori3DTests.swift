@@ -56,4 +56,17 @@ final class Mori3DTests: XCTestCase {
         XCTAssertLessThan(AvatarClip.blink(0.1), 0.2)
         XCTAssertLessThan(AvatarClip.blink(3.7 + 0.1), 0.2)
     }
+
+    func testRecentKeepsTheLastUsed() {
+        var cache = Recent<Int>(limit: 2)
+        cache["a"] = 1; cache["b"] = 2
+        XCTAssertEqual(cache["a"], 1)
+        cache["c"] = 3
+        XCTAssertEqual(cache.keys, ["a", "c"])
+        XCTAssertNil(cache["b"])
+        cache["a"] = nil
+        XCTAssertEqual(cache.keys, ["c"])
+        cache.removeAll()
+        XCTAssertNil(cache["c"])
+    }
 }

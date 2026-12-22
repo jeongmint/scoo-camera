@@ -107,7 +107,7 @@ def pack(id, src, dest):
         out = os.path.join(dest, 'Mori', f'Mori-{id}.usdz')
         assert UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(path), out)
         check = Usd.Stage.Open(out)
-        assert check.GetDefaultPrim() and {'Body', 'Cloth', 'Daisy'} <= {p.GetName() for p in check.GetDefaultPrim().GetChildren()}, id
+        assert check.GetDefaultPrim() and {'Body', 'Eyes', 'Cloth', 'Daisy'} <= {p.GetName() for p in check.GetDefaultPrim().GetChildren()}, id
     shutil.copy(os.path.join(src, 'tex', f'{id}_gray.jpg'), os.path.join(dest, 'Mori', f'MoriGray-{id}.jpg'))
     return os.path.getsize(out)
 

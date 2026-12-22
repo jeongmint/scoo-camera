@@ -27,6 +27,9 @@ FOV, FILL = 20.0, 0.96
 DIST = 0.5 / FILL / math.tan(math.radians(FOV / 2))
 BAND = 0.32             # 옷은 몸 아래쪽 이만큼 (OutfitLayer.swift의 bandTop = 0.68)
 SIDE = 512
+TEXTURE = 512           # 색 · 노멀
+ERROR = 0.0028          # 로우폴리 윤곽 오차: 그림 너비의 0.28%
+FUR = 0.17              # 남기는 털의 비율
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SPECIES = open(os.path.join(ROOT, 'ios/SCOO/Models/Species.swift'), encoding='utf-8').read()
 
@@ -140,8 +143,9 @@ def cloth(ch, z, k):
             continue
         for M in (p.inst if p.inst is not None else [np.eye(4)]):
             A = M[:3, :3]
-            V, N = p.V @ A.T + M[:3, 3], unit(p.N @ np.linalg.inv(A))
-            V, N, F = clip(V + N * 0.014 / k, N, p.F, z, True)
+            V, F, N, _ = ch.low(p)
+            V, N = V @ A.T + M[:3, 3], unit(N @ np.linalg.inv(A))
+            V, N, F = clip(V + N * 0.014 / k, N, F, z, True)
             if len(F):
                 for o, a in zip(out, (V, N, F + base)):
                     o.append(a)
@@ -167,7 +171,7 @@ def app_model(id, out, mesh_only=False):
     t = time.time()
     recipe = RECIPES.get(id, daisy_character)
     RECIPES.setdefault(id, recipe)
-    Character.detail = Character.fur_detail = 1.0
+    Character.error, Character.fur_detail = 0.0, 1.0
     root, _ = B.build(id, os.path.join(out, 'full'), 1536)
     scene = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     V = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in scene]) / B.SIZE
@@ -180,7 +184,7 @@ def app_model(id, out, mesh_only=False):
         return
     alpha = np.asarray(Image.open(png))[..., 3]
     # 가벼운 모델: 같은 자리 · 배율
-    Character.detail, Character.fur_detail = 0.62, 0.36
+    Character.error, Character.fur_detail = ERROR / k, FUR
     ch = recipe()
     low = root['low']
     c = c + np.array([0, 0, low])        # B.build는 바닥을 0으로 옮긴다
@@ -203,10 +207,10 @@ def app_model(id, out, mesh_only=False):
     color, normal = ch.bake()
     tex = os.path.join(out, 'tex')
     os.makedirs(tex, exist_ok=True)
-    img = color.resize((1024, 1024), Image.LANCZOS)
-    img.save(os.path.join(tex, f'{id}.jpg'), quality=86)
-    normal.resize((768, 768), Image.LANCZOS).save(os.path.join(tex, f'{id}_n.jpg'), quality=80, subsampling=0)
-    img.resize((512, 512), Image.LANCZOS).convert('L').point(lambda v: min(255, v + 31)).save(os.path.join(tex, f'{id}_gray.jpg'), quality=80)
+    img = color.resize((TEXTURE, TEXTURE), Image.LANCZOS)
+    img.save(os.path.join(tex, f'{id}.jpg'), quality=90)
+    normal.resize((TEXTURE, TEXTURE), Image.LANCZOS).save(os.path.join(tex, f'{id}_n.jpg'), quality=80, subsampling=0)
+    img.convert('L').point(lambda v: min(255, v + 31)).save(os.path.join(tex, f'{id}_gray.jpg'), quality=80)
     data = ch.meshes()
     to = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1)
     zs = (V[:, 2] + low)
@@ -224,7 +228,7 @@ def app_model(id, out, mesh_only=False):
         tris += len(F)
         mats.append(mat)
     for name, (P, F, N, U, M, kinds) in data.items():
-        group = name if name in ('Body', 'Eyes', 'Mouth', 'Nose', 'Daisy', 'Fur', 'Glass') else 'Extra'
+        group = name if name in ('Body', 'Eyes', 'Daisy', 'Fur', 'Glass') else 'Face' if name in ('Mouth', 'Nose') else 'Extra'
         for i, kind in enumerate(kinds):
             f = F[M == i]
             if name == 'Fur':

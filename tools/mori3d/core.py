@@ -6,7 +6,7 @@
 import math
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter, map_coordinates, zoom
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, zoom
 from scipy.spatial import cKDTree
 
 TAU = math.tau
@@ -264,8 +264,11 @@ class Part:
 
 
 class Character:
-    detail = 1.0        # 앱용은 0.6: 격자를 성기게
-    fur_detail = 1.0    # 앱용은 0.4: 털을 줄이고 그만큼 넓게
+    # 앱용 로우폴리: 원래 표면에서 이만큼(원래 좌표) 넘게 벗어나지 않는 가장 성긴 격자를 고른다. 법선은 고운 표면의
+    # 것을 그대로 쓰고(소프트 엣지), 사라진 굴곡은 노멀맵에 굽는다. 0이면 원래 격자.
+    error = 0.0
+    budget = 1100       # 한 조각의 칸 수 상한(삼각형은 두 배). 넘치는 굴곡은 노멀맵 몫
+    fur_detail = 1.0    # 앱용은 털을 줄이고 그만큼 넓게
 
     def __init__(self, id, name):
         self.id, self.name = id, name
@@ -281,8 +284,7 @@ class Character:
         p.__dict__.update(f=f, col=col if callable(col) else (lambda q, c=col: q.fill(c)), res=res, tile=tile, mat=mat,
                           group=group, height=height, fiber=fiber, fiber_dir=fiber_dir, fiber_len=fiber_len,
                           fiber_n=fiber_n, bump=bump, fur=fur, inst=inst, solid=solid, ao=ao, vary=vary)
-        least = 12 if inst is None else 5       # 여러 번 복사되는 조각(가시 · 깃털)은 더 줄인다
-        nu, nv = (n if n <= least else max(least, round(n * self.detail)) for n in res)
+        nu, nv = res
         u, v = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
         P, L = f(u, v)
         idx = np.arange((nu + 1) * (nv + 1)).reshape(nv + 1, nu + 1)
@@ -315,6 +317,83 @@ class Character:
         for k in range(3):
             np.add.at(acc, inv[F[:, k]], n)
         return unit(acc)[inv]
+
+    def low(self, p):
+        """조각의 (정점, 삼각형, 법선, UV): error가 있으면 격자 줄을 솎아낸 로우폴리."""
+        if not self.error:
+            return p.V, p.F, p.N, p.auv
+        if hasattr(p, 'lowpoly'):
+            return p.lowpoly
+        h, w = p.grid
+        G = p.V.reshape(h, w, 3)
+        limit = min(self.error, 0.022 * np.ptp(p.V, axis=0).max())      # 눈처럼 작은 것은 제 크기에 맞춰
+        many = p.inst is not None and len(p.inst) > 60                  # 가시 · 깃털
+        steps = (3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64, 96)
+        pick = lambda n, k: np.unique(np.round(np.linspace(0, n - 1, k + 1)).astype(int))
+
+        def loss(rows, cols):
+            r, c = np.arange(h), np.arange(w)
+            i = np.clip(np.searchsorted(rows, r, 'right') - 1, 0, len(rows) - 2)
+            j = np.clip(np.searchsorted(cols, c, 'right') - 1, 0, len(cols) - 2)
+            a = ((r - rows[i]) / (rows[i + 1] - rows[i]))[:, None, None]
+            b = ((c - cols[j]) / (cols[j + 1] - cols[j]))[None, :, None]
+            g = lambda y, x: G[rows[y]][:, cols[x]]
+            P = (g(i, j) * (1 - b) + g(i, j + 1) * b) * (1 - a) + (g(i + 1, j) * (1 - b) + g(i + 1, j + 1) * b) * a
+            return np.percentile(np.linalg.norm(P - G, axis=-1), 97)
+        fits, close = None, None
+        for ku in [k for k in steps if k < w - 1] + [w - 1]:
+            for kv in [k for k in steps if k < h - 1] + [h - 1]:
+                if ku * kv > self.budget or fits and ku * kv >= fits[0]:
+                    break
+                rows, cols = pick(h, kv), pick(w, ku)
+                e = loss(rows, cols)
+                if close is None or e < close[0]:
+                    close = (e, rows, cols)
+                if e <= limit:
+                    fits = (ku * kv, rows, cols)
+                    break
+        _, rows, cols = fits or close
+        if many:
+            rows, cols = pick(h, 3), pick(w, 4)
+        keep = (rows[:, None] * w + cols[None, :]).ravel()
+        n, m = len(cols), len(rows)
+        idx = np.arange(n * m).reshape(m, n)
+        a, b, c, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()
+        F = np.vstack([np.c_[a, b, c], np.c_[a, c, d]])
+        V = p.V[keep]
+        # 정점 법선은 정점 간격만큼 고른 표면의 것: 잔굴곡이 정점에 걸려 얼룩지지 않고, 굴곡은 모두 노멀맵에 남는다
+        M = p.N.reshape(h, w, 3)
+        sv, su = .4 * (h - 1) / (m - 1), .4 * (w - 1) / (n - 1)
+        round_ = np.abs(G[:, 0] - G[:, -1]).max() < 1e-6
+        if m < h:
+            M = gaussian_filter1d(M, sv, axis=0, mode='nearest')
+        if n < w:
+            M = gaussian_filter1d(M[:, :-1], su, axis=1, mode='wrap') if round_ else gaussian_filter1d(M, su, axis=1, mode='nearest')
+            M = np.concatenate([M, M[:, :1]], 1) if round_ else M
+        p.soft = unit(M)
+        N = p.soft.reshape(-1, 3)[keep]
+        g = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        F, g = F[np.linalg.norm(g, axis=1) > 1e-9], g[np.linalg.norm(g, axis=1) > 1e-9]
+        if (g * N[F].mean(1)).sum() < 0:
+            F = F[:, ::-1]
+        p.rows, p.cols = rows, cols
+        p.lowpoly = V, F, N, p.auv[keep]
+        return p.lowpoly
+
+    def _lost_detail(self, p, u, v, Pu, Pv):
+        """로우폴리가 잃은 굴곡을 노멀맵 기울기로: 고운 법선을 성긴 격자의 보간 법선 기준으로 적는다."""
+        p.auv = np.zeros((len(p.V), 2))
+        self.low(p)
+        h, w = p.grid
+        M = p.soft[p.rows][:, p.cols]
+        at = lambda A, y, x: unit(np.stack([map_coordinates(A[..., k], [y, x], order=1, mode='nearest') for k in range(3)], -1))
+        gy, gx = v * (h - 1), u * (w - 1)
+        base = at(M, np.interp(gy, p.rows, np.arange(len(p.rows))), np.interp(gx, p.cols, np.arange(len(p.cols))))
+        fine = at(p.N.reshape(h, w, 3), gy, gx)     # 원래 격자가 보여 주던 만큼만 (더 고운 무늬까지 살리면 원래보다 거칠다)
+        flat = lambda T: unit(T - base * (T * base).sum(-1, keepdims=True))
+        z = np.maximum((fine * base).sum(-1), 0.35)
+        del p.lowpoly
+        return (fine * flat(Pu)).sum(-1) / z, (fine * flat(Pv)).sum(-1) / z
 
     # ----- 표면에 붙이기 -----
     def hit(self, px, py):
@@ -497,6 +576,9 @@ class Character:
             C = C * occ[..., None] + (C ** 1.35 * np.array([0.70, 0.60, 0.56])) * (1 - occ[..., None])
             color[y:y + h, x:x + w] = np.clip(C, 0, 1)
             gx, gy = np.gradient(H, axis=1) / lu, np.gradient(H, axis=0) / lv
+            if self.error and p.inst is None:
+                a, b = self._lost_detail(p, u, v, Pu, Pv)
+                gx, gy = gx - a, gy - b
             normal[y:y + h, x:x + w] = unit(np.stack([-np.clip(gx, -2, 2), -np.clip(gy, -2, 2), np.ones_like(gx)], -1))
             p.auv = np.c_[(x + pad + p.UV[:, 0] * (w - 2 * pad)) / ATLAS, (y + pad + p.UV[:, 1] * (h - 2 * pad)) / ATLAS]
         # 배열의 0행이 UV의 v=0(아래)이므로 저장할 때 뒤집는다.
@@ -542,12 +624,13 @@ class Character:
         """그룹 이름 → (정점, 삼각형, 법선, UV, 재질 번호, 재질 목록). bake() 다음에 부른다."""
         out, fur = {}, []
         for p in self.parts:
-            pieces = [(p.V, p.F, p.N, p.auv)]
+            pieces = [self.low(p)]
             if p.inst is not None:
                 pieces = []
+                V, F, N, U = self.low(p)
                 for M in p.inst:
                     A = M[:3, :3]
-                    pieces.append((p.V @ A.T + M[:3, 3], p.F, unit(p.N @ np.linalg.inv(A)), p.auv))
+                    pieces.append((V @ A.T + M[:3, 3], F, unit(N @ np.linalg.inv(A)), U))
             if p.fur:       # 털은 따로: 멀리서는 이 오브젝트만 끄면 된다
                 V, F, N, U = self._fur(p)
                 fur.append((V, F, N, U, p.mat))

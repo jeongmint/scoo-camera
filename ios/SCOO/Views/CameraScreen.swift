@@ -105,6 +105,8 @@ struct CameraScreen: View {
     @AppStorage("filmLook") private var lookRaw = FilmLook.eternal.rawValue
     private var look: FilmLook { FilmLook(rawValue: lookRaw) ?? .eternal }
     private var blocked: Bool { processing || camera.isCapturing || !garden.ready }
+    /// Under a sheet, or in the background, the 3D Mori rests as its picture: nobody sees it, and it costs GPU and battery.
+    private var moriAwake: Bool { sheet == nil && scenePhase != .background }
     private var canCapture: Bool { !blocked && camera.isRunning && scenePhase == .active && sheet == nil }
     /// The friend this user was randomly handed on first launch, and the friends they can shoot with
     /// (that one plus any open event friend such as the snowman).
@@ -689,12 +691,12 @@ struct CameraScreen: View {
             Group {
                 if let companion {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        SpeciesPortrait(species: companion, live: true, pattern: outfit.worn, expression: face)
+                        SpeciesPortrait(species: companion, live: moriAwake, pattern: outfit.worn, expression: face)
                             .afterglow(afterglow)
                     }
                 } else if let baby = floater?.baby {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), live: true,
+                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), live: moriAwake,
                                       pattern: outfit.worn, expression: face)
                             .afterglow(afterglow)
                     }
