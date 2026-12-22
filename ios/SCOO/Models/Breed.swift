@@ -18,7 +18,7 @@ struct Breed: Identifiable, Codable, Equatable {
     /// The species whose shape and daisy spot the baby inherits (parent A's root), and whose color (parent B's).
     var shapeA: String? = nil
     var colorB: String? = nil
-    /// Names shown for bred parents, and their picture keys (to draw the new baby from).
+    /// Names shown for bred parents, and their picture keys (from when babies were drawn; kept for older records).
     var nameA: String? = nil
     var nameB: String? = nil
     var artA: String? = nil
@@ -35,10 +35,6 @@ struct Breed: Identifiable, Codable, Equatable {
     var nickname: String? = nil
 
     var key: String { "\(parentA)-\(parentB)" }
-    /// Drawn baby, made with tools/breeding (`cutout --to-assets`).
-    var babyAsset: String { "Breed-\(key)" }
-    /// Optional drawn adult (`adult --to-assets`); otherwise the app pins the daisy itself.
-    var adultAsset: String { "Adult-\(key)" }
     var mother: Species? { Species.find(shapeA ?? parentA) }
     var father: Species? { Species.find(colorB ?? parentB) }
     var title: String { "\(nameA ?? mother?.name ?? parentA) × \(nameB ?? father?.name ?? parentB)" }

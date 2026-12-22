@@ -37,6 +37,7 @@ struct Map3DView: View {
             .overlay(alignment: .top) { header }
             .overlay(alignment: .bottom) { footer }
             .onChange(of: friend.activity) { _, activity in scene.show(activity) }
+            .onChange(of: friend.mori) { _, mori in scene.become(mori) }
             .onChange(of: position) { _, point in scene.moveFriend(to: point) }
             .onDisappear { scene.stop() }
             .preferredColorScheme(.dark)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A picked friend floating in Mori's place. PNG friends have no drawn faces, so they react with their body:
-/// a small squish while the photo is taken and a hop when it reacts.
+/// The friend floating on the camera. Its face is the 3D model's (`LiveMori`); here the whole body answers: a small
+/// squish while the photo is taken and a hop when it reacts.
 struct FloatingFriend<Picture: View>: View {
     let size: CGFloat
     let expression: MoriExpression

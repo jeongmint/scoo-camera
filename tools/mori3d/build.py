@@ -68,6 +68,7 @@ def build(id, out, tex):
     data = ch.meshes()
     low = min(d[0][:, 2].min() for d in data.values())
     root = bpy.data.objects.new(f'mori_{id}', None)
+    root['low'] = float(low)
     bpy.context.scene.collection.objects.link(root)
     mats, objs, tris = {}, {}, 0
     for name, (V, F, N, UV, M, kinds) in data.items():
@@ -128,8 +129,7 @@ def export(id, out):
     return os.path.getsize(glb), os.path.getsize(usdz)
 
 
-def render(id, path, px, angle=0, samples=40):
-    s = bpy.context.scene
+def setup_render(s, px, samples):
     s.render.engine = 'CYCLES'
     s.cycles.samples, s.cycles.use_denoising = samples, True
     s.render.resolution_x = s.render.resolution_y = px
@@ -151,6 +151,11 @@ def render(id, path, px, angle=0, samples=40):
         cam.type, cam.ortho_scale = 'ORTHO', 0.228
         s.camera = bpy.data.objects.new('c', cam)
         s.collection.objects.link(s.camera)
+
+
+def render(id, path, px, angle=0, samples=40):
+    s = bpy.context.scene
+    setup_render(s, px, samples)
     pts = [o.matrix_world @ np_vec(c) for o in s.objects if o.type == 'MESH' for c in o.bound_box]
     box = [(min(p[i] for p in pts), max(p[i] for p in pts)) for i in range(3)]
     mid = np_vec([(lo + hi) / 2 for lo, hi in box])

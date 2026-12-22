@@ -262,6 +262,8 @@ final class ActivityShare: NSObject, ObservableObject {
                 if stored {
                     lastUpload = Date()
                     problem = nil
+                    // Friends see the Mori that floats on my camera now.
+                    await HeroShare.sync()
                 } else if problem == nil {
                     // No position has ever been stored (no fix yet, or the app was in the background).
                     problem = "아직 위치를 못 받아서 친구에게 안 보여요. 지도 방명록을 한 번 열어 주세요."

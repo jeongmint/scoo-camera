@@ -126,7 +126,7 @@ struct RadarOverlay: View {
         HStack(spacing: 5) {
             Image(systemName: "location.north.fill").font(.system(size: 9))
                 .rotationEffect(.radians(turn))
-            if let species = blip.hero.flatMap(Species.find) {
+            if let species = MoriHero(tag: blip.hero)?.species {
                 SpeciesPortrait(species: species).frame(width: 22, height: 22)
             }
             VStack(alignment: .leading, spacing: 0) {

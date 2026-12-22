@@ -42,7 +42,7 @@ struct SettingsScreen: View {
                                 if let baby = floater?.baby {
                                     BreedPortrait(breed: baby, adult: true).padding(4)
                                 } else {
-                                    Image(floater?.species?.assetName ?? "Companion-mori").resizable().scaledToFit()
+                                    SpeciesPortrait(species: floater?.species ?? MoriHero.mori.species)
                                 }
                             }
                             .frame(width: 52, height: 52)

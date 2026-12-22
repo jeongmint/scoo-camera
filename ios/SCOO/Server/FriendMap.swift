@@ -21,6 +21,9 @@ final class FriendMap: ObservableObject {
         /// The workout with "운동 중" ("swim").
         var detail: String?
 
+        /// The Mori floating on their camera (모리 when they have not told the server yet).
+        var mori: MoriHero { MoriHero(tag: hero) ?? .mori }
+
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
         func caption(now: Date) -> String {

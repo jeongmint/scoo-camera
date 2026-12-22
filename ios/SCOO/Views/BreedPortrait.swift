@@ -2,16 +2,17 @@ import SwiftUI
 import UIKit
 import CoreImage
 
-/// Shows a baby or an adult. Uses the drawn baby (`Breed-a-b`) when it exists; otherwise a stand-in:
-/// parent A's shape painted in parent B's main color. Adults get a daisy, from `Adult-a-b` if drawn,
-/// or pinned on the fly with the same rule as the breeding tool.
+/// Shows a baby or an adult: parent A's 3D shape in parent B's main color, with the daisy in bloom.
 struct BreedPortrait: View {
     let breed: Breed
     var adult = false
     /// 성장 3단계: smaller while young, a sprout while growing, the daisy in bloom. Nil = `adult` alone decides.
     var stage: GrowthStage? = nil
-
-    private var bloom: Bool { adult || stage == .bloom }
+    /// The living 3D model instead of its picture: for the one big Mori of a screen.
+    var live = false
+    /// With `live`: the outfit and the face it makes.
+    var pattern: UIImage? = nil
+    var expression: MoriExpression = .normal
 
     var body: some View {
         portrait
@@ -27,25 +28,12 @@ struct BreedPortrait: View {
 
     @ViewBuilder
     private var portrait: some View {
-        if bloom, let drawn = UIImage(named: breed.adultAsset) {
-            Image(uiImage: drawn).resizable().scaledToFit()
-        } else if let baby = UIImage(named: breed.babyAsset) {
-            DaisyFrame(image: baby, key: breed.babyAsset, spot: breed.mother?.daisy ?? DaisySpot(), adult: bloom) {
-                Image(uiImage: baby).resizable().scaledToFit()
-            }
-        } else if let drawn = BreedArt.image(breed.key) {
-            // drawn by the server when the egg hatched
-            DaisyFrame(image: drawn, key: "art-\(breed.key)", spot: breed.mother?.daisy ?? DaisySpot(), adult: bloom) {
-                Image(uiImage: drawn).resizable().scaledToFit()
-            }
-        } else if let mother = breed.mother, let shape = UIImage(named: mother.assetName) {
-            DaisyFrame(image: shape, key: mother.assetName, spot: mother.daisy, adult: bloom) {
-                StandInBaby(shape: shape, color: breed.father.flatMap { BodyColor.of($0.assetName) } ?? .white)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                Text("임시 그림").font(.system(size: 9, weight: .medium))
-                    .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(.white.opacity(0.8), in: Capsule()).foregroundStyle(.secondary)
+        if let mother = breed.mother {
+            let look = MoriLook(species: mother, color: breed.father, daisy: adult || stage == .bloom)
+            if live {
+                LiveMori(look: look, pattern: pattern, expression: expression) { MoriPicture(look: look) }
+            } else {
+                MoriPicture(look: look)
             }
         } else {
             Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
@@ -53,12 +41,38 @@ struct BreedPortrait: View {
     }
 }
 
-/// A plain species portrait (for parent pickers).
+/// A plain species portrait.
 struct SpeciesPortrait: View {
     let species: Species
+    /// The living 3D model instead of its picture: for the one big Mori of a screen.
+    var live = false
+    /// With `live`: the outfit and the face it makes.
+    var pattern: UIImage? = nil
+    var expression: MoriExpression = .normal
+
     var body: some View {
-        if let image = UIImage(named: species.assetName) {
-            Image(uiImage: image).resizable().scaledToFit()
+        let look = MoriLook(species: species)
+        if live {
+            LiveMori(look: look, pattern: pattern, expression: expression) { MoriPicture(look: look) }
+        } else {
+            MoriPicture(look: look)
+        }
+    }
+}
+
+/// The picture of a look: a render of the 3D model (tools/mori3d), in a baby's color and with the daisy when it has them.
+struct MoriPicture: View {
+    let look: MoriLook
+
+    var body: some View {
+        if let image = UIImage(named: look.species.assetName) {
+            DaisyFrame(image: image, key: look.species.assetName, spot: look.species.daisy, adult: look.daisy) {
+                if let color = look.color {
+                    TintedMori(shape: image, color: BodyColor.of(color.assetName) ?? .white)
+                } else {
+                    Image(uiImage: image).resizable().scaledToFit()
+                }
+            }
         } else {
             Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
         }
@@ -91,8 +105,8 @@ private struct DaisyFrame<Content: View>: View {
     }
 }
 
-/// Parent A's silhouette and shading in parent B's color.
-private struct StandInBaby: View {
+/// Parent A's silhouette and shading in parent B's color (`MoriModel.paint` does the same to the model).
+private struct TintedMori: View {
     let shape: UIImage
     let color: Color
     var body: some View {

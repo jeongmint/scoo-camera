@@ -264,6 +264,9 @@ class Part:
 
 
 class Character:
+    detail = 1.0        # 앱용은 0.6: 격자를 성기게
+    fur_detail = 1.0    # 앱용은 0.4: 털을 줄이고 그만큼 넓게
+
     def __init__(self, id, name):
         self.id, self.name = id, name
         self.parts = []
@@ -278,7 +281,8 @@ class Character:
         p.__dict__.update(f=f, col=col if callable(col) else (lambda q, c=col: q.fill(c)), res=res, tile=tile, mat=mat,
                           group=group, height=height, fiber=fiber, fiber_dir=fiber_dir, fiber_len=fiber_len,
                           fiber_n=fiber_n, bump=bump, fur=fur, inst=inst, solid=solid, ao=ao, vary=vary)
-        nu, nv = res
+        least = 12 if inst is None else 5       # 여러 번 복사되는 조각(가시 · 깃털)은 더 줄인다
+        nu, nv = (n if n <= least else max(least, round(n * self.detail)) for n in res)
         u, v = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
         P, L = f(u, v)
         idx = np.arange((nu + 1) * (nv + 1)).reshape(nv + 1, nu + 1)
@@ -501,6 +505,7 @@ class Character:
 
     def _fur(self, p):
         n, length, width, lay = p.fur
+        n, width = int(n * self.fur_detail), width / self.fur_detail ** 0.6
         V, F, N = p.V, p.F, p.N
         A = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
         t = self.rng.choice(len(F), n, p=A / A.sum())

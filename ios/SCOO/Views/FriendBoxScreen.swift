@@ -141,7 +141,7 @@ private struct FriendDetailSheet: View {
             let floating = Floater.current(companionRaw, babies: BreedStore.shared.breeds)?.friend?.id == friend.id
             ScrollView {
                 VStack(spacing: 14) {
-                    SpeciesPortrait(species: species).scaleEffect(friend.stage.scale).frame(height: 150)
+                    SpeciesPortrait(species: species, live: true).scaleEffect(friend.stage.scale).frame(height: 150)
                     NameEditor(fallback: species.name, current: friend.nickname, font: .title3.weight(.semibold)) {
                         try friends.rename(friend.id, to: $0)
                     }

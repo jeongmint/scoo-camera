@@ -689,13 +689,13 @@ struct CameraScreen: View {
             Group {
                 if let companion {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        Image(companion.assetName).resizable().scaledToFit().dressed(outfit, fit: .of(asset: companion.assetName))
+                        SpeciesPortrait(species: companion, live: true, pattern: outfit.worn, expression: face)
                             .afterglow(afterglow)
                     }
                 } else if let baby = floater?.baby {
                     FloatingFriend(size: moriSize, expression: face, floats: !moving) {
-                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
-                            .dressed(outfit, fit: babyFit(baby, moments: garden.snapshot.moments))
+                        BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), live: true,
+                                      pattern: outfit.worn, expression: face)
                             .afterglow(afterglow)
                     }
                 } else {
@@ -705,7 +705,10 @@ struct CameraScreen: View {
                     }
                 }
             }
-            .shadow(color: .black.opacity(0.35), radius: 9, y: 7)
+            // A live 3D view casts no SwiftUI shadow: a soft dark spot behind it does.
+            .background {
+                Circle().fill(.black.opacity(0.3)).blur(radius: 11).scaleEffect(0.82).offset(y: 9)
+            }
             if processing || camera.isCapturing { ProgressView().tint(.white).scaleEffect(0.75) }
             if let pop = growthPop, !moving {
                 GrowthPopView(pop: pop).id(pop.id)

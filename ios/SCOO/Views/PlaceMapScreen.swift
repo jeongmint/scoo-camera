@@ -582,10 +582,10 @@ struct AimedFriendPin: View {
     }
 }
 
-/// A friend on the map: a small 3D figure (or, past the first few, the state's emoji) standing on a green disc,
+/// A friend on the map: their Mori in 3D (or, past the first few, its picture with the state's emoji) on a green disc,
 /// with what they are doing in a speech bubble.
 struct FriendPin: View {
-    /// RealityKit views cost memory and GPU time each; past this many friends the rest are emoji.
+    /// RealityKit views cost memory and GPU time each; past this many friends the rest are pictures.
     static let limit3D = 6
 
     let friend: FriendMap.Friend
@@ -610,15 +610,19 @@ struct FriendPin: View {
                         .overlay { Ellipse().stroke(Palette.moss.opacity(0.7), lineWidth: 1.5) }
                         .frame(width: (in3D ? side : 44) * 0.7, height: (in3D ? side : 44) * 0.2)
                     if in3D {
-                        FriendAvatar3D(activity: friend.activity, seed: friend.id, heading: heading, pitch: pitch)
+                        FriendAvatar3D(activity: friend.activity, hero: friend.mori, seed: friend.id, heading: heading, pitch: pitch)
                             .frame(width: side, height: side)
                             .animation(.easeOut(duration: 0.25), value: side)
                     } else {
-                        Text(friend.activity?.emoji ?? "📍")
-                            .font(.system(size: 26))
+                        MoriPicture(look: MoriLook(friend.mori))
                             .frame(width: 44, height: 44)
-                            .background(.white, in: Circle())
-                            .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
+                            .overlay(alignment: .bottomTrailing) {
+                                Text(friend.activity?.emoji ?? "📍").font(.system(size: 13))
+                                    .frame(width: 20, height: 20)
+                                    .background(.white, in: Circle())
+                                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                                    .offset(x: 6)
+                            }
                             .padding(.bottom, 4)
                     }
                 }

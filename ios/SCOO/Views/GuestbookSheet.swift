@@ -349,8 +349,7 @@ struct GuestbookPhotoSheet: View {
 struct GuestFace: View {
     let species: Species?
     var body: some View {
-        if let species { SpeciesPortrait(species: species) }
-        else { Image("Companion-mori").resizable().scaledToFit() }
+        SpeciesPortrait(species: species ?? MoriHero.mori.species)
     }
 }
 

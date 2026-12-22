@@ -1,130 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct MarimoView: View {
-    var size: CGFloat = 110
-    var happy = false
-    /// Overrides the face. When nil, `happy` picks between 방긋 and 평소 미소.
-    var expression: MoriExpression? = nil
-    var floats = true
-    @State private var floating = false
-    private var face: MoriExpression { expression ?? (happy ? .smile : .normal) }
-
-    var body: some View {
-        Canvas { context, bounds in
-            let center = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
-            let radius = bounds.width * 0.40
-            let ball = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            context.fill(ball, with: .radialGradient(Gradient(colors: [Color(red: 0.48, green: 0.65, blue: 0.29), Palette.moss, Color(red: 0.10, green: 0.24, blue: 0.14)]),
-                                                       center: CGPoint(x: center.x - radius * 0.4, y: center.y - radius * 0.5), startRadius: 0, endRadius: radius * 1.7))
-            var seed: UInt64 = 4182
-            func random() -> Double { seed = (seed &* 16807) % 2147483647; return Double(seed) / 2147483647 }
-            for _ in 0..<2400 {
-                let angle = CGFloat(random() * .pi * 2)
-                let distance = CGFloat(sqrt(random())) * radius
-                let x = center.x + cos(angle) * distance
-                let y = center.y + sin(angle) * distance
-                let length = radius * (0.025 + CGFloat(random()) * 0.05)
-                var strand = Path()
-                strand.move(to: CGPoint(x: x, y: y))
-                strand.addLine(to: CGPoint(x: x + cos(angle) * length * 0.6, y: y - length))
-                context.stroke(strand, with: .color(Color(hue: 0.23 + random() * 0.08, saturation: 0.45 + random() * 0.2,
-                                                          brightness: 0.25 + random() * 0.38).opacity(0.8)), lineWidth: max(0.45, size / 230))
-            }
-            drawFace(in: &context, center: center, radius: radius)
-        }
-        .frame(width: size, height: size)
-        .offset(y: floats ? (floating ? -4 : 3) : 0)
-        .rotationEffect(.degrees(floats ? (floating ? (face != .normal ? 6 : 2) : -2) : 0))
-        .animation(.easeInOut(duration: face != .normal ? 0.3 : 2.5).repeatForever(autoreverses: true), value: floating)
-        .onAppear { floating = true }
-        .accessibilityLabel("보송한 초록 마리모")
-    }
-
-    /// Eyes, mouth and cheeks for the current expression, in the same place the plain face always had them.
-    private func drawFace(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat) {
-        let s = size
-        let ink = GraphicsContext.Shading.color(Palette.ink)
-        let stroke = StrokeStyle(lineWidth: max(1, s / 140), lineCap: .round)
-        let eyeXs = [center.x - radius * 0.19, center.x + radius * 0.19]
-        let eyeTop = center.y + s * 0.012
-        let mouthY = center.y + s * 0.055
-
-        func dots(width: CGFloat, height: CGFloat) -> Path {
-            var path = Path()
-            for x in eyeXs { path.addEllipse(in: CGRect(x: x - width / 2, y: eyeTop, width: width, height: height)) }
-            return path
-        }
-        /// Closed eyes: positive `bow` bends up (⌒), negative bends down (‿).
-        func lids(bow: CGFloat) -> Path {
-            var path = Path()
-            let y = eyeTop + s * 0.02
-            for x in eyeXs {
-                path.move(to: CGPoint(x: x - s * 0.017, y: y))
-                path.addQuadCurve(to: CGPoint(x: x + s * 0.017, y: y), control: CGPoint(x: x, y: y - bow * 2))
-            }
-            return path
-        }
-        func smile() -> Path {
-            var path = Path()
-            path.addArc(center: CGPoint(x: center.x, y: mouthY), radius: s * 0.035,
-                        startAngle: .degrees(10), endAngle: .degrees(170), clockwise: false)
-            return path
-        }
-        func openMouth(width: CGFloat, depth: CGFloat) -> Path {
-            var path = Path()
-            path.move(to: CGPoint(x: center.x - width / 2, y: mouthY))
-            path.addQuadCurve(to: CGPoint(x: center.x + width / 2, y: mouthY), control: CGPoint(x: center.x, y: mouthY + depth * 2))
-            path.closeSubpath()
-            return path
-        }
-        func cheeks() -> Path {
-            var path = Path()
-            for (index, x) in eyeXs.enumerated() {
-                let outward = index == 0 ? -s * 0.045 : s * 0.045
-                path.addEllipse(in: CGRect(x: x + outward - s * 0.018, y: eyeTop + s * 0.04, width: s * 0.036, height: s * 0.02))
-            }
-            return path
-        }
-        let blush = GraphicsContext.Shading.color(Color(red: 1, green: 0.62, blue: 0.62).opacity(0.5))
-        let tongue = GraphicsContext.Shading.color(Color(red: 1, green: 0.55, blue: 0.58))
-
-        switch face {
-        case .normal:
-            context.fill(dots(width: s * 0.025, height: s * 0.035), with: ink)
-            context.stroke(smile(), with: ink, style: stroke)
-        case .shutter:
-            context.stroke(lids(bow: -s * 0.014), with: ink, style: stroke)
-            context.stroke(smile(), with: ink, style: stroke)
-        case .surprised:
-            var brows = Path()
-            for x in eyeXs {
-                brows.move(to: CGPoint(x: x - s * 0.015, y: eyeTop - s * 0.012))
-                brows.addQuadCurve(to: CGPoint(x: x + s * 0.015, y: eyeTop - s * 0.012), control: CGPoint(x: x, y: eyeTop - s * 0.03))
-            }
-            context.stroke(brows, with: ink, style: StrokeStyle(lineWidth: max(0.8, s / 190), lineCap: .round))
-            context.fill(dots(width: s * 0.026, height: s * 0.045), with: ink)
-            context.stroke(Path(ellipseIn: CGRect(x: center.x - s * 0.011, y: mouthY + s * 0.012, width: s * 0.022, height: s * 0.028)),
-                           with: ink, style: stroke)
-        case .smile:
-            context.fill(cheeks(), with: blush)
-            context.stroke(lids(bow: s * 0.02), with: ink, style: stroke)
-            context.fill(openMouth(width: s * 0.08, depth: s * 0.034), with: ink)
-        case .awe:
-            context.fill(cheeks(), with: blush)
-            context.fill(dots(width: s * 0.034, height: s * 0.042), with: ink)
-            var sparkles = Path()
-            for x in eyeXs { sparkles.addEllipse(in: CGRect(x: x - s * 0.011, y: eyeTop + s * 0.006, width: s * 0.011, height: s * 0.011)) }
-            context.fill(sparkles, with: .color(.white.opacity(0.95)))
-            context.fill(openMouth(width: s * 0.056, depth: s * 0.03), with: ink)
-        case .yum:
-            context.stroke(lids(bow: s * 0.02), with: ink, style: stroke)
-            context.fill(Path(ellipseIn: CGRect(x: center.x + s * 0.004, y: mouthY + s * 0.03, width: s * 0.024, height: s * 0.03)), with: tongue)
-            context.stroke(smile(), with: ink, style: stroke)
-        }
-    }
-}
-
+/// 모리 화면: the floating one up close, how it grows, and the way to everything else.
 struct GardenScreen: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
@@ -301,7 +178,7 @@ struct GardenScreen: View {
                 }
                 .sheet(item: $film) { film in FilmStripSheet(image: film.image) }
                 .sheet(isPresented: $dressing, onDismiss: { if outfit.worn != nil { line = outfit.kind.line } }) {
-                    OutfitScreen(name: heroName, fit: heroFit) { undressedPortrait }
+                    OutfitScreen(name: heroName) { fitting($0) }
                 }
                 .onAppear { walking = WalkMode.isActive; babies.freezeLegacy(moments: moments) }
                 .alert("산책 모드", isPresented: Binding(get: { walkMessage != nil }, set: { if !$0 { walkMessage = nil } })) {
@@ -319,14 +196,14 @@ struct GardenScreen: View {
         }
     }
 
-    /// The floating friend at its stage, the baby, or (before any friend has come) the old marimo.
+    /// The floating friend at its stage, the baby, or (before any friend has come) the daisy.
     @ViewBuilder private var portrait: some View {
         switch floater {
         case .friend(let friend):
-            if let species = friend.character { SpeciesPortrait(species: species).dressed(outfit, fit: .of(asset: species.assetName)).afterglow(afterglow).scaleEffect(friend.stage.scale)
+            if let species = friend.character { SpeciesPortrait(species: species, live: true, pattern: outfit.worn, expression: happy ? .smile : .normal).afterglow(afterglow).scaleEffect(friend.stage.scale)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy) }
         case .baby(let baby):
-            BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(outfit, fit: babyFit(baby, moments: moments))
+            BreedPortrait(breed: baby, stage: baby.stage(moments: moments), live: true, pattern: outfit.worn, expression: happy ? .smile : .normal)
                 .afterglow(afterglow)
                 .rotationEffect(.degrees(happy ? 6 : 0)).animation(.spring(duration: 0.35), value: happy)
         case nil:
@@ -335,19 +212,11 @@ struct GardenScreen: View {
         }
     }
 
-    private var heroFit: BodyFit {
+    /// The floating one in a pattern, for trying an outfit on.
+    @ViewBuilder private func fitting(_ pattern: UIImage?) -> some View {
         switch floater {
-        case .friend(let friend): return friend.character.map { .of(asset: $0.assetName) } ?? .whole
-        case .baby(let baby): return babyFit(baby, moments: moments)
-        case nil: return .whole
-        }
-    }
-
-    /// The floating one without its outfit, for trying a new one on.
-    @ViewBuilder private var undressedPortrait: some View {
-        switch floater {
-        case .friend(let friend): if let species = friend.character { SpeciesPortrait(species: species) }
-        case .baby(let baby): BreedPortrait(breed: baby, stage: baby.stage(moments: moments))
+        case .friend(let friend): if let species = friend.character { SpeciesPortrait(species: species, live: true, pattern: pattern) }
+        case .baby(let baby): BreedPortrait(breed: baby, stage: baby.stage(moments: moments), live: true, pattern: pattern)
         case nil: EmptyView()
         }
     }

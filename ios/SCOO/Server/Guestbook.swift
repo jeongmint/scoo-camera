@@ -27,7 +27,7 @@ actor Guestbook {
         let comments: Int
 
         var name: String { nickname ?? "친구" }
-        var heroSpecies: Species? { hero.flatMap(Species.find) }
+        var heroSpecies: Species? { MoriHero(tag: hero)?.species }
     }
 
     struct Reaction: Decodable, Identifiable, Equatable {
@@ -48,7 +48,7 @@ actor Guestbook {
         let can_delete: Bool
 
         var name: String { nickname ?? "친구" }
-        var heroSpecies: Species? { hero.flatMap(Species.find) }
+        var heroSpecies: Species? { MoriHero(tag: hero)?.species }
     }
 
     private let client = SupabaseClient.shared

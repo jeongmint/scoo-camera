@@ -22,7 +22,7 @@ enum WidgetBridge {
         if let baby {
             BreedPortrait(breed: baby, stage: baby.stage(moments: moments)).dressed(fit: babyFit(baby, moments: moments))
         } else {
-            Image(picked?.assetName ?? "Companion-mori").resizable().scaledToFit().dressed(fit: .of(asset: picked?.assetName ?? "Companion-mori"))
+            SpeciesPortrait(species: picked ?? MoriHero.mori.species).dressed(fit: .of(asset: picked?.assetName ?? "Companion-mori"))
         }
     }
 
@@ -105,7 +105,7 @@ enum WidgetBridge {
         writeImage(hero(picked: picked, baby: floatingBaby, moments: garden.moments), as: "hero")
         // Live Activities only take tiny images.
         writeImage(hero(picked: picked, baby: floatingBaby, moments: garden.moments), as: "hero-small", side: 64)
-        if let sidekick { writeImage(Image(sidekick.assetName).resizable().scaledToFit(), as: "friend") }
+        if let sidekick { writeImage(SpeciesPortrait(species: sidekick), as: "friend") }
         if let baby { writeImage(BreedPortrait(breed: baby, stage: baby.stage(moments: garden.moments)), as: "baby") }
         snapshot.bottlesReady = bottles?.ready
         snapshot.bottleTimes = bottles?.upcoming

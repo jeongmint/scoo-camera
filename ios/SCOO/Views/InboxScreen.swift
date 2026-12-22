@@ -23,7 +23,7 @@ struct InboxScreen: View {
 
     /// The character floating in my camera, shown to friends next to my letters.
     private var myHero: String {
-        Floater.current(companionRaw, babies: BreedStore.shared.breeds)?.species?.id ?? "mori"
+        (MoriHero(Floater.current(companionRaw, babies: BreedStore.shared.breeds)) ?? .mori).tag
     }
 
     var body: some View {
@@ -240,7 +240,7 @@ private struct FriendFace: View {
             if let species = friend.heroSpecies {
                 SpeciesPortrait(species: species)
             } else {
-                Image("Companion-mori").resizable().scaledToFit()
+                SpeciesPortrait(species: MoriHero.mori.species)
             }
             if hasLetter {
                 Image(systemName: "envelope.fill").font(.system(size: 13)).foregroundStyle(Palette.sage)

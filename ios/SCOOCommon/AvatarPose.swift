@@ -1,62 +1,48 @@
 import Foundation
 
-/// The friend avatar's motion, as plain numbers: a small rig (hips, spine, head, two arms and two legs, each with a
-/// bend in the middle), one procedural clip per state, and a state machine that blends between them in 0.4 s, with
-/// an in-between move where a straight blend would look wrong (standing ↔ sitting goes through a crouch, lying gets
-/// up through sitting). RealityKit only applies the result (`AvatarScene`), so this part is tested on its own.
+/// A Mori's motion on the map, as plain numbers: the whole body hops, leans, tips over and squashes (a Mori is one
+/// soft ball, with no arms or legs to swing), one procedural clip per state, and a state machine that blends between
+/// them in 0.4 s, with an in-between move where a straight blend would look wrong (standing ↔ sitting goes through a
+/// crouch, lying gets up through sitting). RealityKit only applies the result (`MoriFigure`), so this part is tested
+/// on its own.
 ///
-/// Units: the avatar is about 1 tall (hips at 0.5 when standing). Angles in radians; a positive pitch swings a limb
-/// forward. The rig faces −Z at yaw 0; the pin camera looks from +Z (south when the map points north), so clips that
-/// stay in place turn round (`facingViewer`) to show their face. Facing is world-anchored: the map's heading turns the
-/// whole little scene, not the avatar.
-enum AvatarJoint: Int, CaseIterable, Sendable {
-    case spine, head
-    case leftUpperArm, leftForearm, rightUpperArm, rightForearm
-    case leftThigh, leftShin, rightThigh, rightShin
-}
-
+/// Units: a Mori fills a square of side `AvatarFraming.moriSize`. Angles in radians. The figure faces −Z at yaw 0; the
+/// pin camera looks from +Z (south when the map points north), so clips that stay in place turn round
+/// (`facingViewer`) to show their face. Facing is world-anchored: the map's heading turns the whole little scene, not
+/// the figure.
 struct AvatarPose: Equatable, Sendable {
-    /// Hips above the ground.
-    var height: Float = 0.5
-    /// Whole-body tilt: forward lean while running (+), lying on the back (−π/2).
-    var bodyPitch: Float = 0
-    /// Where the avatar is on its little loop (walking in place is never drawn as a real path) and which way it faces.
+    /// The body's lowest point above the ground (a hop, a cushion, a saddle).
+    var lift: Float = 0
+    /// Forward tip (+), in the direction it faces.
+    var lean: Float = 0
+    /// Sideways tip: the waddle, or lying on its side.
+    var tilt: Float = 0
+    /// Flattened (+) or stretched (−), as a share of its height; it widens or narrows to match.
+    var squash: Float = 0
+    /// Eyes open (1) … shut (0).
+    var eyes: Float = 1
+    /// Where it is on its little loop (walking in place is never drawn as a real path) and which way it faces.
     var offsetX: Float = 0
     var offsetZ: Float = 0
     var yaw: Float = 0
-    /// Per joint: pitch (forward swing) and roll (out to the side).
-    var pitch = [Float](repeating: 0, count: AvatarJoint.allCases.count)
-    var roll = [Float](repeating: 0, count: AvatarJoint.allCases.count)
-    /// Breathing: chest scale above 1.
-    var breath: Float = 0
-    /// Which prop shows (stool, mat, bike, car); faded by the blend.
+    /// Which prop shows (cushion, mat, bike, car); faded by the blend.
     var prop: AvatarProp = .none
     var propWeight: Float = 0
-
-    subscript(pitch joint: AvatarJoint) -> Float {
-        get { pitch[joint.rawValue] }
-        set { pitch[joint.rawValue] = newValue }
-    }
-
-    subscript(roll joint: AvatarJoint) -> Float {
-        get { roll[joint.rawValue] }
-        set { roll[joint.rawValue] = newValue }
-    }
 
     /// Straight blend from `a` (w = 0) to `b` (w = 1). The yaw takes the short way round.
     static func mix(_ a: AvatarPose, _ b: AvatarPose, _ w: Float) -> AvatarPose {
         func lerp(_ x: Float, _ y: Float) -> Float { x + (y - x) * w }
         var out = AvatarPose()
-        out.height = lerp(a.height, b.height)
-        out.bodyPitch = lerp(a.bodyPitch, b.bodyPitch)
+        out.lift = lerp(a.lift, b.lift)
+        out.lean = lerp(a.lean, b.lean)
+        out.tilt = lerp(a.tilt, b.tilt)
+        out.squash = lerp(a.squash, b.squash)
+        out.eyes = lerp(a.eyes, b.eyes)
         out.offsetX = lerp(a.offsetX, b.offsetX)
         out.offsetZ = lerp(a.offsetZ, b.offsetZ)
         var turn = (b.yaw - a.yaw).truncatingRemainder(dividingBy: 2 * .pi)
         if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
         out.yaw = a.yaw + turn * w
-        out.pitch = zip(a.pitch, b.pitch).map { lerp($0, $1) }
-        out.roll = zip(a.roll, b.roll).map { lerp($0, $1) }
-        out.breath = lerp(a.breath, b.breath)
         // The prop of whichever side weighs more, faded in and out around the middle.
         if a.prop == b.prop {
             out.prop = a.prop
@@ -70,17 +56,31 @@ struct AvatarPose: Equatable, Sendable {
         }
         return out
     }
+
+    /// How high the body's center sits so that its lowest point is at `lift`: an upright ball rests on its bottom, one
+    /// lying on its side on its flank. `half` is half the body's width, height and depth.
+    func centerHeight(half: SIMD3<Float>) -> Float {
+        let tall = half.y * (1 - squash), wide = half.x * (1 + squash / 2), deep = half.z * (1 + squash / 2)
+        let side = SIMD2(wide * sin(tilt), tall * cos(tilt))
+        let upright = (side.x * side.x + side.y * side.y).squareRoot()
+        let front = SIMD2(deep * sin(lean), upright * cos(lean))
+        return lift + (front.x * front.x + front.y * front.y).squareRoot()
+    }
 }
 
-enum AvatarProp: String, Sendable { case none, stool, mat, bike, car }
+enum AvatarProp: String, Sendable { case none, cushion, mat, bike, car }
 
 /// One clip: a state, or an in-between move used only inside transitions.
 enum AvatarClip: Equatable, Sendable {
     case state(FriendActivity?)
     case crouch
 
-    /// Yaw that turns the rig (facing −Z) toward the pin camera (+Z).
+    /// Yaw that turns the figure (facing −Z) toward the pin camera (+Z).
     static let facingViewer: Float = .pi
+    /// In place it looks up a little, at the camera above it.
+    static let lookUp: Float = -0.36
+    /// The top of the cushion, the mat, the bike's saddle and the car's seat.
+    static let cushionTop: Float = 0.12, matTop: Float = 0.05, saddle: Float = 0.3, seat: Float = 0.2
 
     /// How long an in-between move plays before the next clip starts blending in.
     var hold: Double {
@@ -98,8 +98,8 @@ enum AvatarClip: Equatable, Sendable {
             switch activity {
             case .sitting: Self.sitting(t)
             case .lying: Self.lying(t)
-            case .walking: Self.stride(t, period: 1.1, swing: 0.5, knee: 0.7, lean: 0.04, bob: 0.02, loop: 0.35, lap: 12)
-            case .running: Self.stride(t, period: 0.62, swing: 0.85, knee: 1.5, lean: 0.18, bob: 0.05, loop: 0.45, lap: 5)
+            case .walking: Self.stride(t, period: 1.1, waddle: 0.16, lean: 0.05, hop: 0.05, land: 0.05, loop: 0.24, lap: 12)
+            case .running: Self.stride(t, period: 0.62, waddle: 0.09, lean: 0.28, hop: 0.14, land: 0.14, loop: 0.3, lap: 5)
             case .cycling: Self.cycling(t)
             case .vehicle: Self.vehicle(t)
             case .exercising: Self.exercising(t)
@@ -108,152 +108,116 @@ enum AvatarClip: Equatable, Sendable {
         }
     }
 
-    private static func breathing(_ t: Double, period: Double = 4) -> Float {
-        Float(0.5 + 0.5 * sin(2 * .pi * t / period))
+    private static func wave(_ t: Double, period: Double, shift: Double = 0) -> Float {
+        Float(sin(2 * .pi * t / period + shift))
+    }
+
+    /// A quick blink every few seconds.
+    static func blink(_ t: Double, every: Double = 3.7) -> Float {
+        let phase = t.truncatingRemainder(dividingBy: every)
+        guard phase >= 0, phase < 0.2 else { return 1 }
+        return max(0.1, abs(Float(phase) - 0.1) / 0.1)
     }
 
     static func standing(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
         pose.yaw = facingViewer
-        let breath = breathing(t)
-        pose.breath = breath * 0.04
-        pose[pitch: .spine] = -0.02 * breath
-        pose[pitch: .head] = 0.03 * breath
-        // Arms hang a little away from the body and sway with the breath.
-        pose[roll: .leftUpperArm] = 0.12 + 0.02 * breath
-        pose[roll: .rightUpperArm] = -0.12 - 0.02 * breath
-        pose[pitch: .leftForearm] = 0.12
-        pose[pitch: .rightForearm] = 0.12
+        pose.lean = lookUp
+        pose.squash = 0.025 * wave(t, period: 3)
+        pose.tilt = 0.04 * wave(t, period: 5)
+        pose.eyes = blink(t)
         return pose
     }
 
     static func crouch() -> AvatarPose {
         var pose = AvatarPose()
         pose.yaw = facingViewer
-        pose.height = 0.36
-        pose.bodyPitch = 0.35
-        pose[pitch: .leftThigh] = 1.1
-        pose[pitch: .rightThigh] = 1.1
-        pose[pitch: .leftShin] = -1.3
-        pose[pitch: .rightShin] = -1.3
-        pose[pitch: .leftUpperArm] = 0.7
-        pose[pitch: .rightUpperArm] = 0.7
-        pose[pitch: .head] = -0.2
-        pose.prop = .stool
+        pose.lift = cushionTop / 2
+        pose.squash = 0.28
+        pose.lean = lookUp / 2
+        pose.prop = .cushion
         pose.propWeight = 1
         return pose
     }
 
+    /// Settled on a cushion, a little flat, looking slowly from side to side.
     static func sitting(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
-        pose.yaw = facingViewer
-        let breath = breathing(t)
-        pose.height = 0.27
-        pose.breath = breath * 0.04
-        pose[pitch: .spine] = -0.03 * breath
-        // Thighs flat, shins straight down, hands on the knees.
-        pose[pitch: .leftThigh] = .pi / 2
-        pose[pitch: .rightThigh] = .pi / 2
-        pose[pitch: .leftShin] = -.pi / 2
-        pose[pitch: .rightShin] = -.pi / 2
-        pose[pitch: .leftUpperArm] = 0.35
-        pose[pitch: .rightUpperArm] = 0.35
-        pose[pitch: .leftForearm] = 0.9
-        pose[pitch: .rightForearm] = 0.9
-        pose[pitch: .head] = 0.05 * Float(sin(2 * .pi * t / 9))
-        pose.prop = .stool
+        pose.yaw = facingViewer + 0.18 * wave(t, period: 9)
+        pose.lift = cushionTop
+        pose.lean = lookUp
+        pose.squash = 0.11 + 0.02 * wave(t, period: 4)
+        pose.eyes = blink(t)
+        pose.prop = .cushion
         pose.propWeight = 1
         return pose
     }
 
+    /// Asleep on its side on a mat, the face still toward the viewer.
     static func lying(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
-        let breath = breathing(t, period: 5)
-        // Yaw 0: on the back, head toward the camera, face up.
-        pose.height = 0.12
-        pose.bodyPitch = -.pi / 2
-        pose.breath = breath * 0.06
-        pose[roll: .leftUpperArm] = 0.25
-        pose[roll: .rightUpperArm] = -0.25
-        pose[roll: .leftThigh] = 0.08
-        pose[roll: .rightThigh] = -0.08
-        pose[pitch: .head] = 0.15
+        pose.yaw = facingViewer
+        pose.lift = matTop
+        pose.lean = lookUp
+        pose.tilt = 1.35
+        pose.squash = 0.035 * wave(t, period: 5)
+        pose.eyes = 0.1
         pose.prop = .mat
         pose.propWeight = 1
         return pose
     }
 
-    /// Walking and running: legs and arms swing in opposition, knees bend on the back swing, and the avatar goes
-    /// round a small loop (`loop` radius, one lap in `lap` seconds) facing where it goes.
-    static func stride(_ t: Double, period: Double, swing: Float, knee: Float, lean: Float, bob: Float, loop: Float, lap: Double) -> AvatarPose {
+    /// Walking and running: a hop per step, tipping to one side and then the other, flat for a moment as it lands,
+    /// going round a small loop (`loop` radius, one lap in `lap` seconds) facing where it goes.
+    static func stride(_ t: Double, period: Double, waddle: Float, lean: Float, hop: Float, land: Float, loop: Float, lap: Double) -> AvatarPose {
         var pose = AvatarPose()
-        let phase = 2 * Double.pi * t / period
-        let s = Float(sin(phase))
-        pose.height = 0.5 - bob + bob * abs(Float(cos(phase)))
-        pose.bodyPitch = lean
-        pose[pitch: .leftThigh] = swing * s
-        pose[pitch: .rightThigh] = -swing * s
-        // The knee bends while the leg travels back (and lifts in front when running fast).
-        pose[pitch: .leftShin] = -knee * max(0, Float(sin(phase - .pi / 2)))
-        pose[pitch: .rightShin] = -knee * max(0, Float(sin(phase + .pi / 2)))
-        pose[pitch: .leftUpperArm] = -swing * 0.8 * s
-        pose[pitch: .rightUpperArm] = swing * 0.8 * s
-        let elbow: Float = knee > 1 ? 1.3 : 0.35
-        pose[pitch: .leftForearm] = elbow
-        pose[pitch: .rightForearm] = elbow
-        pose[roll: .leftUpperArm] = 0.08
-        pose[roll: .rightUpperArm] = -0.08
+        let step = wave(t, period: period)
+        let up = abs(step)
+        pose.lift = hop * up
+        pose.tilt = waddle * step
+        pose.lean = lean
+        pose.squash = land * (1 - up) * (1 - up) - land * 0.4 * up
+        pose.eyes = blink(t)
         loopAround(&pose, t: t, radius: loop, lap: lap)
         return pose
     }
 
     static func cycling(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
-        let phase = 2 * Double.pi * t / 0.9
-        pose.height = 0.45
-        pose.bodyPitch = 0.35
-        // Pedals: each thigh rises and falls, each knee follows a quarter turn later.
-        pose[pitch: .leftThigh] = 1.1 + 0.35 * Float(sin(phase))
-        pose[pitch: .rightThigh] = 1.1 + 0.35 * Float(sin(phase + .pi))
-        pose[pitch: .leftShin] = -1.2 - 0.35 * Float(sin(phase + .pi / 2))
-        pose[pitch: .rightShin] = -1.2 - 0.35 * Float(sin(phase + 3 * .pi / 2))
-        pose[pitch: .leftUpperArm] = 0.95
-        pose[pitch: .rightUpperArm] = 0.95
-        pose[pitch: .leftForearm] = 0.2
-        pose[pitch: .rightForearm] = 0.2
+        pose.lift = saddle
+        pose.lean = 0.16
+        // Pushing the pedals one after the other.
+        pose.tilt = 0.09 * wave(t, period: 0.9)
+        pose.squash = 0.03 * abs(wave(t, period: 0.9))
+        pose.eyes = blink(t)
         pose.prop = .bike
         pose.propWeight = 1
-        loopAround(&pose, t: t, radius: 0.5, lap: 6)
+        loopAround(&pose, t: t, radius: 0.3, lap: 6)
         return pose
     }
 
     static func vehicle(_ t: Double) -> AvatarPose {
-        var pose = sitting(t)
-        pose.height = 0.3 + 0.008 * Float(sin(2 * .pi * t / 0.35))
-        pose[pitch: .leftUpperArm] = 0.9
-        pose[pitch: .rightUpperArm] = 0.9
-        pose[pitch: .leftForearm] = 0.3
-        pose[pitch: .rightForearm] = 0.3
+        var pose = AvatarPose()
+        pose.lift = seat + 0.008 * wave(t, period: 0.35)
+        pose.squash = 0.06
+        pose.tilt = 0.03 * wave(t, period: 1.7)
+        pose.eyes = blink(t)
         pose.prop = .car
         pose.propWeight = 1
-        loopAround(&pose, t: t, radius: 0.55, lap: 5)
+        loopAround(&pose, t: t, radius: 0.3, lap: 5)
         return pose
     }
 
-    /// 운동 중 (whatever the workout): jumping jacks in place, facing the viewer.
+    /// 운동 중 (whatever the workout): jumping in place, facing the viewer: flat on the ground, long in the air.
     static func exercising(_ t: Double) -> AvatarPose {
         var pose = AvatarPose()
         pose.yaw = facingViewer
-        // 0 (arms down, feet together) … 1 (arms overhead, feet apart), eased at both ends.
-        let open = Float(0.5 - 0.5 * cos(2 * .pi * t / 0.8))
-        pose.height = 0.5 + 0.05 * Float(abs(sin(2 * .pi * t / 0.8)))
-        pose.breath = 0.04
-        pose[roll: .leftUpperArm] = 0.12 + 2.5 * open
-        pose[roll: .rightUpperArm] = -0.12 - 2.5 * open
-        pose[pitch: .leftForearm] = 0.12 * (1 - open)
-        pose[pitch: .rightForearm] = 0.12 * (1 - open)
-        pose[roll: .leftThigh] = 0.3 * open
-        pose[roll: .rightThigh] = -0.3 * open
+        pose.lean = lookUp
+        let beat = wave(t, period: 0.8)
+        let air = max(0, beat), ground = max(0, -beat)
+        pose.lift = 0.26 * air
+        pose.squash = 0.24 * ground - 0.1 * air
+        pose.tilt = 0.12 * air * (Int((t / 0.8).rounded(.down)) % 2 == 0 ? 1 : -1)
         return pose
     }
 
@@ -262,7 +226,7 @@ enum AvatarClip: Equatable, Sendable {
         let angle = Float(2 * Double.pi * t / lap)
         pose.offsetX = radius * cos(angle)
         pose.offsetZ = -radius * sin(angle)
-        // At yaw 0 the avatar faces −Z; turned by `yaw` about +Y it faces (−sin yaw, −cos yaw), the loop's tangent.
+        // At yaw 0 the figure faces −Z; turned by `yaw` about +Y it faces (−sin yaw, −cos yaw), the loop's tangent.
         pose.yaw = angle
     }
 }
@@ -351,7 +315,9 @@ enum AvatarFraming {
     }
 
     /// Distance from the little camera to the figure (its loops stay inside the frame at this distance).
-    static let cameraDistance: Float = 2.9
-    /// Where the camera looks: a bit below the standing figure's chest.
-    static let lookHeight: Float = 0.4
+    static let cameraDistance: Float = 2.75
+    /// Where the camera looks: about a standing Mori's chin.
+    static let lookHeight: Float = 0.36
+    /// A Mori's longer side (width or height) in the little scene.
+    static let moriSize: Float = 0.76
 }

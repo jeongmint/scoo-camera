@@ -37,7 +37,7 @@ final class Map3DScene: ObservableObject {
     private(set) var origin: GeoPoint
     private let anchor = AnchorEntity(world: .zero)
     private let camera = PerspectiveCamera()
-    private let figure: Entity
+    private let figure: MoriFigure
     /// The figure and its glow, moved together when the friend walks inside the loaded city.
     private let friendHolder = Entity()
     private var groundPlane: ModelEntity?
@@ -60,7 +60,7 @@ final class Map3DScene: ObservableObject {
     private let heading: Double
     private let materials = Map3DMaterials()
 
-    /// The friend is drawn this many times life size, so a 1.1-unit figure reads at city scale (a car navigation's
+    /// The friend is drawn this many times life size, so a Mori under a unit tall reads at city scale (a car navigation's
     /// car is never to scale either).
     static let avatarScale: Float = 6
     /// Fog is complete at this distance from the camera.
@@ -76,7 +76,6 @@ final class Map3DScene: ObservableObject {
                                         heading: mapHeading, pitch: mapPitch)
         self.start = start
         lastPose = start
-        AvatarScene.registerOnce()
         view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         view.environment.background = .color(UIColor(red: 0.043, green: 0.055, blue: 0.075, alpha: 1))
         view.renderOptions = [.disableMotionBlur, .disableDepthOfField, .disableCameraGrain, .disableAREnvironmentLighting,
@@ -84,8 +83,8 @@ final class Map3DScene: ObservableObject {
 
         let holder = Entity()
         holder.scale = SIMD3(repeating: Self.avatarScale)
-        figure = AvatarRig.build(tint: AvatarScene.tint(for: friend.id), animator: AvatarAnimator(friend.activity, at: 0))
-        holder.addChild(figure)
+        figure = MoriFigure(hero: friend.mori, seed: friend.id, activity: friend.activity)
+        holder.addChild(figure.root)
 
         view.scene.addAnchor(anchor)
         anchor.addChild(camera)
@@ -155,12 +154,8 @@ final class Map3DScene: ObservableObject {
         }
     }
 
-    func show(_ activity: FriendActivity?) {
-        guard var component = figure.components[AvatarComponent.self], component.requested != activity else { return }
-        component.requested = activity
-        component.hasRequest = true
-        figure.components.set(component)
-    }
+    func show(_ activity: FriendActivity?) { figure.show(activity) }
+    func become(_ hero: MoriHero) { figure.become(hero) }
 
     /// Dragging turns the follow camera round the friend.
     func turn(by degrees: Double) {
@@ -238,7 +233,7 @@ final class Map3DScene: ObservableObject {
         if buildings == 0, failed > 0 {
             status = .offline
         } else {
-            // Bodies + outlines + ground + glow + the figure's parts (about 30) + cards.
+            // Bodies + outlines + ground + glow + the Mori's parts (about 10) + cards.
             status = .ready(buildings: buildings, tiles: built.count, drawCalls: fogged.count + 2)
         }
     }

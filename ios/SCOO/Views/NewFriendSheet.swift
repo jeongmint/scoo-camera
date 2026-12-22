@@ -25,7 +25,7 @@ struct NewFriendSheet: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(heading).font(.caption).foregroundStyle(.secondary)
-            SpeciesPortrait(species: meeting.species).frame(width: 150, height: 150)
+            SpeciesPortrait(species: meeting.species, live: true).frame(width: 150, height: 150)
             Text(meeting.species.name).font(.title3.weight(.semibold))
             if let region = meeting.region, meeting.kind == .starter {
                 HStack(spacing: 6) {

@@ -37,8 +37,6 @@ final class BreedTests: XCTestCase {
     func testBabyGrowsIntoAnAdultAfterEnoughPhotos() {
         let baby = Breed(id: UUID(), parentA: "tori", parentB: "sia", born: Date(), bornAtMoment: 40)
         XCTAssertEqual(baby.key, "tori-sia")
-        XCTAssertEqual(baby.babyAsset, "Breed-tori-sia")
-        XCTAssertEqual(baby.adultAsset, "Adult-tori-sia")
         XCTAssertEqual(baby.title, "토리 × 시아")
         // A new baby grows only from photos taken while it floats (its own EXP), not from every photo.
         XCTAssertFalse(baby.isAdult(moments: 40 + BreedRules.photosToGrow))

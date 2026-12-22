@@ -25,7 +25,7 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 | 상태 인식 · 디바운스 | 완료(규칙 v0, 8초 유지, 같은 상태는 5분마다 다시 보내 30분 만료를 막되 1분 안엔 안 보냄) | `ios/SCOOCommon/FriendActivity.swift`, `ios/SCOOWatch/ActivitySensor.swift` |
 | 워치 화면 | 시작 화면은 크라운으로 넘기는 두 쪽. 1쪽: 모리 · "수영 · 25m ›"(누르면 바꾸기) · **같이 시작**. 2쪽: **내 상태**(공유 켜기 · 끄기, 아래에 녹화 모드 · 배터리 기록). 1쪽 왼쪽 위 동그라미가 지금 공유 중인 상태를 보여 주고 누르면 2쪽으로 | `ios/SCOOWatch/ExerciseViews.swift`, `ios/SCOOWatch/ActivityViews.swift` |
 | iPhone 업로드 | 지도 방명록 아래 **내 상태 공유** 스위치(기본 꺼짐). 끄면 `stop_status`로 지움(주변 친구 보기는 그대로). 서버 호출은 순서대로 하나씩, 끈 뒤에 늦게 끝난 업로드는 버림. 워치가 없으면 스위치 아래에서 상태를 직접 골라요(2시간 유지, 친구에게 `· 직접`으로 보임). 워치가 15분 안에 상태를 보냈으면 고르는 칸 대신 "워치가 상태를 알아서 바꿔요" | `ios/SCOO/Server/ActivityShare.swift` |
-| 친구 지도 | 15초 폴링, 이모지 핀 → 3주 차에 3D로 교체(7번째 친구부터는 이모지) | `ios/SCOO/Server/FriendMap.swift`, `ios/SCOO/Views/PlaceMapScreen.swift` |
+| 친구 지도 | 15초 폴링, 이모지 핀 → 3주 차에 3D로 교체(7번째 친구부터는 모리 그림과 이모지) | `ios/SCOO/Server/FriendMap.swift`, `ios/SCOO/Views/PlaceMapScreen.swift` |
 | **실기기 확인** | 남음 | 아래 체크리스트 |
 
 실기기 체크리스트 (폰 두 대 + 워치 하나):
@@ -39,7 +39,7 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 7. 내 폰에서 공유 끄기 → 친구 폰에서 15초 안에 사라져요.
 8. 워치 없이: 워치 스쿠의 공유를 끄고, 내 폰 지도 방명록에서 `🪑 앉음`을 누르기 → 공유 시간 고르기 → 친구 폰에 `앉아 있어요 · 방금 · 직접`.
 9. 지도 방명록은 오늘 찍은 사진부터 보여요. 위쪽 ‹ 로 지난 날을 넘기고, 사진 시트에서 친구 공개로 바꾸면 친구 폰 지도에도 100m 단위로 떠요(반응·한 줄 남기기).
-10. 워치 상태 공유를 켠 채 워치로 수영(또는 요가 등)을 시작 → 8초 뒤 친구 폰에 `운동 중 · 수영 · 방금`, 아바타는 팔 벌려 뛰기. 운동을 끝내면 다시 자세로 돌아와요. 달리기 · 걷기 · 등산 · 자전거 운동은 뛰는 중 · 걷는 중 · 자전거로 보여요.
+10. 워치 상태 공유를 켠 채 워치로 수영(또는 요가 등)을 시작 → 8초 뒤 친구 폰에 `운동 중 · 수영 · 방금`, 모리는 폴짝폴짝 뛰어요. 운동을 끝내면 다시 자세로 돌아와요. 달리기 · 걷기 · 등산 · 자전거 운동은 뛰는 중 · 걷는 중 · 자전거로 보여요.
 
 ## 2주 차: 인식 정확도
 
@@ -54,8 +54,9 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 
 | 할 일 | 상태 | 어디 |
 | --- | --- | --- |
-| 캐릭터 + 동작 6개 | 절차적 로우폴리 리그로 먼저 구현(상자 · 구 30개 남짓, 정점 2천 개 이하). 서기 숨쉬기 · 앉기 · 누워 숨쉬기 · 걷기 · 뛰기 · 자전거 · 차량(작은 차) | `ios/SCOOCommon/AvatarPose.swift` |
-| USDZ 캐릭터 | 넣을 자리 준비 완료: `ios/SCOO/Resources/Avatar/Avatar-standing.usdz`(모델 + 숨쉬기)와 `Avatar-<상태>.usdz`(같은 뼈대, 동작 하나씩). 넣으면 절차적 리그 대신 재생 | `UsdzAvatar` (`FriendAvatar3D.swift`) |
+| 캐릭터 + 동작 | 친구가 카메라에 띄운 모리가 그대로 나와요(2026-12-22, 사람 모양 로우폴리 리그를 대신함). 팔다리가 없어서 온몸으로 움직여요: 서기 숨쉬기 · 방석에 앉기 · 매트에 옆으로 누워 자기 · 뒤뚱뒤뚱 걷기 · 콩콩 뛰기 · 자전거 · 오픈카 · 운동은 폴짝폴짝 | `ios/SCOOCommon/AvatarPose.swift`, `MoriFigure` (`FriendAvatar3D.swift`) |
+| 어떤 모리인지 | 서버 `profiles.hero`. 상태를 올릴 때와 편지함을 열 때 보내요. 아기는 `tori+sia`(모양+색). 예전 앱은 아기를 모리로 보여 줘요. 모르는 값이나 빈 값은 모리 | `ios/SCOO/Mori3D/MoriHero.swift` |
+| USDZ 모델 | `ios/SCOO/Resources/Mori/Mori-<id>.usdz` 41개. 동작은 파일이 아니라 코드가 줘요 | `ios/SCOO/Mori3D/MoriModel.swift`, `tools/mori3d` |
 | `Annotation` 안 3D | 완료. `RealityView` 대신 비AR `ARView`(iOS 17 지원, 투명 배경이 확실한 방법) | `ios/SCOO/Views/FriendAvatar3D.swift` |
 | 지도 heading · pitch 따라 회전 | 완료. heading은 작은 세상(바닥 · 걷는 고리)을 돌리고, pitch는 카메라를 60°→25°로 내려요 | `AvatarScene.aim` |
 | 상태 머신 · 블렌딩 | 완료. 0.4초 smoothstep 블렌딩, 서기↔앉기는 웅크리기, 누움↔서기는 앉기를 거쳐요. 블렌딩 중 상태가 또 바뀌면 그 자리에서 이어서 | `AvatarAnimator`, `AvatarSystem` (RealityKit ECS) |
@@ -80,7 +81,7 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 | 착지 비행 | 1.8초, 구면 좌표 + 거리는 로그로 보간해서 높은 곳에서도 일정한 속도로 내려와요. 끝은 친구 뒤 45° · 90m | `Map3DCamera.blend`, `Map3DCamera.follow` |
 | 둘러보기 | 드래그하면 친구 둘레로 궤도 회전(비행 중이면 바로 끝내고). 장면은 연 순간의 친구 위치 기준이고, 걷는 친구를 따라 움직이는 건 다음 단계 | `Map3DScene.turn(by:)`, `Map3DView` |
 | 사진 카드 | 내 사진 중 친구 300m 안에서 찍은 것을 그 자리 공중에 카드로(384px 썸네일, 최대 6장) | `PlaceMapScreen.photoCards(near:)` |
-| 아바타 | 지도와 같은 리그 · 애니메이터를 6배로 | `Map3DScene.avatarScale` |
+| 아바타 | 지도와 같은 모리(`MoriFigure`)를 6배로 | `Map3DScene.avatarScale` |
 
 ## 6주 차: 마무리
 

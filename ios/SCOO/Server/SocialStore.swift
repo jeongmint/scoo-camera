@@ -26,7 +26,7 @@ struct FriendRow: Decodable, Identifiable, Equatable {
 
     var id: UUID { friend_id }
     var name: String { nickname ?? "친구 \(friend_code ?? "")" }
-    var heroSpecies: Species? { hero.flatMap(Species.find) }
+    var heroSpecies: Species? { MoriHero(tag: hero)?.species }
     var preview: String {
         if last_photo == true { return "사진" }
         if let last_body { return last_body }

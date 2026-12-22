@@ -423,12 +423,12 @@ private struct AdoptedSheet: View {
             switch gift {
             case .baby(let baby):
                 Text("\(baby.origin ?? "어딘가")에서 온 아이").font(.caption).foregroundStyle(.secondary)
-                BreedPortrait(breed: baby).frame(width: 150, height: 150)
+                BreedPortrait(breed: baby, live: true).frame(width: 150, height: 150)
                 NameEditor(fallback: baby.autoName) { try BreedStore.shared.rename(baby.id, to: $0) }
                 Text(baby.title).font(.caption2).foregroundStyle(.secondary)
             case .character(let species):
                 Text("새 모리가 왔어요").font(.caption).foregroundStyle(.secondary)
-                SpeciesPortrait(species: species).frame(width: 150, height: 150)
+                SpeciesPortrait(species: species, live: true).frame(width: 150, height: 150)
                 if let newest = FriendStore.shared.friends.last(where: { $0.species == species.id }) {
                     NameEditor(fallback: species.name) { try FriendStore.shared.rename(newest.id, to: $0) }
                 } else {
