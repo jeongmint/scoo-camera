@@ -50,17 +50,18 @@ def group(directory, targets):
             continue
         # .mlmodel: Xcode compiles it into the bundle (the watch's learned posture model, tools/activity).
         # .usdz: the 3D Moris, .jpg: their gray textures for bred babies (Resources/Mori, tools/mori3d), copied as resources.
+        # .webp: their big pictures, drawn into photos.
         # .metal: 3D 지도 surface shaders (Map3DShaders.metal), compiled into the app's default Metal library.
         filetype = {'.swift': 'sourcecode.swift', '.plist': 'text.plist.xml', '.xcprivacy': 'text.xml',
                     '.xcassets': 'folder.assetcatalog', '.entitlements': 'text.plist.entitlements',
-                    '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz', '.jpg': 'image.jpeg', '.metal': 'sourcecode.metal'}[item.suffix]
+                    '.mlmodel': 'file.mlmodel', '.usdz': 'file.usdz', '.jpg': 'image.jpeg', '.webp': 'file', '.metal': 'sourcecode.metal'}[item.suffix]
         ref = add(relative, isa='PBXFileReference', lastKnownFileType=filetype, path=item.name, sourceTree='<group>')
         children.append(ref)
         for index, (key, target_sources, target_resources) in enumerate(targets):
             suffix = '.build' if index == 0 else '.build.' + key
             if item.suffix in ('.swift', '.mlmodel', '.metal'):
                 target_sources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
-            elif item.suffix in ('.xcassets', '.xcprivacy', '.usdz', '.jpg') and target_resources is not None:
+            elif item.suffix in ('.xcassets', '.xcprivacy', '.usdz', '.jpg', '.webp') and target_resources is not None:
                 target_resources.append(add(relative + suffix, isa='PBXBuildFile', fileRef=ref))
     return add(str(directory.relative_to(IOS)) + '.group', isa='PBXGroup', path=directory.name, sourceTree='<group>', children=children)
 

@@ -3,6 +3,16 @@ import UIKit
 import PhotosUI
 import MetalKit
 
+/// What a pinch on the camera changes, and what it was when the pinch started.
+private enum Pinch: Equatable {
+    case zoom(CGFloat), mori(Double)
+
+    var isMori: Bool {
+        if case .mori = self { return true }
+        return false
+    }
+}
+
 @MainActor
 struct CameraScreen: View {
     @EnvironmentObject private var garden: GardenStore
@@ -13,6 +23,9 @@ struct CameraScreen: View {
     @AppStorage("autoSave") private var autoSave = true
     @AppStorage("moriX") private var savedMoriX = MoriPlacement.initial.x
     @AppStorage("moriY") private var savedMoriY = MoriPlacement.initial.y
+    /// The size the user picked for the floating one (`MoriSize`).
+    @AppStorage("moriScale") private var savedMoriScale = MoriSize.standard
+    @AppStorage("moriResizeHintSeen") private var resizeHintSeen = false
     @AppStorage("moriMoveHintSeen") private var moveHintSeen = false
     /// Gestures the user has tried, so the camera stops suggesting them (see `CameraTip`).
     @AppStorage("filmedOnce") private var filmedOnce = false
@@ -60,8 +73,14 @@ struct CameraScreen: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var focusPoint: CGPoint?
-    /// The zoom when the current pinch started; nil while not pinching.
-    @State private var pinchBase: CGFloat?
+    /// What the current pinch changes; nil while not pinching.
+    @State private var pinch: Pinch?
+    /// Goes back to false even when iOS cancels the pinch.
+    @GestureState private var pinching = false
+    /// The size while a pinch goes on; saved when it ends.
+    @State private var pinchedScale: Double?
+    /// The press on 모리 became a pinch: letting go neither takes a photo nor moves it.
+    @State private var pressSpoiled = false
     @State private var sheet: CameraSheet?
     /// The small options panel under the mode button.
     @State private var showOptions = false
@@ -141,10 +160,10 @@ struct CameraScreen: View {
     /// The floating one's picture for drawing into the photo (babies are rendered from their portrait).
     private func sticker() -> UIImage? {
         switch floater {
-        case .friend(let friend): return friend.character.flatMap { UIImage(named: $0.assetName) }
+        case .friend(let friend): return friend.character.flatMap(\.photoImage)
         case .baby(let baby):
-            let renderer = ImageRenderer(content: BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments))
-                .frame(width: 600, height: 600))
+            let renderer = ImageRenderer(content: BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), large: true)
+                .frame(width: 1024, height: 1024))
             renderer.scale = 1
             return renderer.uiImage
         case nil: return nil
@@ -154,7 +173,10 @@ struct CameraScreen: View {
     private func refreshBabies() {
         if garden.ready { babies.freezeLegacy(moments: garden.snapshot.moments) } else { babies.load() }
     }
-    private var moriSize: CGFloat { min(105, 78 + CGFloat(sqrt(Double(max(0, heroXP)))) * 0.3) }
+    private var moriScale: Double { pinchedScale ?? savedMoriScale }
+    private var moriSize: CGFloat {
+        CGFloat(MoriSize.side(xp: heroXP, scale: moriScale, screenWidth: Double(UIScreen.main.bounds.width)))
+    }
     /// Who answers in talk mode: the floating friend, with the personality grown from the photos.
     private var talkPet: TalkPet {
         let personality = Personality.of(garden.snapshot.photos).title
@@ -203,6 +225,8 @@ struct CameraScreen: View {
             }
             .frame(width: size.width, height: size.height)
             .coordinateSpace(name: "cameraViewport")
+            .simultaneousGesture(pinchGesture(size: size, insets: insets))
+            .onChange(of: pinching) { _, on in if !on { endPinch() } }
             .offset(y: -insets.top)
             .onChange(of: pressActive) { _, active in
                 holdTask?.cancel()
@@ -211,6 +235,7 @@ struct CameraScreen: View {
                     holdTask = Task {
                         try? await Task.sleep(for: .milliseconds(350))
                         guard !Task.isCancelled else { return }
+                        guard !pressSpoiled else { return }
                         moving = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
@@ -219,6 +244,7 @@ struct CameraScreen: View {
                     holdTask = nil
                     moving = false
                     dragPoint = nil
+                    if pinch == nil { pressSpoiled = false }
                 }
             }
         }
@@ -313,8 +339,8 @@ struct CameraScreen: View {
                         throw SCOOError.message("사진을 불러오지 못했어요.")
                     }
                     // Imported photos keep their original aspect ratio.
-                    // Imported photos keep their own size; use the saved floating spot at a standard size.
-                    let spot = CompanionSpot(center: CGPoint(x: savedMoriX, y: savedMoriY), width: CompanionSpot.defaultWidth)
+                    // Imported photos keep their own size; use the saved floating spot and the picked size.
+                    let spot = CompanionSpot(center: CGPoint(x: savedMoriX, y: savedMoriY), width: min(CGFloat(MoriSize.widest), CompanionSpot.defaultWidth * CGFloat(MoriSize.clamped(savedMoriScale))))
                     // Imported photos land on the map where they were taken, if they carry GPS.
                     let place = savePlace ? PhotoLocation.fromImageData(data) : nil
                     // The photo's own moment and the time zone it was taken in (a trip abroad keeps that place's day).
@@ -432,20 +458,9 @@ struct CameraScreen: View {
         .frame(width: size.width, height: size.height).clipped()
         .contentShape(Rectangle())
         .onTapGesture { point in focus(at: point, viewport: size) }
-        // Two fingers: pinch to zoom, from wherever the zoom was when the pinch started (1×…3×, as the menu).
-        .simultaneousGesture(
-            MagnifyGesture()
-                .onChanged { value in
-                    guard camera.isRunning, !blocked else { return }
-                    let base = pinchBase ?? camera.zoom
-                    if pinchBase == nil { pinchBase = base }
-                    camera.setZoom(base * value.magnification)
-                }
-                .onEnded { _ in pinchBase = nil }
-        )
         .overlay(alignment: .top) {
-            if pinchBase != nil {
-                Text(String(format: "%.1f×", camera.zoom))
+            if let pinch {
+                Text(pinch.isMori ? String(format: "모리 크기 %.1f", moriScale) : String(format: "%.1f×", camera.zoom))
                     .font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 7)
                     .background(.black.opacity(0.45), in: Capsule())
@@ -454,7 +469,50 @@ struct CameraScreen: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: pinchBase == nil)
+        .animation(.easeOut(duration: 0.2), value: pinch == nil)
+    }
+
+    /// Two fingers: on 모리 they resize it, anywhere else they zoom the camera, each from where it was when the pinch
+    /// started. It sits on the whole viewport because one finger is often on 모리 and the other beside it.
+    private func pinchGesture(size: CGSize, insets: EdgeInsets) -> some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, state, _ in state = true }
+            .onChanged { value in
+                if pinch == nil {
+                    let mori = placement(MoriPlacement(x: savedMoriX, y: savedMoriY), size: size, insets: insets)
+                    let away = hypot(value.startLocation.x - mori.x, value.startLocation.y - mori.y)
+                    pressSpoiled = true
+                    holdTask?.cancel()
+                    moving = false
+                    dragPoint = nil
+                    pinch = MoriSize.isPinched(distance: Double(away), side: Double(moriSize)) ? .mori(savedMoriScale) : .zoom(camera.zoom)
+                }
+                switch pinch {
+                case .mori(let base):
+                    let scale = MoriSize.pinched(from: base, by: Double(value.magnification))
+                    if scale == MoriSize.standard, moriScale != scale { UISelectionFeedbackGenerator().selectionChanged() }
+                    pinchedScale = scale
+                case .zoom(let base):
+                    guard camera.isRunning, !blocked else { return }
+                    camera.setZoom(base * value.magnification)
+                case nil: break
+                }
+            }
+    }
+
+    private func endPinch() {
+        if let pinchedScale {
+            savedMoriScale = pinchedScale
+            resizeHintSeen = true
+        }
+        pinchedScale = nil
+        pinch = nil
+        if !pressActive { pressSpoiled = false }
+    }
+
+    /// For the slider in the camera options.
+    private var pickedScale: Binding<Double> {
+        Binding(get: { savedMoriScale }, set: { savedMoriScale = MoriSize.clamped($0); resizeHintSeen = true })
     }
 
     private func chrome(insets: EdgeInsets) -> some View {
@@ -557,7 +615,7 @@ struct CameraScreen: View {
                             floaters: floaterChoices,
                             floating: floater?.tag,
                             setFloater: { if !camera.isRecording { companionRaw = $0 } },
-                            inPhoto: $companionInPhoto, grid: $showGrid, radar: $friendRadarOn, nearby: $nearbyMeetOn,
+                            inPhoto: $companionInPhoto, scale: pickedScale, grid: $showGrid, radar: $friendRadarOn, nearby: $nearbyMeetOn,
                             recording: camera.isRecording)
                         .presentationCompactAdaptation(.popover)
                     }
@@ -579,7 +637,7 @@ struct CameraScreen: View {
     private var cameraHint: String? {
         if firstShotPending { return "\(LetterWords.withObjectParticle(heroName)) 눌러 같이 첫 사진을 찍어요" }
         let filmed = filmedOnce || garden.snapshot.photos.contains(where: \.isVideo)
-        return CameraTip.next(photos: garden.snapshot.moments, moved: moveHintSeen, filmed: filmed, talked: talkedOnce)?
+        return CameraTip.next(photos: garden.snapshot.moments, moved: moveHintSeen, filmed: filmed, talked: talkedOnce, resized: resizeHintSeen)?
             .text(name: heroName)
     }
 
@@ -657,6 +715,7 @@ struct CameraScreen: View {
         let press = DragGesture(minimumDistance: 0, coordinateSpace: .named("cameraViewport"))
             .updating($pressActive) { _, state, _ in state = true }
             .onChanged { value in
+                if pressSpoiled { return }
                 if moving {
                     // Use translation from the resting center, not the finger location: no jump on pickup.
                     let candidate = MoriPlacement(x: Double((resting.x + value.translation.width) / max(1, size.width)),
@@ -668,6 +727,7 @@ struct CameraScreen: View {
             }
             .onEnded { value in
                 holdTask?.cancel()
+                if pressSpoiled { return }
                 if moving {
                     let candidate = MoriPlacement(x: Double((resting.x + value.translation.width) / max(1, size.width)),
                                                   y: Double((resting.y + value.translation.height) / max(1, size.height)))
@@ -746,12 +806,14 @@ struct CameraScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(heroName), 사진 촬영")
         .accessibilityValue("레벨 \(heroGrowth.level)")
-        .accessibilityHint("두 번 탭하면 촬영합니다. 화면에서 꾹 누르고 끌면 이동합니다.")
+        .accessibilityHint("두 번 탭하면 촬영합니다. 화면에서 꾹 누르고 끌면 이동하고, 두 손가락으로 벌리면 커집니다.")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { takePhoto(aspect: viewportAspect, spot: spot) }
         .accessibilityAction(named: camera.isRecording ? "동영상 멈추기" : "동영상 찍기") {
             if camera.isRecording { camera.stopRecording() } else { startVideo() }
         }
+        .accessibilityAction(named: "크게") { savedMoriScale = MoriSize.clamped(savedMoriScale + 0.2) }
+        .accessibilityAction(named: "작게") { savedMoriScale = MoriSize.clamped(savedMoriScale - 0.2) }
         .accessibilityAction(named: "중앙 아래로 이동") {
             savedMoriX = MoriPlacement.initial.x
             savedMoriY = MoriPlacement.initial.y

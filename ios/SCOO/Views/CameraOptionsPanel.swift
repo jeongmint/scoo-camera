@@ -16,6 +16,8 @@ struct CameraOptionsPanel: View {
     let floating: String?
     let setFloater: (String) -> Void
     @Binding var inPhoto: Bool
+    /// The floating one's size (`MoriSize`).
+    @Binding var scale: Double
     @Binding var grid: Bool
     @Binding var radar: Bool
     @Binding var nearby: Bool
@@ -50,6 +52,16 @@ struct CameraOptionsPanel: View {
                         }
                     }
                     .disabled(recording)
+                }
+            }
+            if floating != nil {
+                group(String(format: "모리 크기 %.1f", scale)) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "minus").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Slider(value: $scale, in: MoriSize.range, step: 0.1).accessibilityLabel("모리 크기")
+                        Image(systemName: "plus").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                        chip("기본", on: abs(scale - MoriSize.standard) < 0.01) { scale = MoriSize.standard }
+                    }
                 }
             }
             HStack(spacing: 6) {

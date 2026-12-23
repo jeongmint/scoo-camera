@@ -8,6 +8,8 @@ struct BreedPortrait: View {
     var adult = false
     /// 성장 3단계: smaller while young, a sprout while growing, the daisy in bloom. Nil = `adult` alone decides.
     var stage: GrowthStage? = nil
+    /// From the big picture, for drawing into a photo.
+    var large = false
     /// The living 3D model instead of its picture: for the one big Mori of a screen.
     var live = false
     /// Its outfit.
@@ -33,6 +35,8 @@ struct BreedPortrait: View {
             let look = MoriLook(species: mother, color: breed.father, daisy: adult || stage == .bloom)
             if live {
                 LiveMori(look: look, pattern: pattern, expression: expression) { DressedPicture(look: look, pattern: pattern) }
+            } else if large {
+                MoriPicture(look: look, large: true)
             } else {
                 DressedPicture(look: look, pattern: pattern)
             }
@@ -79,9 +83,10 @@ private struct DressedPicture: View {
 /// The picture of a look: a render of the 3D model (tools/mori3d), in a baby's color and with the daisy when it has them.
 struct MoriPicture: View {
     let look: MoriLook
+    var large = false
 
     var body: some View {
-        if let image = UIImage(named: look.species.assetName) {
+        if let image = large ? look.species.photoImage : UIImage(named: look.species.assetName) {
             DaisyFrame(image: image, key: look.species.assetName, spot: look.species.daisy, adult: look.daisy) {
                 if let color = look.color {
                     TintedMori(shape: image, color: BodyColor.of(color.assetName) ?? .white)
@@ -92,6 +97,14 @@ struct MoriPicture: View {
         } else {
             Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
         }
+    }
+}
+
+extension Species {
+    /// The big picture (1024 px) for photos: the lists' 512 px would be soft when a large 모리 is drawn into one.
+    var photoImage: UIImage? {
+        Bundle.main.url(forResource: "MoriBig-\(id)", withExtension: "webp").flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? UIImage(named: assetName)
     }
 }
 

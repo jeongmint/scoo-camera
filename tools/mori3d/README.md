@@ -39,6 +39,7 @@ python3 scripts/generate_xcodeproj.py                                         # 
 ```
 
 - `ios/SCOO/Resources/Mori/Mori-<id>.usdz`: 앱용 로우폴리 모델(색 · 노멀 512px, 움직임 없음. 앱이 움직여요). 윤곽이 `ERROR`(그림 너비의 0.28%)보다 틀어지지 않는 가장 성긴 격자를 조각마다 고르고, 정점 법선은 부드럽게 두고(소프트 엣지), 사라진 굴곡은 노멀맵에 구워요. 부분은 `Body` · `Fur` · `FurLow`(옷에 가려지는 털) · `Extra` · `Glass` · `Eyes` · `Face`(입 · 코) · `Cloth`(옷) · `Daisy`(만개).
+- `MoriBig-<id>.webp`: 사진에 찍히는 1024px 그림. `app.py --big`으로 만들어요.
 - `MoriGray-<id>.jpg`: 아기에게 다른 색을 입힐 때 쓰는 회색 텍스처.
 - `Assets.xcassets`의 모리 그림과 데이지: 같은 모델을 앱의 카메라 자리에서 렌더한 PNG(512px). 카메라 숫자는 `app.py`와 `ios/SCOO/Mori3D/LiveMori.swift`의 `MoriStage`가 같아야 해요.
 - 모양만 고쳤고 그림은 그대로면 `--mesh-only`가 빨라요.

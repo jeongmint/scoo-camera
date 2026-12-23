@@ -10,6 +10,7 @@ import shutil
 import tempfile
 
 import numpy as np
+from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -123,6 +124,10 @@ def main():
     ids = a.ids.split(',') if a.ids else sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(a.src, 'mesh', '*.npz')))
     sizes = {id: pack(id, a.src, a.dest) for id in ids}
     print(f'USDZ {len(sizes)}개, 합계 {sum(sizes.values()) / 1e6:.1f}MB, 가장 큰 것 {max(sizes, key=sizes.get)} {max(sizes.values()) / 1e6:.2f}MB')
+    for id in ids:                       # app.py --big로 만든 것이 있으면 사진용 그림도
+        big = os.path.join(a.src, 'big', f'{id}.png')
+        if os.path.exists(big):
+            Image.open(big).save(os.path.join(a.dest, 'Mori', f'MoriBig-{id}.webp'), quality=88, method=6)
     if a.no_png:
         return
     swift = open(os.path.join(ROOT, 'ios/SCOO/Models/Species.swift'), encoding='utf-8').read()
@@ -134,7 +139,6 @@ def main():
         folder = os.path.join(a.dest, 'Assets.xcassets', f'{name}.imageset')
         shutil.copy(png, glob.glob(os.path.join(folder, '*.png'))[0])
         if id == 'mori':
-            from PIL import Image
             Image.open(png).resize((240, 240), Image.LANCZOS).save(
                 glob.glob(os.path.join(ROOT, 'ios/SCOOWatch/Assets.xcassets/Companion-mori.imageset/*.png'))[0], optimize=True)
 

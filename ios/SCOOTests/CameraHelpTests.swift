@@ -10,6 +10,8 @@ final class CameraHelpTests: XCTestCase {
         XCTAssertEqual(CameraTip.next(photos: 6, moved: true, filmed: false, talked: false), .video)
         XCTAssertEqual(CameraTip.next(photos: 10, moved: true, filmed: true, talked: false), .talk)
         XCTAssertNil(CameraTip.next(photos: 50, moved: true, filmed: true, talked: true), "다 해 봤으면 안내 없음")
+        XCTAssertEqual(CameraTip.next(photos: 8, moved: true, filmed: true, talked: false, resized: false), .resize)
+        XCTAssertEqual(CameraTip.next(photos: 10, moved: true, filmed: true, talked: false, resized: true), .talk)
         XCTAssertEqual(CameraTip.shoot.text(name: "멜로"), "멜로를 눌러 찰칵")
         XCTAssertEqual(CameraTip.talk.text(name: "귤"), "위의 말풍선을 누르면 귤이랑 이야기해요")
     }
