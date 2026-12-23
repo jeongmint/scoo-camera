@@ -1,4 +1,5 @@
 import RealityKit
+import Combine
 import UIKit
 
 /// How a Mori looks in 3D: its species, a baby's color, the bloom daisy.
@@ -63,7 +64,7 @@ enum MoriModel {
                 var material = PhysicallyBasedMaterial()
                 material.baseColor = .init(tint: .white, texture: .init(texture))
                 material.roughness = 0.9
-                material.metallic = 0
+                material.metallic = 0.0
                 material.faceCulling = .none
                 return material
             }
