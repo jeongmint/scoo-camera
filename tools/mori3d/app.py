@@ -153,10 +153,10 @@ def cloth(ch, z, k):
     return [np.concatenate(a) for a in out] if base else None
 
 
-def still(c, k, path, px=SIDE):
+def still(c, k, path, px=SIDE, samples=40):
     """앱 카메라와 같은 자리에서 찍은 투명 PNG."""
     s = bpy.context.scene
-    B.setup_render(s, px, 40)
+    B.setup_render(s, px, samples)
     u = B.SIZE / k                       # 앱 1단위 = 장면 u
     mid = c * B.SIZE
     cam = s.camera
@@ -167,7 +167,7 @@ def still(c, k, path, px=SIDE):
     bpy.ops.render.render(write_still=True)
 
 
-def app_model(id, out, mesh_only=False):
+def app_model(id, out, mesh_only=False, big=False):
     t = time.time()
     recipe = RECIPES.get(id, daisy_character)
     RECIPES.setdefault(id, recipe)
@@ -176,6 +176,11 @@ def app_model(id, out, mesh_only=False):
     scene = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     V = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in scene]) / B.SIZE
     c, k = fit(V)
+    if big:                              # 사진에 크게 찍힐 때 쓰는 그림
+        path = os.path.join(out, 'big', f'{id}.png')
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        still(c, k, path, SIDE * 2, 24)
+        return
     png = os.path.join(out, 'png', f'{id}.png')
     os.makedirs(os.path.dirname(png), exist_ok=True)
     if not mesh_only:
@@ -256,6 +261,7 @@ def main():
     a.add_argument('--out', required=True)
     a.add_argument('--ids', default='')
     a.add_argument('--part', default='')
+    a.add_argument('--big', action='store_true', help='사진용 1024px 그림만')
     a.add_argument('--mesh-only', action='store_true', help='PNG는 이미 있는 것을 쓴다')
     a = a.parse_args()
     ids = a.ids.split(',') if a.ids else list(RECIPES) + ['daisy']
@@ -263,7 +269,7 @@ def main():
         i, n = map(int, a.part.split('/'))
         ids = ids[i::n]
     for id in ids:
-        app_model(id, os.path.abspath(a.out), a.mesh_only)
+        app_model(id, os.path.abspath(a.out), a.mesh_only, a.big)
 
 
 if __name__ == '__main__':
