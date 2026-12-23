@@ -18,10 +18,10 @@ struct StrideScene: View {
         ZStack(alignment: .bottom) {
             Ground(t: t, pace: tempo * (walking ? 18 : 40), indoor: session.indoor, tint: session.activity.tint)
             MoriPicture()
-                .frame(height: height * 0.72)
+                .frame(height: height * 0.6)
                 .scaleEffect(x: 1, y: pose.squash, anchor: .bottom)
                 .rotationEffect(.degrees(pose.degrees), anchor: .bottom)
-                .offset(y: pose.lift - 7)
+                .offset(y: pose.lift - 6)
                 .animation(.easeInOut(duration: 0.8), value: stopped)
             CheerLine(text: stopped ? MoveCheer.stopLine(session.activity) : MoveCheer.line(session.activity, meters: session.meters, seconds: now.timeIntervalSince(session.startDate ?? now)),
                       tint: session.activity.tint)
@@ -54,7 +54,7 @@ struct StridePose {
             degrees = wave * 5
             squash = 1
         } else {
-            lift = -CGFloat(hop) * height * 0.14
+            lift = -CGFloat(hop) * height * 0.1
             degrees = 7 + wave * 3
             // Squash just as it touches the ground.
             squash = CGFloat(1 - 0.07 * max(0, 1 - hop * 5))
@@ -145,7 +145,7 @@ struct WheelScene: View {
         ZStack(alignment: .bottom) {
             Bike(turned: turned, travelled: t * tempo * 90, indoor: session.indoor, tint: session.activity.tint)
             MoriPicture()
-                .frame(height: height * 0.5)
+                .frame(height: height * 0.44)
                 .rotationEffect(.degrees(stopped ? 0 : 6))
                 .offset(y: -height * 0.32 + CGFloat(pedal) * 1.5)
                 .animation(.easeInOut(duration: 0.8), value: stopped)
@@ -157,7 +157,7 @@ struct WheelScene: View {
 }
 
 /// A small bike under Mori: two turning wheels with spokes and a frame; road dashes and wind outdoors, a stand indoors.
-private struct Bike: View {
+struct Bike: View {
     let turned: Double
     let travelled: Double
     let indoor: Bool

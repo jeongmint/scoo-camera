@@ -3,6 +3,8 @@ import SwiftUI
 /// 지금 상태 공유: what the watch thinks you are doing, whether it is being shared, and the week-2 tools
 /// (labeled recordings, battery runs) further down. The start screen's second page (inside its NavigationStack).
 struct ActivityShareView: View {
+    /// Mori moves only while this page is the one on screen: sharing runs for hours.
+    var visible = true
     @ObservedObject private var sensor = ActivitySensor.shared
     @ObservedObject private var recorder = SensorRecorder.shared
 
@@ -11,7 +13,7 @@ struct ActivityShareView: View {
             VStack(spacing: 8) {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     VStack(spacing: 2) {
-                        Text((sensor.confirmed ?? sensor.guess).emoji).font(.system(size: 44))
+                        StatusScene(activity: sensor.confirmed ?? sensor.guess, moving: visible).frame(height: 70)
                         if let confirmed = sensor.confirmed {
                             Text(confirmed.caption(detail: sensor.workout, since: sensor.confirmedSince, now: context.date))
                                 .font(.headline).multilineTextAlignment(.center)
@@ -56,6 +58,46 @@ struct ActivityShareView: View {
             }
         }
         .navigationTitle("내 상태")
+    }
+}
+
+/// Mori doing what you are doing: on its cushion, asleep on its mat, waddling along, on its bike, in its car.
+struct StatusScene: View {
+    let activity: FriendActivity
+    var moving = true
+    @Environment(\.isLuminanceReduced) private var dimmed
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.1, paused: dimmed || !moving)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            GeometryReader { proxy in
+                let height = proxy.size.height
+                let pose = StatusPose(activity, at: t)
+                let side: CGFloat = height * CGFloat(pose.size)
+                let stretch = CGFloat(pose.stretch)
+                ZStack(alignment: .bottom) {
+                    switch pose.prop {
+                    case .cushion: Image("Prop-cushion").resizable().scaledToFit().frame(width: height * 0.98)
+                    case .mat: Image("Prop-mat").resizable().scaledToFit().frame(width: height * 1.35)
+                    case .bike: Bike(turned: t * 0.8, travelled: t * 60, indoor: false, tint: .orange)
+                    case .car, .none:
+                        Ellipse().fill(.white.opacity(0.13)).frame(width: height * 0.62, height: height * 0.09)
+                    }
+                    MoriPicture()
+                        .frame(width: side, height: side)
+                        .scaleEffect(x: 2 - stretch, y: stretch, anchor: .bottom)
+                        .rotationEffect(.degrees(pose.degrees), anchor: activity == .lying ? .center : .bottom)
+                        .offset(x: height * CGFloat(pose.side), y: -height * CGFloat(pose.lift))
+                    if pose.prop == .car {
+                        Image("Prop-car").resizable().scaledToFit().frame(width: height * 0.95)
+                            .offset(y: height * 0.01 * CGFloat(sin(t * 9)))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .animation(.easeInOut(duration: 0.5), value: activity)
+        .accessibilityHidden(true)
     }
 }
 

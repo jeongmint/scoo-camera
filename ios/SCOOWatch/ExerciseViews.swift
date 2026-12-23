@@ -44,7 +44,7 @@ struct ExerciseStartView: View {
         NavigationStack {
             TabView(selection: $page) {
                 startPage.tag(0)
-                ActivityShareView().tag(1)
+                ActivityShareView(visible: page == 1).tag(1)
             }
             .tabViewStyle(.verticalPage)
         }
@@ -267,7 +267,8 @@ struct ExerciseActiveView: View {
     }
 }
 
-/// What Mori says, on a dark pill at the bottom of the scene.
+/// What Mori says, on a dark pill: at the top of the scene (under water at the bottom). Every scene keeps Mori, at its
+/// highest, out of the top fifth, so the line never covers its ears.
 struct CheerLine: View {
     let text: String
     let tint: Color

@@ -28,7 +28,7 @@ struct ClimbScene: View {
         ZStack(alignment: .bottom) {
             Hill(travelled: t * tempo * 14, tint: session.activity.tint)
             MoriPicture()
-                .frame(height: height * 0.62)
+                .frame(height: height * 0.5)
                 .rotationEffect(.degrees(stopped ? 4 : 12 + wave * 3), anchor: .bottom)
                 .offset(y: -height * 0.24 - CGFloat(abs(wave)) * height * 0.05)
                 .animation(.easeInOut(duration: 0.8), value: stopped)
@@ -107,7 +107,7 @@ struct StrengthScene: View {
         let phase: Double = (t / period).truncatingRemainder(dividingBy: 1)
         // Up, hold, down, pause.
         let lift: Double = resting ? 0 : Self.lift(phase)
-        let moriHeight: CGFloat = height * 0.6
+        let moriHeight: CGFloat = height * 0.54
         ZStack(alignment: .bottom) {
             floor
             MoriPicture()
@@ -187,7 +187,7 @@ struct FlowScene: View {
                 .offset(y: -height * 0.12)
             Capsule().fill(session.activity.tint.opacity(0.45)).frame(width: height * 1.4, height: 4).padding(.bottom, 4)
             MoriPicture()
-                .frame(height: height * 0.62)
+                .frame(height: height * 0.56)
                 .scaleEffect(x: pose.scaleX * grow, y: pose.scaleY * grow, anchor: .bottom)
                 .rotationEffect(.degrees(pose.degrees), anchor: .bottom)
                 .offset(y: -7)
@@ -234,7 +234,7 @@ struct DanceScene: View {
             Lights(t: t)
             Rectangle().fill(session.activity.tint.opacity(0.4)).frame(height: 2).padding(.bottom, 5)
             MoriPicture()
-                .frame(height: height * 0.62)
+                .frame(height: height * 0.56)
                 .scaleEffect(x: spin, y: 1)
                 .rotationEffect(.degrees(wave * 12), anchor: .bottom)
                 .offset(y: -6 - CGFloat(abs(wave)) * height * 0.08)
@@ -367,7 +367,7 @@ struct BounceScene: View {
             Sparkles(burst: 1 - hop)
             Rectangle().fill(session.activity.tint.opacity(0.4)).frame(height: 2).padding(.bottom, 5)
             MoriPicture()
-                .frame(height: height * 0.6)
+                .frame(height: height * 0.55)
                 .scaleEffect(x: 1, y: CGFloat(1 - 0.08 * max(0, 1 - hop * 5)), anchor: .bottom)
                 .offset(y: -6 - CGFloat(hop) * height * 0.16)
             CheerLine(text: cheer(session, now: now), tint: session.activity.tint)

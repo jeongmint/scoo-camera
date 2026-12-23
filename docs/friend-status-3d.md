@@ -57,6 +57,7 @@ iPhone ActivityShare ──share_status(상태 + 100m 위치 + 공유 시간)─
 | 캐릭터 + 동작 | 친구가 카메라에 띄운 모리가 그대로 나와요(2026-12-22, 사람 모양 로우폴리 리그를 대신함). 팔다리가 없어서 온몸으로 움직여요: 서기 숨쉬기 · 방석에 앉기 · 매트에 옆으로 누워 자기 · 뒤뚱뒤뚱 걷기 · 콩콩 뛰기 · 자전거 · 오픈카 · 운동은 폴짝폴짝 | `ios/SCOOCommon/AvatarPose.swift`, `MoriFigure` (`FriendAvatar3D.swift`) |
 | 어떤 모리인지 | 서버 `profiles.hero`. 상태를 올릴 때와 편지함을 열 때 보내요. 아기는 `tori+sia`(모양+색). 예전 앱은 아기를 모리로 보여 줘요. 모르는 값이나 빈 값은 모리 | `ios/SCOO/Mori3D/MoriHero.swift` |
 | USDZ 모델 | `ios/SCOO/Resources/Mori/Mori-<id>.usdz` 41개. 동작은 파일이 아니라 코드가 줘요 | `ios/SCOO/Mori3D/MoriModel.swift`, `tools/mori3d` |
+| 워치 '내 상태' 화면 | 이모지 대신 띄운 모리가 방석에 앉고 매트에 누워요(그림을 움직이고, 소품은 3D 렌더 그림). 화면이 켜져 있고 그 쪽을 볼 때만 움직여요 | `StatusPose.swift`, `StatusScene`(`ActivityViews.swift`), `tools/mori3d/props.py` |
 | `Annotation` 안 3D | 완료. `RealityView` 대신 비AR `ARView`(iOS 17 지원, 투명 배경이 확실한 방법) | `ios/SCOO/Views/FriendAvatar3D.swift` |
 | 지도 heading · pitch 따라 회전 | 완료. heading은 작은 세상(바닥 · 걷는 고리)을 돌리고, pitch는 카메라를 60°→25°로 내려요 | `AvatarScene.aim` |
 | 상태 머신 · 블렌딩 | 완료. 0.4초 smoothstep 블렌딩, 서기↔앉기는 웅크리기, 누움↔서기는 앉기를 거쳐요. 블렌딩 중 상태가 또 바뀌면 그 자리에서 이어서 | `AvatarAnimator`, `AvatarSystem` (RealityKit ECS) |
