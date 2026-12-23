@@ -485,7 +485,11 @@ struct CameraScreen: View {
                     holdTask?.cancel()
                     moving = false
                     dragPoint = nil
-                    pinch = MoriSize.isPinched(distance: Double(away), side: Double(moriSize)) ? .mori(savedMoriScale) : .zoom(camera.zoom)
+                    if MoriSize.isPinched(distance: Double(away), side: Double(moriSize)) {
+                        pinch = .mori(savedMoriScale)
+                    } else if camera.isRunning, !blocked {
+                        pinch = .zoom(camera.zoom)
+                    }
                 }
                 switch pinch {
                 case .mori(let base):
