@@ -91,6 +91,8 @@ final class GardenStore: ObservableObject {
     @Published private(set) var snapshot = GardenSnapshot()
     /// When 친구 공개 was last changed on this phone (`reconcileShared` skips server lists older than that).
     private var lastShareChange: Date?
+    /// Photos being turned to 친구 공개 right now (their record still says 나만 보기).
+    private var sharing: [UUID: Int] = [:]
     @Published private(set) var ready = false
     @Published var message: String?
     private let repository = PhotoRepository()
@@ -99,8 +101,10 @@ final class GardenStore: ObservableObject {
     var day: Int { max(1, Calendar.current.dateComponents([.day], from: snapshot.birthday, to: Date()).day.map { $0 + 1 } ?? 1) }
 
     func load() async {
-        do { snapshot = try await repository.load(); ready = true; WidgetBridge.publish(snapshot) }
-        catch { message = "기록을 읽지 못했어요. 기존 데이터는 보존했어요. \(error.localizedDescription)" }
+        do {
+            snapshot = try await repository.load(); ready = true; WidgetBridge.publish(snapshot)
+            Task { await Guestbook.shared.syncPending() }
+        } catch { message = "기록을 읽지 못했어요. 기존 데이터는 보존했어요. \(error.localizedDescription)" }
     }
 
     @discardableResult
@@ -155,26 +159,35 @@ final class GardenStore: ObservableObject {
     }
 
     func delete(_ photo: PhotoRecord) async {
+        // A photo shared in the map guestbook leaves friends' maps with it, also when it is still being uploaded.
+        // Written down before the album forgets it, so it is not lost when the app closes.
+        let listed = await Guestbook.shared.planRemoval(photo.id, shared: maybeShared(photo.id) || photo.isShared)
         do {
             snapshot = try await repository.delete(photo)
             WidgetBridge.publish(snapshot)
-            // A photo shared in the map guestbook leaves friends' maps with it.
-            if photo.isShared { Task { await Guestbook.shared.unshareDeleted(photo.id) } }
+            if listed { Task { await Guestbook.shared.finishRemoval(photo.id) } }
+        } catch {
+            if listed { await Guestbook.shared.cancelRemoval(photo.id) }
+            message = error.localizedDescription
         }
-        catch { message = error.localizedDescription }
+    }
+
+    private func maybeShared(_ id: UUID) -> Bool {
+        sharing[id] != nil || snapshot.photos.first { $0.id == id }?.isShared == true
     }
 
     /// Moves a photo's pin on the map guestbook (and on friends' maps, rounded, when it is shared).
-    func move(_ photo: PhotoRecord, to place: PhotoLocation) async {
+    /// False when it moved here but friends still see the old place: it is sent again later (`Guestbook.syncPending`).
+    func move(_ photo: PhotoRecord, to place: PhotoLocation) async -> Bool {
         do {
-            guard let next = try await repository.update(photo.id, { $0.location = place }) else { return }
+            guard let next = try await repository.update(photo.id, { $0.location = place }) else { return true }
             snapshot = next
-            if photo.isShared { try await Guestbook.shared.move(photo.id, to: place) }
-        } catch { message = error.localizedDescription }
+            return await Guestbook.shared.move(photo.id, to: place, shared: maybeShared(photo.id))
+        } catch { message = error.localizedDescription; return true }
     }
 
     /// Photos the server no longer lists (an operator took one down, or this phone uses another account now)
-    /// go back to 나만 보기.
+    /// go back to 나만 보기. One that it does list, though this phone never got the answer to its upload, is 친구 공개.
     /// `asked`: when the server list was requested. A photo shared or unshared since then is left alone (the list
     /// may predate it).
     func reconcileShared(_ onServer: Set<UUID>, asked: Date) async {
@@ -183,6 +196,9 @@ final class GardenStore: ObservableObject {
         for photo in gone {
             if let next = try? await repository.update(photo.id, { $0.shared = nil }) { snapshot = next }
         }
+        for photo in snapshot.photos where !photo.isShared && onServer.contains(photo.id) {
+            if let next = try? await repository.update(photo.id, { $0.shared = true }) { snapshot = next }
+        }
     }
 
     /// 친구 공개 (uploads the photo, its day and its place rounded to about 100 m) or 나만 보기 (takes it off the server).
@@ -190,12 +206,16 @@ final class GardenStore: ObservableObject {
         lastShareChange = Date()
         defer { lastShareChange = Date() }
         if shared {
+            sharing[photo.id, default: 0] += 1
+            defer { sharing[photo.id] = sharing[photo.id].flatMap { $0 > 1 ? $0 - 1 : nil } }
             guard let place = photo.location else { throw SCOOError.message("자리가 있는 사진만 지도 방명록에 올릴 수 있어요.") }
             try await Guestbook.shared.share(photo, file: fileURL(for: photo), place: place)
+            // Nil when it was deleted meanwhile: `delete` takes it off the server right after this upload.
+            if let next = try await repository.update(photo.id, { $0.shared = true }) { snapshot = next }
         } else {
             try await Guestbook.shared.unshare(photo.id)
+            if let next = try await repository.update(photo.id, { $0.shared = false }) { snapshot = next }
         }
-        if let next = try await repository.update(photo.id, { $0.shared = shared }) { snapshot = next }
     }
 
     func fileURL(for photo: PhotoRecord) -> URL {

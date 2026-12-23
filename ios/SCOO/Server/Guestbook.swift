@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import UIKit
 
 /// 지도 방명록 with friends: photos the owner turned to 친구 공개, their reactions and one-line comments.
@@ -82,6 +83,12 @@ actor Guestbook {
 
     /// 친구 공개: uploads the photo (or replaces it) and lists it on its day with its place, rounded by the server.
     func share(_ photo: PhotoRecord, file: URL, place: PhotoLocation) async throws {
+        // Written down first: from here on the server may have it, whatever becomes of the answer.
+        Self.ledger.change { $0.shareTried.insert(photo.id) }
+        try await turns.run(photo.id) { try await self.upload(photo, file: file, place: place) }
+    }
+
+    private func upload(_ photo: PhotoRecord, file: URL, place: PhotoLocation) async throws {
         let me = try await requireAccount()
         guard let original = try? Data(contentsOf: file), let jpeg = Self.prepare(original) else {
             throw SCOOError.message("사진 파일을 읽지 못했어요.")
@@ -89,6 +96,8 @@ actor Guestbook {
         let path = "\(me)/\(photo.id.uuidString.lowercased()).jpg"
         try await friendly {
             try await client.upload(bucket: Self.bucket, path: path, data: jpeg, contentType: "image/jpeg", replace: true)
+            // Deleted from the album while it was uploading: never listed (the daily sweep deletes the file).
+            guard !Self.ledger.value.removals.contains(photo.id) else { throw SCOOError.message("지운 사진이라 올리지 않았어요.") }
             try await client.call(rpc: "guestbook_share", [
                 "p_id": photo.id.uuidString,
                 "p_taken_at": ISO8601DateFormatter().string(from: photo.shotDate),
@@ -102,39 +111,81 @@ actor Guestbook {
     /// 나만 보기 again: the photo, its reactions and comments leave the server, then its file.
     /// Without an account there is nothing on the server to take down.
     func unshare(_ id: UUID) async throws {
-        guard await isAvailable() else { return }
+        _ = try await turns.run(id) { try await self.takeDown(id) }
+    }
+
+    /// Whether the server answered that the photo is gone; false without an account (nothing could be asked).
+    private func takeDown(_ id: UUID) async throws -> Bool {
+        guard await isAvailable() else { return false }
         let path = try await client.rpc("guestbook_unshare", ["p_id": id.uuidString], as: String?.self)
+        Self.ledger.change { $0.takenDown(id) }
         if let path {
             forget(path)
             // If this fails the daily sweep deletes the file (no row points at it any more).
             try? await client.remove(bucket: Self.bucket, path: path)
         }
+        return true
     }
 
-    /// For a photo deleted from the album: takes it off the server, or, if that fails (offline), remembers it and
-    /// tries again the next time the map opens (`retryPendingUnshares`), so it never stays on friends' maps.
-    func unshareDeleted(_ id: UUID) async {
-        do { try await unshare(id) }
-        catch { Self.pending.insert(id.uuidString) }
+    // MARK: What the server still has to hear
+
+    private static let ledger = GuestbookLedgerFile()
+    /// One request at a time per photo, in the order they were asked for.
+    private let turns = PhotoTurns()
+    private var syncing = false
+
+    /// Before a photo is deleted from the album: remembers, on disk, that it has to leave the server too, also when
+    /// its upload is still on the way. False when it was never sent anywhere.
+    func planRemoval(_ id: UUID, shared: Bool) -> Bool {
+        guard shared || Self.ledger.value.shareTried.contains(id) else { return false }
+        Self.ledger.change { $0.removals.insert(id) }
+        return true
     }
 
-    /// Unshares photos whose earlier unshare failed.
-    func retryPendingUnshares() async {
-        for text in Self.pending {
-            guard let id = UUID(uuidString: text) else { Self.pending.remove(text); continue }
-            if (try? await unshare(id)) != nil { Self.pending.remove(text) }
+    /// The photo could not be deleted after all.
+    func cancelRemoval(_ id: UUID) {
+        Self.ledger.change { $0.removals.remove(id) }
+    }
+
+    /// Takes a deleted photo off the server once any upload of it has ended. If that fails (offline, or the app
+    /// closes first) it stays in the ledger and `syncPending` tries again.
+    func finishRemoval(_ id: UUID) async {
+        _ = try? await turns.run(id) {
+            guard Self.ledger.value.removals.contains(id) else { return }
+            if try await self.takeDown(id) { Self.ledger.change { $0.removals.remove(id) } }
         }
     }
 
-    private static var pending: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "guestbookPendingUnshares") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "guestbookPendingUnshares") }
+    /// My photo's pin was moved. Kept in the ledger until the server has it; only the last place is sent.
+    /// False when friends still see the old place.
+    func move(_ id: UUID, to place: PhotoLocation, shared: Bool) async -> Bool {
+        guard shared || Self.ledger.value.shareTried.contains(id) else { return true }
+        Self.ledger.change { $0.moves[id] = place }
+        return await sendMove(id)
     }
 
-    func move(_ id: UUID, to place: PhotoLocation) async throws {
+    private func sendMove(_ id: UUID) async -> Bool {
+        let sent = try? await turns.run(id) { () -> Bool in
+            guard let place = Self.ledger.value.moves[id] else { return true }
+            guard await self.isAvailable() else { return false }
+            // No row (taken down since): nothing left to move.
+            _ = try await self.client.rpc("guestbook_move", ["p_id": id.uuidString, "p_lat": place.latitude, "p_lng": place.longitude],
+                                          as: Bool?.self)
+            Self.ledger.change { $0.moved(id, to: place) }
+            return Self.ledger.value.moves[id] == nil
+        }
+        return sent ?? false
+    }
+
+    /// Sends what earlier failed: deleted photos to take down, and moved pins. Called when the app opens, when the
+    /// map opens and while it is open.
+    func syncPending() async {
+        guard !syncing, Self.ledger.value.isWaiting else { return }
+        syncing = true
+        defer { syncing = false }
         guard await isAvailable() else { return }
-        _ = try await client.rpc("guestbook_move", ["p_id": id.uuidString, "p_lat": place.latitude, "p_lng": place.longitude],
-                                 as: Bool?.self)
+        for id in Self.ledger.value.removals { await finishRemoval(id) }
+        for id in Self.ledger.value.moves.keys { _ = await sendMove(id) }
     }
 
     /// Which of my photos are on the server (an operator may have taken one down, or the account changed).
@@ -185,7 +236,8 @@ actor Guestbook {
 
     func react(_ photo: UUID, _ emoji: String, on: Bool) async throws {
         try await friendly {
-            _ = try await client.rpc("guestbook_react", ["p_id": photo.uuidString, "p_emoji": emoji, "p_on": on], as: Bool.self)
+            let kept = try await client.rpc("guestbook_react", ["p_id": photo.uuidString, "p_emoji": emoji, "p_on": on], as: Bool.self)
+            guard kept else { throw SCOOError.message("이 사진은 이제 볼 수 없어요.") }
         }
     }
 
@@ -240,5 +292,185 @@ actor Guestbook {
         format.scale = 1
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         return resized.jpegData(compressionQuality: 0.8)
+    }
+}
+
+// MARK: - Keeping the phone and the server the same
+
+/// What the server still has to hear about my guestbook photos. Kept on disk, so closing the app loses nothing.
+struct GuestbookLedger: Codable, Equatable {
+    /// Photos sent to the server at least once and not known to be gone from it (the answer may have been lost).
+    var shareTried: Set<UUID> = []
+    /// Photos deleted from the album that must leave the server.
+    var removals: Set<UUID> = []
+    /// Pins moved on this phone but not yet on the server: the last place of each.
+    var moves: [UUID: PhotoLocation] = [:]
+
+    var isWaiting: Bool { !removals.isEmpty || !moves.isEmpty }
+
+    /// The server has no such photo any more.
+    mutating func takenDown(_ id: UUID) {
+        shareTried.remove(id)
+        moves[id] = nil
+    }
+
+    /// The server has this place. A newer one, picked while this was on its way, stays to be sent.
+    mutating func moved(_ id: UUID, to place: PhotoLocation) {
+        if moves[id] == place { moves[id] = nil }
+    }
+}
+
+/// The ledger in UserDefaults.
+final class GuestbookLedgerFile: @unchecked Sendable {
+    private static let key = "guestbookLedger"
+    /// Older versions kept only the photos to take down.
+    private static let oldKey = "guestbookPendingUnshares"
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+    private var ledger: GuestbookLedger
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.key), let saved = try? JSONDecoder().decode(GuestbookLedger.self, from: data) {
+            ledger = saved
+        } else {
+            ledger = GuestbookLedger(removals: Set((defaults.stringArray(forKey: Self.oldKey) ?? []).compactMap(UUID.init(uuidString:))))
+        }
+    }
+
+    var value: GuestbookLedger {
+        lock.lock()
+        defer { lock.unlock() }
+        return ledger
+    }
+
+    func change(_ edit: (inout GuestbookLedger) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        var next = ledger
+        edit(&next)
+        guard next != ledger, let data = try? JSONEncoder().encode(next) else { return }
+        ledger = next
+        defaults.set(data, forKey: Self.key)
+        defaults.removeObject(forKey: Self.oldKey)
+    }
+}
+
+/// Runs the work for one photo one after another, in the order asked; different photos do not wait for each other.
+actor PhotoTurns {
+    private var last: [UUID: (turn: Int, task: Task<Void, Never>)] = [:]
+    private var count = 0
+
+    func run<T: Sendable>(_ id: UUID, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let before = last[id]?.task
+        let mine = Task { () async throws -> T in
+            await before?.value
+            return try await work()
+        }
+        count += 1
+        let turn = count
+        last[id] = (turn, Task { _ = await mine.result })
+        defer { if last[id]?.turn == turn { last[id] = nil } }
+        return try await mine.value
+    }
+}
+
+/// The reactions under a photo: what the server last said, with the taps it has not answered yet on top.
+struct ReactionBoard: Equatable {
+    struct Tap: Equatable {
+        let emoji: String
+        var on: Bool
+    }
+
+    private(set) var server: [Guestbook.Reaction] = []
+    private(set) var waiting: [Tap] = []
+    /// Goes up with every change, so a list asked for before a tap does not undo it.
+    private(set) var revision = 0
+
+    var shown: [Guestbook.Reaction] { waiting.reduce(server, Self.applying) }
+    /// The next tap to send.
+    var next: Tap? { waiting.first }
+
+    mutating func tap(_ emoji: String) {
+        let on = !(shown.first { $0.emoji == emoji }?.mine ?? false)
+        if let index = waiting.firstIndex(where: { $0.emoji == emoji }) { waiting[index].on = on }
+        else { waiting.append(Tap(emoji: emoji, on: on)) }
+        revision += 1
+    }
+
+    /// The server took it. If the user has changed their mind since, that choice still waits.
+    mutating func sent(_ tap: Tap) {
+        server = Self.applying(server, tap)
+        waiting.removeAll { $0 == tap }
+        revision += 1
+    }
+
+    /// Not saved: back to what the server last said, unless the user has changed their mind since.
+    mutating func failed(_ tap: Tap) {
+        waiting.removeAll { $0 == tap }
+        revision += 1
+    }
+
+    /// A fresh list from the server. `asked`: the revision when it was requested.
+    mutating func refresh(_ list: [Guestbook.Reaction], asked: Int? = nil) {
+        guard asked == nil || asked == revision else { return }
+        server = list
+        waiting.removeAll { tap in (list.first { $0.emoji == tap.emoji }?.mine ?? false) == tap.on }
+        revision += 1
+    }
+
+    mutating func clear() {
+        server = []
+        waiting = []
+        revision += 1
+    }
+
+    private static func applying(_ list: [Guestbook.Reaction], _ tap: Tap) -> [Guestbook.Reaction] {
+        var list = list
+        guard let index = list.firstIndex(where: { $0.emoji == tap.emoji }) else {
+            return tap.on ? list + [.init(emoji: tap.emoji, count: 1, mine: true)] : list
+        }
+        let old = list[index]
+        guard old.mine != tap.on else { return list }
+        let count = old.count + (tap.on ? 1 : -1)
+        if count > 0 { list[index] = .init(emoji: tap.emoji, count: count, mine: tap.on) } else { list.remove(at: index) }
+        return list
+    }
+}
+
+/// Sends the reaction taps of one photo one at a time and keeps the board true to the server.
+@MainActor
+final class ReactionDesk: ObservableObject {
+    @Published private(set) var board = ReactionBoard()
+    @Published private(set) var problem: String?
+    private var working = false
+
+    func load(_ photo: UUID) async throws {
+        let asked = board.revision
+        let list = try await Guestbook.shared.reactions(photo)
+        board.refresh(list, asked: asked)
+    }
+
+    func clear() { board.clear(); problem = nil }
+
+    func tap(_ emoji: String, on photo: UUID) {
+        problem = nil
+        board.tap(emoji)
+        guard !working else { return }
+        working = true
+        Task {
+            while let tap = board.next {
+                do {
+                    try await Guestbook.shared.react(photo, tap.emoji, on: tap.on)
+                    board.sent(tap)
+                } catch {
+                    board.failed(tap)
+                    problem = "반응을 저장하지 못했어요. \(error.localizedDescription)"
+                }
+                // The true counts; when they cannot be read either, the last known ones stay.
+                if let list = try? await Guestbook.shared.reactions(photo) { board.refresh(list) }
+            }
+            working = false
+        }
     }
 }

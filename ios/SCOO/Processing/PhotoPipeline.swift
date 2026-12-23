@@ -43,7 +43,9 @@ actor PhotoPipeline {
         let classification = classify(analysisImage, mode: mode)
         let bonus = quality(analysisImage)
         var filmInput = cropped
-        if let sticker, let spot, let together = place(sticker, at: spot, on: analysisImage) {
+        // A camera photo has the screen's shape; an imported one keeps its own.
+        let place = aspectRatio == nil ? spot?.fitted(in: cropped.extent.size) : spot
+        if let sticker, let place, let together = draw(sticker, at: place, on: analysisImage) {
             filmInput = CIImage(cgImage: together)
         }
         let result = look.apply(to: filmInput, finishing: true, grained: grain)
@@ -60,7 +62,7 @@ actor PhotoPipeline {
 
     /// Draws the friend into the frame at the same spot the viewfinder showed it. Returns nil if the image is missing.
     /// `sticker`: the floating friend's or baby's picture (made on the main thread).
-    private func place(_ sticker: UIImage, at spot: CompanionSpot, on base: CGImage) -> CGImage? {
+    private func draw(_ sticker: UIImage, at spot: CompanionSpot, on base: CGImage) -> CGImage? {
         let size = CGSize(width: base.width, height: base.height)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
         let frame = spot.frame(in: size)

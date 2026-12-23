@@ -29,6 +29,16 @@ struct CompanionSpot: Equatable {
         let side = size.width * width
         return CGRect(x: size.width * center.x - side / 2, y: size.height * center.y - side / 2, width: side, height: side)
     }
+
+    /// For a photo of another shape than the screen (an imported one): small enough for its shorter side, and moved
+    /// in from the edges, so all of the friend is in the picture.
+    func fitted(in size: CGSize) -> CompanionSpot {
+        guard size.width > 0, size.height > 0 else { return self }
+        let side = min(size.width * width, min(size.width, size.height) * CGFloat(MoriSize.widest))
+        let halfX = side / size.width / 2, halfY = side / size.height / 2
+        return CompanionSpot(center: CGPoint(x: min(max(center.x, halfX), 1 - halfX), y: min(max(center.y, halfY), 1 - halfY)),
+                             width: side / size.width)
+    }
 }
 
 /// Who floats on the camera: one particular friend (two of the same kind are told apart) or a bred baby.

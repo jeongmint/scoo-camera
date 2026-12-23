@@ -29,6 +29,10 @@ struct PlaceMapScreen: View {
     /// Days with friends' shared photos (last two months), for the date arrows.
     @State private var serverDays: Set<String> = []
     @State private var guestbookProblem: String?
+    /// Only the latest request for a day's photos is shown (closing the map ends them all).
+    @State private var dayRequest = 0
+    /// Whether the next answer moves the map to friends' photos (a day without mine).
+    @State private var framesFriends = false
     /// The friend shown in 3D 지도, and where the map camera was when they were tapped.
     @State private var map3DFriend: FriendMap.Friend?
     @State private var map3DCamera: MapCamera?
@@ -143,8 +147,13 @@ struct PlaceMapScreen: View {
             midnight?.cancel()
             midnight = nil
             opening = nil
+            dayRequest += 1
         }
-        .onChange(of: friendMap.refreshes) { _, _ in friendsRefreshed() }
+        .onChange(of: friendMap.refreshes) { _, _ in
+            friendsRefreshed()
+            // The server just answered: a good moment for what could not be sent before.
+            Task { await Guestbook.shared.syncPending() }
+        }
         .onChange(of: garden.snapshot.photos) { _, _ in pinPhotos() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -153,7 +162,10 @@ struct PlaceMapScreen: View {
                 waitForMidnight()
                 share.expireIfNeeded()
                 friendMap.start()
-                Task { await loadGuestbook() }
+                Task {
+                    await Guestbook.shared.syncPending()
+                    await loadGuestbook()
+                }
             } else {
                 friendMap.stop()
             }
@@ -297,10 +309,12 @@ struct PlaceMapScreen: View {
         pinPhotos()
         friendPhotos = []
         myServerPins = [:]
+        guestbookProblem = nil
         // Frame that day's photos (the map stays where it is on a day without any).
         let points = pinned.map(\.coordinate)
         if !points.isEmpty { withAnimation { position = .region(Self.region(around: points)) } }
-        Task { await loadGuestbook(frameFriends: points.isEmpty) }
+        framesFriends = points.isEmpty
+        Task { await loadGuestbook() }
     }
 
     private static func region(around points: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
@@ -316,28 +330,36 @@ struct PlaceMapScreen: View {
     /// First open: which of my photos are still 친구 공개, the days to step through, then today's shared photos.
     private func openGuestbook() async {
         guard await Guestbook.shared.isAvailable() else { return }
-        await Guestbook.shared.retryPendingUnshares()
+        await Guestbook.shared.syncPending()
         let asked = Date()
         if let ids = try? await Guestbook.shared.mySharedIDs() { await garden.reconcileShared(ids, asked: asked) }
         if let days = try? await Guestbook.shared.recentDays(until: Date()) { serverDays = days }
+        guard !Task.isCancelled else { return }
         await loadGuestbook()
     }
 
     /// Friends' shared photos on the day shown, and my shared ones' counts. Without an account the map is mine only.
-    private func loadGuestbook(frameFriends: Bool = false) async {
-        guard await Guestbook.shared.isAvailable() else { friendPhotos = []; myServerPins = [:]; return }
-        let asked = day
+    private func loadGuestbook() async {
+        dayRequest += 1
+        let request = dayRequest
+        let available = await Guestbook.shared.isAvailable()
+        guard request == dayRequest else { return }
+        guard available else { friendPhotos = []; myServerPins = [:]; return }
         do {
-            let pins = try await Guestbook.shared.day(asked)
-            guard asked == day else { return }
+            let pins = try await Guestbook.shared.day(day)
+            // A newer request (another day, or this day again) has the say.
+            guard request == dayRequest else { return }
             friendPhotos = pins.filter { !$0.mine }
             myServerPins = Dictionary(pins.filter(\.mine).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             guestbookProblem = nil
-            if frameFriends, !friendPhotos.isEmpty {
+            let frames = framesFriends
+            framesFriends = false
+            if frames, !friendPhotos.isEmpty {
                 let points = friendPhotos.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
                 withAnimation { position = .region(Self.region(around: points)) }
             }
         } catch {
+            guard request == dayRequest else { return }
             guestbookProblem = error.localizedDescription
         }
     }
@@ -369,7 +391,10 @@ struct PlaceMapScreen: View {
                     guard let spot = moveSpot, let coordinate = proxy.convert(spot, from: .named(Self.mapSpace)) else { return }
                     moving = nil
                     Task {
-                        await garden.move(photo, to: PhotoLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+                        let place = PhotoLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                        if await !garden.move(photo, to: place) {
+                            show(notice: "내 지도에서는 옮겼어요. 친구 지도에는 연결되면 옮길게요.")
+                        }
                         await loadGuestbook()
                     }
                 }

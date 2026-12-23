@@ -157,17 +157,24 @@ struct CameraScreen: View {
         case nil: return "꽃"
         }
     }
-    /// The floating one's picture for drawing into the photo (babies are rendered from their portrait).
+    /// The floating one's picture for drawing into the photo, as it looks right now: its kind, stage and outfit.
     private func sticker() -> UIImage? {
+        let worn = outfit.worn
         switch floater {
-        case .friend(let friend): return friend.character.flatMap(\.photoImage)
+        case .friend(let friend):
+            guard let species = friend.character else { return nil }
+            guard worn != nil else { return species.photoImage }
+            return picture(of: SpeciesPortrait(species: species, large: true, pattern: worn))
         case .baby(let baby):
-            let renderer = ImageRenderer(content: BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), large: true)
-                .frame(width: 1024, height: 1024))
-            renderer.scale = 1
-            return renderer.uiImage
+            return picture(of: BreedPortrait(breed: baby, stage: baby.stage(moments: garden.snapshot.moments), large: true, pattern: worn))
         case nil: return nil
         }
+    }
+    /// Drawn at the size on screen, only finer, so the sprout and the hem keep their proportions.
+    private func picture(of portrait: some View) -> UIImage? {
+        let renderer = ImageRenderer(content: portrait.frame(width: moriSize, height: moriSize))
+        renderer.scale = 1024 / moriSize
+        return renderer.uiImage
     }
     /// Babies from before they grew by floating keep what they grew; then the list is fresh for the menu.
     private func refreshBabies() {
@@ -303,6 +310,8 @@ struct CameraScreen: View {
         .task(id: nearbyKey) { await updateNearby() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { bottleClock = Date(); welcomeSeasonFriends() }
+            // A deleted or moved guestbook photo the server has not heard about yet.
+            if phase == .active { Task { await Guestbook.shared.syncPending() } }
             // Back from Settings (location allowed) or another try: look for the place again.
             if phase == .active, case .trouble = firstMeeting { Task { await meetFriend() } }
             if phase == .active && sheet == nil && !importing { camera.start() }

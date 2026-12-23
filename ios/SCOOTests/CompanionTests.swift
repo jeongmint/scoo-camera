@@ -69,4 +69,22 @@ final class CompanionTests: XCTestCase {
         let landscape = spot.frame(in: CGSize(width: 2400, height: 1600))
         XCTAssertEqual(landscape.width, landscape.height, accuracy: 0.001)
     }
+
+    func testABigFriendStaysInsideAnImportedPhoto() {
+        let sizes = [CGSize(width: 1080, height: 1920), CGSize(width: 1500, height: 1500), CGSize(width: 1920, height: 1080),
+                     CGSize(width: 2400, height: 800), CGSize(width: 600, height: 2400)]
+        for size in sizes {
+            for x in [0, 0.5, 1] as [CGFloat] {
+                for y in [0, 0.74, 1] as [CGFloat] {
+                    let spot = CompanionSpot(center: CGPoint(x: x, y: y), width: 0.504).fitted(in: size)
+                    let frame = spot.frame(in: size)
+                    XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -0.01, dy: -0.01).contains(frame), "\(size) \(x) \(y) \(frame)")
+                }
+            }
+        }
+        let usual = CompanionSpot(center: CGPoint(x: 0.5, y: 0.74), width: CompanionSpot.defaultWidth)
+        let kept = usual.fitted(in: CGSize(width: 1080, height: 1920))
+        XCTAssertEqual(kept.width, usual.width, accuracy: 0.0001, "들어가는 크기면 그대로예요")
+        XCTAssertEqual(kept.center.y, usual.center.y, accuracy: 0.0001)
+    }
 }

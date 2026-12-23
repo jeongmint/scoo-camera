@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import SCOO
 
 final class OutfitTests: XCTestCase {
@@ -60,5 +61,20 @@ final class OutfitTests: XCTestCase {
         XCTAssertEqual(low.y, 0, accuracy: 0.001)
         XCTAssertEqual(high.x, 256, accuracy: 0.001)
         XCTAssertEqual(high.y, 256, accuracy: 0.001)
+    }
+
+    /// The picture drawn into a photo: with an outfit it shows the cloth, without one it does not.
+    @MainActor func testThePhotoPictureWearsTheOutfit() throws {
+        let cloth = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+        }
+        func picture(_ view: some View) throws -> Data {
+            let renderer = ImageRenderer(content: view.frame(width: 100, height: 100))
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        let mori = try XCTUnwrap(Species.find("mori"))
+        XCTAssertNotEqual(try picture(SpeciesPortrait(species: mori, large: true, pattern: cloth)),
+                          try picture(SpeciesPortrait(species: mori, large: true)))
     }
 }

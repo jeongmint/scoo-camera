@@ -35,10 +35,8 @@ struct BreedPortrait: View {
             let look = MoriLook(species: mother, color: breed.father, daisy: adult || stage == .bloom)
             if live {
                 LiveMori(look: look, pattern: pattern, expression: expression) { DressedPicture(look: look, pattern: pattern) }
-            } else if large {
-                MoriPicture(look: look, large: true)
             } else {
-                DressedPicture(look: look, pattern: pattern)
+                DressedPicture(look: look, pattern: pattern, large: large)
             }
         } else {
             Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
@@ -49,6 +47,8 @@ struct BreedPortrait: View {
 /// A plain species portrait.
 struct SpeciesPortrait: View {
     let species: Species
+    /// From the big picture, for drawing into a photo.
+    var large = false
     /// The living 3D model instead of its picture: for the one big Mori of a screen.
     var live = false
     /// Its outfit.
@@ -61,7 +61,7 @@ struct SpeciesPortrait: View {
         if live {
             LiveMori(look: look, pattern: pattern, expression: expression) { DressedPicture(look: look, pattern: pattern) }
         } else {
-            DressedPicture(look: look, pattern: pattern)
+            DressedPicture(look: look, pattern: pattern, large: large)
         }
     }
 }
@@ -70,12 +70,13 @@ struct SpeciesPortrait: View {
 private struct DressedPicture: View {
     let look: MoriLook
     let pattern: UIImage?
+    var large = false
 
     var body: some View {
         if let pattern {
-            Dressed(pattern: pattern, fit: .of(asset: look.species.assetName)) { MoriPicture(look: look) }
+            Dressed(pattern: pattern, fit: .of(asset: look.species.assetName)) { MoriPicture(look: look, large: large) }
         } else {
-            MoriPicture(look: look)
+            MoriPicture(look: look, large: large)
         }
     }
 }

@@ -22,8 +22,12 @@ struct GuestbookPhotoSheet: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
     @State private var available = true
-    @State private var reactions: [Guestbook.Reaction] = []
+    @StateObject private var desk = ReactionDesk()
     @State private var comments: [Guestbook.Comment] = []
+    /// Only the latest request for the comments is shown.
+    @State private var commentsAsked = 0
+    /// Comments being deleted: dimmed until the server says they are gone.
+    @State private var deleting: Set<Int64> = []
     @State private var draft = ""
     @State private var sending = false
     @State private var switching = false
@@ -62,7 +66,7 @@ struct GuestbookPhotoSheet: View {
                         reactionRow
                         commentList
                     }
-                    if let problem {
+                    if let problem = problem ?? desk.problem {
                         Text(problem).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -162,12 +166,13 @@ struct GuestbookPhotoSheet: View {
     }
 
     private var reactionRow: some View {
+        let reactions = desk.board.shown
         let others = reactions.map(\.emoji).filter { !Guestbook.quickEmoji.contains($0) }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(Guestbook.quickEmoji + others, id: \.self) { emoji in
                     let reaction = reactions.first { $0.emoji == emoji }
-                    Button { toggle(emoji) } label: {
+                    Button { desk.tap(emoji, on: selection.id) } label: {
                         HStack(spacing: 4) {
                             Text(emoji)
                             if let count = reaction?.count, count > 0 { Text("\(count)").font(.subheadline.weight(.semibold)) }
@@ -182,7 +187,7 @@ struct GuestbookPhotoSheet: View {
                     .accessibilityAddTraits(reaction?.mine == true ? .isSelected : [])
                 }
                 Menu {
-                    ForEach(Guestbook.extraEmoji, id: \.self) { emoji in Button(emoji) { toggle(emoji) } }
+                    ForEach(Guestbook.extraEmoji, id: \.self) { emoji in Button(emoji) { desk.tap(emoji, on: selection.id) } }
                 } label: {
                     Image(systemName: "plus").font(.subheadline.weight(.semibold))
                         .frame(width: 36, height: 34)
@@ -214,9 +219,10 @@ struct GuestbookPhotoSheet: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .opacity(deleting.contains(comment.id) ? 0.4 : 1)
                 .contentShape(Rectangle())
                 .contextMenu {
-                    if comment.can_delete {
+                    if comment.can_delete, !deleting.contains(comment.id) {
                         Button(role: .destructive) { delete(comment) } label: { Label("지우기", systemImage: "trash") }
                     }
                     if !comment.mine {
@@ -268,15 +274,21 @@ struct GuestbookPhotoSheet: View {
 
     private func load() async {
         available = await Guestbook.shared.isAvailable()
-        guard isOpen, available else { reactions = []; comments = []; return }
+        guard isOpen, available else { desk.clear(); commentsAsked += 1; comments = []; return }
         do {
-            async let loadedReactions = Guestbook.shared.reactions(selection.id)
-            async let loadedComments = Guestbook.shared.comments(selection.id)
-            reactions = try await loadedReactions
-            comments = try await loadedComments
+            async let reactions: Void = desk.load(selection.id)
+            async let lines: Void = refreshComments()
+            _ = try await (reactions, lines)
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    private func refreshComments() async throws {
+        commentsAsked += 1
+        let asked = commentsAsked
+        let list = try await Guestbook.shared.comments(selection.id)
+        if asked == commentsAsked { comments = list }
     }
 
     private func setShared(_ photo: PhotoRecord, _ shared: Bool) {
@@ -290,26 +302,9 @@ struct GuestbookPhotoSheet: View {
         }
     }
 
-    private func toggle(_ emoji: String) {
-        let on = !(reactions.first { $0.emoji == emoji }?.mine ?? false)
-        // Shown at once; the server's count replaces it.
-        if let index = reactions.firstIndex(where: { $0.emoji == emoji }) {
-            let old = reactions[index]
-            let count = old.count + (on ? 1 : -1)
-            if count > 0 { reactions[index] = .init(emoji: emoji, count: count, mine: on) } else { reactions.remove(at: index) }
-        } else if on {
-            reactions.append(.init(emoji: emoji, count: 1, mine: true))
-        }
-        Task {
-            do {
-                try await Guestbook.shared.react(selection.id, emoji, on: on)
-                reactions = try await Guestbook.shared.reactions(selection.id)
-            } catch { problem = error.localizedDescription }
-        }
-    }
-
     private func send() {
-        let line = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let submitted = draft
+        let line = submitted.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty, !sending else { return }
         sending = true
         problem = nil
@@ -317,18 +312,23 @@ struct GuestbookPhotoSheet: View {
             defer { sending = false }
             do {
                 try await Guestbook.shared.comment(selection.id, line)
-                draft = ""
-                comments = try await Guestbook.shared.comments(selection.id)
+                // What was typed while this was on its way stays.
+                if draft == submitted { draft = "" }
+                try await refreshComments()
             } catch { problem = error.localizedDescription }
         }
     }
 
     private func delete(_ comment: Guestbook.Comment) {
-        comments.removeAll { $0.id == comment.id }
+        guard deleting.insert(comment.id).inserted else { return }
+        problem = nil
         Task {
-            do { try await Guestbook.shared.deleteComment(comment.id) }
-            catch { problem = error.localizedDescription }
-            comments = (try? await Guestbook.shared.comments(selection.id)) ?? comments
+            defer { deleting.remove(comment.id) }
+            do {
+                try await Guestbook.shared.deleteComment(comment.id)
+                comments.removeAll { $0.id == comment.id }
+            } catch { problem = "댓글을 지우지 못했어요. \(error.localizedDescription)" }
+            try? await refreshComments()
         }
     }
 
@@ -339,7 +339,7 @@ struct GuestbookPhotoSheet: View {
                                                   reason: target.comment == nil ? "지도 방명록 사진" : "지도 방명록 한 줄", block: block)
                 if block && target.comment == nil { dismiss(); return }
                 problem = block ? "신고하고 차단했어요. 운영자가 확인할게요." : "신고했어요. 운영자가 확인할게요."
-                comments = (try? await Guestbook.shared.comments(selection.id)) ?? comments
+                try? await refreshComments()
             } catch { problem = error.localizedDescription }
         }
     }
