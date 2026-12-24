@@ -7,11 +7,19 @@ import MapKit
 /// or one line. Its pin can be moved by hand.
 /// Friends who share show up on today's map as small 3D figures doing what their Apple Watch says they are doing
 /// (or what they picked by hand without a watch), rounded to about 100 m and only to friends.
+/// My own Mori stands where I am on today's map, on this phone only.
 struct PlaceMapScreen: View {
     @EnvironmentObject private var garden: GardenStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var friendMap = FriendMap()
+    @StateObject private var locator = DistrictLocator()
+    /// Who floats on my camera.
+    @AppStorage("companion") private var companionRaw = ""
+    /// My own Mori on the map; nil without a position.
+    @State private var me: FriendMap.Friend?
+    @State private var myPlace: PhotoLocation?
+    @State private var locationOff = false
     @ObservedObject private var share = ActivityShare.shared
     @State private var position: MapCameraPosition = .automatic
     /// The day on the map (its start): today unless the date arrows moved it.
@@ -142,6 +150,11 @@ struct PlaceMapScreen: View {
             share.expireIfNeeded()
         }
         .task { await openGuestbook() }
+        .task(id: scenePhase == .active && isToday) {
+            guard scenePhase == .active, isToday else { return }
+            await followMe()
+        }
+        .onChange(of: myState) { _, _ in updateMe() }
         .onDisappear {
             friendMap.stop()
             midnight?.cancel()
@@ -205,9 +218,16 @@ struct PlaceMapScreen: View {
             if isToday && moving == nil {
                 ForEach(Array(friendMap.friends.enumerated()), id: \.element.id) { index, friend in
                     Annotation(friend.name, coordinate: friend.coordinate, anchor: .bottom) {
-                        AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D, aim: aim) {
+                        AimedFriendPin(friend: friend, in3D: index < FriendPin.limit3D - (me == nil ? 0 : 1), aim: aim) {
                             openMap3D(friend)
                         }
+                    }
+                    .annotationTitles(.hidden)
+                }
+                if let me {
+                    // Beside a photo taken right here, not on top of it.
+                    Annotation(me.name, coordinate: me.coordinate, anchor: standsByPhoto(me) ? UnitPoint(x: 1.2, y: 1) : .bottom) {
+                        AimedFriendPin(friend: me, in3D: true, aim: aim) { center(on: me) }
                     }
                     .annotationTitles(.hidden)
                 }
@@ -262,6 +282,51 @@ struct PlaceMapScreen: View {
             .padding(.trailing, 12)
         }
         .padding(.top, 8)
+    }
+
+    // MARK: Me
+
+    /// Looks where I am now and then while today's map is open. Never asks for permission.
+    private func followMe() async {
+        while !Task.isCancelled {
+            locationOff = !locator.isAllowed
+            if locationOff { myPlace = nil } else if let place = await locator.quickLocation() {
+                // GPS wobbles by a few meters: the pin stays put until I really move.
+                let moved = myPlace.map {
+                    CLLocation(latitude: $0.latitude, longitude: $0.longitude)
+                        .distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)) > 15
+                } ?? true
+                if moved { myPlace = place }
+            }
+            guard !Task.isCancelled else { return }
+            updateMe()
+            try? await Task.sleep(for: FriendMap.refresh)
+        }
+    }
+
+    /// Changes with what the watch or I say I am doing.
+    private var myState: String { "\(share.mine?.rawValue ?? "")|\(share.mineDetail ?? "")|\(share.mineManual)" }
+
+    private func updateMe() {
+        guard let myPlace, let hero = MoriHero(Floater.current(companionRaw, babies: BreedStore.shared.breeds)) else { me = nil; return }
+        let next = FriendMap.Friend.me(hero: hero, at: myPlace, activity: share.mine, since: share.mineSince, detail: share.mineDetail,
+                                       manual: share.mineManual, sentAt: share.mineManual ? share.manualAt : share.watchAt)
+        if next != me { me = next }
+    }
+
+    private func standsByPhoto(_ me: FriendMap.Friend) -> Bool {
+        let here = CLLocation(latitude: me.latitude, longitude: me.longitude)
+        return pinned.contains {
+            here.distance(from: CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)) < 80
+        }
+    }
+
+    private func center(on me: FriendMap.Friend) {
+        let camera = aim.camera
+        withAnimation {
+            position = .camera(MapCamera(centerCoordinate: me.coordinate, distance: min(camera?.distance ?? 800, 800),
+                                         heading: camera?.heading ?? 0, pitch: camera?.pitch ?? 0))
+        }
     }
 
     // MARK: Days
@@ -442,6 +507,10 @@ struct PlaceMapScreen: View {
             }
             if let problem = share.problem ?? friendMap.problem ?? guestbookProblem {
                 Text(problem).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isToday && locationOff {
+                Text("설정에서 위치를 허용하면 내 모리도 지도에 서 있어요.").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(summary).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }

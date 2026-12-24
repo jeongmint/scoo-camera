@@ -20,6 +20,8 @@ final class FriendMap: ObservableObject {
         var manual = false
         /// The workout with "운동 중" ("swim").
         var detail: String?
+        /// Me, on my own map only (`me`).
+        var isMe = false
 
         /// The Mori floating on their camera (모리 when they have not told the server yet).
         var mori: MoriHero { MoriHero(tag: hero) ?? .mori }
@@ -27,8 +29,23 @@ final class FriendMap: ObservableObject {
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
         func caption(now: Date) -> String {
-            guard let activity else { return "이 근처에 있어요" }
-            return activity.caption(detail: detail, since: since, now: now) + (manual ? " · 직접" : "")
+            guard let activity else { return isMe ? "여기 있어요" : "이 근처에 있어요" }
+            return activity.caption(detail: detail, since: since, now: now) + (manual && !isMe ? " · 직접" : "")
+        }
+
+        /// How long a state from my watch counts for my own pin, as on friends' maps.
+        static let watchLife: TimeInterval = 30 * 60
+
+        /// My own Mori where I am. Made and shown on this phone only: nothing is sent, whether or not I share.
+        /// `sentAt`: when the state was picked by hand or came from the watch; one that is too old is left out.
+        static func me(hero: MoriHero, at place: PhotoLocation, activity: FriendActivity?, since: Date?, detail: String?,
+                       manual: Bool, sentAt: Date?, now: Date = Date()) -> Friend {
+            let life = manual ? ActivityShare.manualLife : watchLife
+            let counts = activity != nil && sentAt.map { now.timeIntervalSince($0) < life } == true
+            return Friend(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)), name: "나", hero: hero.tag,
+                          latitude: place.latitude, longitude: place.longitude, activity: counts ? activity : nil,
+                          since: counts ? since : nil, updatedAt: sentAt ?? .distantPast, manual: manual,
+                          detail: counts ? detail : nil, isMe: true)
         }
     }
 

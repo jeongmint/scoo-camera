@@ -75,6 +75,9 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
         return Regions.place(texts: texts, latitude: place.latitude, longitude: place.longitude)
     }
 
+    /// Whether the app may know where the phone is.
+    var isAllowed: Bool { [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) }
+
     /// Where the user is right now, for the map guestbook: a recent fix if there is one, otherwise a quick new one.
     /// Never asks for permission (the first launch already did) and gives up after a few seconds.
     func quickLocation() async -> PhotoLocation? {
