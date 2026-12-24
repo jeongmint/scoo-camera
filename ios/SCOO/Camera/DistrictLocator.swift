@@ -27,6 +27,8 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
     /// The best position seen during the current request, used if no good one comes in time.
     private var best: CLLocation?
     private var positionTimeout: Task<Void, Never>?
+    /// `maxAge` of the current request.
+    private var newestAge: TimeInterval = 60
 
     override init() {
         super.init()
@@ -81,24 +83,36 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
     /// Where the user is right now, for the map guestbook: a recent fix if there is one, otherwise a quick new one.
     /// Never asks for permission (the first launch already did) and gives up after a few seconds.
     func quickLocation() async -> PhotoLocation? {
+        await quickFix().map { PhotoLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+    }
+
+    /// The same with how accurate it is. `maxAge`: an older position is looked up again (the map follows the user).
+    func quickFix(maxAge: TimeInterval = 120) async -> CLLocation? {
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways: break
         default: return nil
         }
-        if let last = manager.location, -last.timestamp.timeIntervalSinceNow < 120, last.horizontalAccuracy < 1_000 {
-            return PhotoLocation(latitude: last.coordinate.latitude, longitude: last.coordinate.longitude)
-        }
-        guard waiters.isEmpty, let fix = await locate(timeout: 4) else { return nil }
-        return PhotoLocation(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+        if let last = manager.location, -last.timestamp.timeIntervalSinceNow < maxAge,
+           last.horizontalAccuracy >= 0, last.horizontalAccuracy < 1_000 { return last }
+        guard waiters.isEmpty else { return nil }
+        return await locate(timeout: 4, maxAge: min(60, maxAge))
+    }
+
+    /// Whether a new position means the user moved, rather than the reading wobbling within its own error. One much
+    /// more accurate than before (`previous`) counts from a few meters. All in meters.
+    nonisolated static func hasMoved(_ distance: Double, accuracy: Double, previous: Double) -> Bool {
+        distance > (accuracy < previous / 2 ? 15 : max(15, accuracy))
     }
 
     /// One position fix: the first one good enough for a district, or the best one seen when `timeout` runs out,
     /// or a recent one the system already had. "Not known yet" errors are part of waiting, not the end of it.
-    private func locate(timeout: Double = 10) async -> CLLocation? {
+    /// `maxAge`: the oldest position that ends the wait at once.
+    private func locate(timeout: Double = 10, maxAge: TimeInterval = 60) async -> CLLocation? {
         await withCheckedContinuation { continuation in
             waiters.append(continuation)
             guard waiters.count == 1 else { return }   // already looking
             best = nil
+            newestAge = maxAge
             manager.startUpdatingLocation()
             positionTimeout?.cancel()
             positionTimeout = Task { [weak self] in
@@ -150,7 +164,7 @@ final class DistrictLocator: NSObject, ObservableObject, CLLocationManagerDelega
         guard !waiters.isEmpty, Self.isUsable(location, now: Date()) else { return }
         if Self.better(location, than: best) { best = location }
         // Good enough for a 시군구 (and a map pin): stop here.
-        if location.horizontalAccuracy <= 1_000, -location.timestamp.timeIntervalSinceNow < 60 { finishLocate(location) }
+        if location.horizontalAccuracy <= 1_000, -location.timestamp.timeIntervalSinceNow < newestAge { finishLocate(location) }
     }
 
     private func finishAuthorization() {

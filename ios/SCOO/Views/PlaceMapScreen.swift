@@ -18,7 +18,9 @@ struct PlaceMapScreen: View {
     @AppStorage("companion") private var companionRaw = ""
     /// My own Mori on the map; nil without a position.
     @State private var me: FriendMap.Friend?
-    @State private var myPlace: PhotoLocation?
+    @State private var myFix: CLLocation?
+    /// When the phone last knew where I am.
+    @State private var myFixAt = Date.distantPast
     @State private var locationOff = false
     @ObservedObject private var share = ActivityShare.shared
     @State private var position: MapCameraPosition = .automatic
@@ -290,13 +292,16 @@ struct PlaceMapScreen: View {
     private func followMe() async {
         while !Task.isCancelled {
             locationOff = !locator.isAllowed
-            if locationOff { myPlace = nil } else if let place = await locator.quickLocation() {
-                // GPS wobbles by a few meters: the pin stays put until I really move.
-                let moved = myPlace.map {
-                    CLLocation(latitude: $0.latitude, longitude: $0.longitude)
-                        .distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)) > 15
-                } ?? true
-                if moved { myPlace = place }
+            // Not known for a while (back from the background, underground): nobody stands at the old place.
+            if locationOff || Date().timeIntervalSince(myFixAt) > 3 * 60 {
+                myFix = nil
+                updateMe()
+            }
+            if !locationOff, let fix = await locator.quickFix(maxAge: 15) {
+                myFixAt = Date()
+                // The pin stays put until I really move.
+                if myFix.map({ DistrictLocator.hasMoved(fix.distance(from: $0), accuracy: fix.horizontalAccuracy,
+                                                        previous: $0.horizontalAccuracy) }) ?? true { myFix = fix }
             }
             guard !Task.isCancelled else { return }
             updateMe()
@@ -308,8 +313,9 @@ struct PlaceMapScreen: View {
     private var myState: String { "\(share.mine?.rawValue ?? "")|\(share.mineDetail ?? "")|\(share.mineManual)" }
 
     private func updateMe() {
-        guard let myPlace, let hero = MoriHero(Floater.current(companionRaw, babies: BreedStore.shared.breeds)) else { me = nil; return }
-        let next = FriendMap.Friend.me(hero: hero, at: myPlace, activity: share.mine, since: share.mineSince, detail: share.mineDetail,
+        guard let myFix, let hero = MoriHero(Floater.current(companionRaw, babies: BreedStore.shared.breeds)) else { me = nil; return }
+        let place = PhotoLocation(latitude: myFix.coordinate.latitude, longitude: myFix.coordinate.longitude)
+        let next = FriendMap.Friend.me(hero: hero, at: place, accuracy: myFix.horizontalAccuracy, activity: share.mine, since: share.mineSince, detail: share.mineDetail,
                                        manual: share.mineManual, sentAt: share.mineManual ? share.manualAt : share.watchAt)
         if next != me { me = next }
     }
@@ -375,10 +381,14 @@ struct PlaceMapScreen: View {
         friendPhotos = []
         myServerPins = [:]
         guestbookProblem = nil
-        // Frame that day's photos (the map stays where it is on a day without any).
+        // Frame that day's photos. Without any, today goes to me; another day leaves the map where it is.
         let points = pinned.map(\.coordinate)
         if !points.isEmpty { withAnimation { position = .region(Self.region(around: points)) } }
         framesFriends = points.isEmpty
+        if points.isEmpty, followsToday, let me {
+            center(on: me)
+            framesFriends = false
+        }
         Task { await loadGuestbook() }
     }
 
