@@ -39,6 +39,37 @@ final class FriendMapTests: XCTestCase {
         XCTAssertEqual(friends.first { $0.name == "마루" }?.caption(now: now), "운동 중 · 수영 · 12분째")
     }
 
+    func testMyOwnMoriOnMyMap() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let hero = try XCTUnwrap(MoriHero(tag: "tori+sia"))
+        func me(_ activity: FriendActivity?, manual: Bool, minutesAgo: Double?) -> FriendMap.Friend {
+            .me(hero: hero, at: PhotoLocation(latitude: 37.5, longitude: 127), activity: activity, since: now.addingTimeInterval(-720),
+                detail: nil, manual: manual, sentAt: minutesAgo.map { now.addingTimeInterval(-$0 * 60) }, now: now)
+        }
+        let sitting = me(.sitting, manual: true, minutesAgo: 90)
+        XCTAssertEqual(sitting.name, "나")
+        XCTAssertEqual(sitting.mori, hero, "카메라에 띄운 모리 그대로")
+        XCTAssertEqual(sitting.caption(now: now), "앉아 있어요 · 12분째")
+        XCTAssertNil(me(.sitting, manual: true, minutesAgo: 121).activity, "직접 고른 상태는 2시간까지")
+        XCTAssertEqual(me(.walking, manual: false, minutesAgo: 29).activity, .walking)
+        XCTAssertNil(me(.walking, manual: false, minutesAgo: 31).activity, "워치가 보낸 상태는 30분까지")
+        XCTAssertEqual(me(nil, manual: false, minutesAgo: nil).caption(now: now), "여기 있어요")
+    }
+
+    func testMyPinStaysPutUntilIReallyMove() throws {
+        XCTAssertFalse(DistrictLocator.hasMoved(40, accuracy: 65, previous: 65), "오차 안에서는 가만히")
+        XCTAssertTrue(DistrictLocator.hasMoved(80, accuracy: 65, previous: 65))
+        XCTAssertFalse(DistrictLocator.hasMoved(10, accuracy: 5, previous: 5))
+        XCTAssertTrue(DistrictLocator.hasMoved(40, accuracy: 10, previous: 65), "훨씬 정확한 위치가 오면 바로잡아요")
+        let hero = MoriHero.mori, place = PhotoLocation(latitude: 37.5, longitude: 127)
+        func line(_ accuracy: Double) -> String {
+            FriendMap.Friend.me(hero: hero, at: place, accuracy: accuracy, activity: nil, since: nil, detail: nil, manual: false, sentAt: nil)
+                .caption(now: Date())
+        }
+        XCTAssertEqual(line(65), "여기 있어요")
+        XCTAssertEqual(line(3_000), "이 근처에 있어요", "정확한 위치가 꺼져 있을 때")
+    }
+
     func testSharingSpans() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))

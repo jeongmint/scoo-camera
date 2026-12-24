@@ -60,7 +60,7 @@ final class ActivityShare: NSObject, ObservableObject {
     /// A cached position older than this is not shared.
     static let positionAge: TimeInterval = 15 * 60
     /// How long a state picked by hand counts (the server lets it go at the same time).
-    static let manualLife: TimeInterval = 2 * 60 * 60
+    nonisolated static let manualLife: TimeInterval = 2 * 60 * 60
 
     private let location = CLLocationManager()
     /// When the newest message from the watch was sent (kept across launches, so an old one replayed at launch
